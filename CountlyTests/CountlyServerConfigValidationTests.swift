@@ -104,10 +104,10 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
     }
 
     /// Integer values below the configured minimum must be stripped.
-    /// `czi` (contentZoneInterval) requires minValue=16.
+    /// `czi` (contentZoneInterval) requires minValue=15.
     func test_validation_integerBelowMin_isStripped_contentZoneInterval() {
         setStoredServerConfig(makeServerConfig([
-            "czi": 5  // below minValue=16
+            "czi": 14  // below minValue=15
         ]))
 
         let cfg = TestUtils.createBaseConfig()
@@ -122,7 +122,7 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
     /// Integer values at/above the minimum should be accepted and persisted.
     func test_validation_integerAtMin_isAccepted_contentZoneInterval() {
         setStoredServerConfig(makeServerConfig([
-            "czi": 16
+            "czi": 15
         ]))
 
         let cfg = TestUtils.createBaseConfig()
@@ -131,7 +131,21 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         countly.start(with: cfg)
 
         let persisted = storedConfigDictionary()
-        XCTAssertEqual(persisted["czi"] as? Int, 16)
+        XCTAssertEqual(persisted["czi"] as? Int, 15)
+    }
+
+    /// The config takes 15 seconds, the smallest content zone interval, and ignores 14.
+    func test_zoneTimerInterval_setterAcceptsFifteen_ignoresFourteen() {
+#if os(iOS)
+        // the content part is shared by every configuration in the process
+        CountlyConfig().content().restoreZoneTimerInterval(0)
+        defer { CountlyConfig().content().restoreZoneTimerInterval(0) }
+        let cfg = TestUtils.createBaseConfig()
+        cfg.content().setZoneTimerInterval(15)
+        XCTAssertEqual(cfg.content().getZoneTimerInterval(), 15)
+        cfg.content().setZoneTimerInterval(14)
+        XCTAssertEqual(cfg.content().getZoneTimerInterval(), 15)
+#endif
     }
 
     /// `dort` (dropOldRequestTime) has minValue=0 — zero is valid and must remain.
@@ -911,7 +925,7 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         setStoredServerConfig(makeServerConfig([
             "tracking": true,                  // kept
             "networking": "not a bool",        // stripped (type)
-            "czi": 5,                          // stripped (below min 16)
+            "czi": 5,                          // stripped (below min 15)
             "unknown_x": [1, 2, 3]             // stripped (unknown)
         ]))
 
