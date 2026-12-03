@@ -64,8 +64,8 @@ def main():
     base = [reports(path) for path in args.base]
     head = [reports(path) for path in args.head]
     new = sorted(set.intersection(*head) - set.union(*base)) if base else []
-    title = "Thread safety (Thread Sanitizer over the benchmark scenarios)"
-    lines = [f"### {title}" if base else f"### {title}, head alone", ""]
+    title = "Thread safety (Thread Sanitizer)"
+    lines = [f"#### {title}" if base else f"#### {title}, head alone", ""]
     names = sorted(set.union(*base, *head))
     if names:
         lines += ["| Report | Base runs | Head runs |", "| --- | --- | --- |"]

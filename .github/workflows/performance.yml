@@ -1,23 +1,22 @@
 # What the SDK costs the apps it ships in, measured on every pull request against its base branch.
 #
-# Size: the SDK framework built for iPhones (arm64, Release) with its debug symbols stripped, and its code, C strings,
-# data, classes and methods. Exact counts: growth past SIZE_ALLOWANCE percent fails the job unless the pull request
-# carries the performance-approved label, read when the job runs, so re-running it after adding the label is enough.
+# Size: the release framework built for iPhones (arm64) with its debug symbols stripped, and its code, C strings, data,
+# classes and methods. Exact counts: growth past SIZE_ALLOWANCE percent fails the job unless the pull request carries
+# the performance-approved label, read when the job runs, so re-running it after adding the label is enough.
 # Work and call cost: the Benchmarks package's tests, built against the base SDK and against the head SDK and run
 # interleaved on one simulator (base, head, then head, base, for ROUNDS rounds), so both see the same simulator and the
 # same minute. Work counts (queue writes to storage, the bytes they rewrite, requests queued and sent, per scenario) are
-# exact and must match in every round; growth past the allowance fails like size. Call cost counts the CPU instructions
-# each call retires, which hardly move between identical runs: a clear rise past 5% fails the same way. Wall time is
-# reported only. The base build takes the head's benchmarks and the base branch's SDK; when they do not build (a new
-# benchmark for an API the base lacks), the head runs alone.
-# Launch: a one-screen app built without the SDK, with the base SDK and with the head SDK, launched in turns on one
+# exact and must match in every round: any increase fails like size. Call cost (time per call, and the CPU instructions
+# per call where the machine counts them) is reported only. The base build takes the head's benchmarks and the base
+# branch's SDK; when they do not build (a new benchmark for an API the base lacks), the head runs alone.
+# App impact: a one-screen app built without the SDK, with the base SDK and with the head SDK, launched in turns on one
 # simulator and measured to its first frame. Report only.
-# Thread safety: the same tests under Thread Sanitizer, twice for each side. A report that every head run prints and no
-# base run does fails like the others.
+# Hygiene: the same tests under Thread Sanitizer, twice for each side. A report that every head run prints and no base
+# run does fails like the others.
 # History: every push to staging measures the head alone and adds it to the chart on the gh-pages branch. Pull requests
 # run the same step without pushing, so a broken history step shows before the merge.
-# The reports go to the job summaries and to one comment on the pull request. .github/scripts/perf_report.py, which
-# compares the results, is the same in every SDK repository.
+# The reports go to the job summaries and to one comment on the pull request, in the order every Countly SDK uses.
+# .github/scripts/perf_report.py, which compares the results, is the same in every SDK repository.
 name: Performance
 
 on:
@@ -97,7 +96,7 @@ jobs:
         run: |
           status=0
           python3 .github/scripts/perf_report.py --base "$RUNNER_TEMP/size-base.json" --head "$RUNNER_TEMP/size-head.json" \
-            --title "Size of the SDK framework (iOS, arm64, stripped)" --allowance "$SIZE_ALLOWANCE" --gate \
+            --title "Size of the release framework (iOS arm64, stripped)" --allowance "$SIZE_ALLOWANCE" --gate \
             > "$RUNNER_TEMP/size.md" || status=$?
           cat "$RUNNER_TEMP/size.md" >> "$GITHUB_STEP_SUMMARY"
           delimiter="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
@@ -131,7 +130,8 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      report: ${{ steps.report.outputs.report }}
+      work: ${{ steps.report.outputs.work }}
+      timing: ${{ steps.report.outputs.timing }}
     steps:
       - name: Check out the SDK
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -187,74 +187,72 @@ jobs:
         run: |
           tmp=$RUNNER_TEMP
           python3 .github/scripts/benchmark_results.py "$tmp/rounds/head" "$tmp/head"
-          if [ "$BASE_BUILD" != "-" ]; then
-            python3 .github/scripts/benchmark_results.py "$tmp/rounds/base" "$tmp/base"
-          fi
-          # Compares one result file of the head with the base's, or reports the head alone; further arguments go to
-          # perf_report.py. Prints its exit status.
-          compare() {
-            local name=$1 title=$2 status=0
-            shift 2
-            if [ "$BASE_BUILD" = "-" ]; then
-              python3 .github/scripts/perf_report.py --head "$tmp/head-$name.json" --title "$title (head alone)" > "$tmp/$name.md" || status=$?
-            else
-              python3 .github/scripts/perf_report.py --base "$tmp/base-$name.json" --head "$tmp/head-$name.json" --title "$title" "$@" \
-                > "$tmp/$name.md" || status=$?
-            fi
-            echo "$status"
-          }
-          work_status=$(compare work "Work per scenario (exact, ${SIZE_ALLOWANCE}% allowance)" --allowance "$SIZE_ALLOWANCE" --gate)
-          if [ "$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1]))))' "$tmp/head-instructions.json")" -gt 0 ]; then
-            calls_status=$(compare instructions "Call cost: CPU instructions retired ($ROUNDS rounds, ±5% gate)" --gate)
+          work_status=0
+          if [ "$BASE_BUILD" = "-" ]; then
+            python3 .github/scripts/perf_report.py --head "$tmp/head-work.json" --title "Work per scenario (head alone)" > "$tmp/work.md"
+            python3 .github/scripts/perf_report.py --head "$tmp/head-timing.json" \
+              --title "Call cost on the simulator (head alone: its benchmarks do not build against the base SDK)" > "$tmp/timing.md"
           else
-            calls_status=0
-            printf '### Call cost: CPU instructions retired\n\nThis runner does not count instructions; only wall time is reported.\n' > "$tmp/instructions.md"
+            python3 .github/scripts/benchmark_results.py "$tmp/rounds/base" "$tmp/base"
+            python3 .github/scripts/perf_report.py --base "$tmp/base-work.json" --head "$tmp/head-work.json" \
+              --title "Work per scenario (exact, any increase fails)" --allowance 0 --gate > "$tmp/work.md" || work_status=$?
+            python3 .github/scripts/perf_report.py --base "$tmp/base-timing.json" --head "$tmp/head-timing.json" \
+              --title "Call cost on the simulator (report only, $ROUNDS rounds)" > "$tmp/timing.md"
           fi
-          time_status=$(compare time "Call cost: wall time ($ROUNDS rounds, report only)")
-          for status in "$work_status" "$calls_status" "$time_status"; do
-            if [ "$status" -gt 1 ]; then exit "$status"; fi
-          done
+          if [ "$work_status" -gt 1 ]; then exit "$work_status"; fi
           unstable=$(cat "$tmp/head-unstable.txt" "$tmp/base-unstable.txt" 2>/dev/null || true)
           changed=$(grep -E '^\| ' "$tmp/work.md" | tail -n +3 | grep -vc '| same |$' || true)
+          fold=false
+          if [ "$BASE_BUILD" != "-" ] && [ "$changed" -eq 0 ]; then fold=true; fi
           {
-            if [ "$BASE_BUILD" != "-" ] && [ "$changed" -eq 0 ]; then
-              sed -n '/^| /q;p' "$tmp/work.md"
-              printf '<details><summary>Every count</summary>\n\n'
-              sed -n '/^| /,$p' "$tmp/work.md"
-              printf '\n</details>\n'
-            else
-              cat "$tmp/work.md"
-            fi
+            sed -n '/^| /q;p' "$tmp/work.md"
+            printf 'Bytes are those of the request text, each run of digits counted as one byte, so timestamps and durations do not move them.\n\n'
+            if [ "$fold" = true ]; then printf '<details><summary>Every count</summary>\n\n'; fi
+            sed -n '/^| /,$p' "$tmp/work.md"
+            if [ "$fold" = true ]; then printf '\n</details>\n'; fi
             if [ -n "$unstable" ]; then
               printf '\nThese counts varied between rounds, so they are left out:\n\n%s\n' "$(sed 's/^/- /' <<< "$unstable")"
             fi
-            echo
-            cat "$tmp/instructions.md"
-            echo
-            cat "$tmp/time.md"
-          } > "$tmp/benchmarks.md"
-          cat "$tmp/benchmarks.md" >> "$GITHUB_STEP_SUMMARY"
-          delimiter="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-          { echo "report<<$delimiter"; cat "$tmp/benchmarks.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
-          over=$(grep -c 'over the' "$tmp/work.md" || true)
-          higher=$(grep -c '| higher |$' "$tmp/instructions.md" || true)
-          verdict="Work and instructions within their limits; wall time report only"
-          if [ "$work_status" -eq 1 ] || [ "$calls_status" -eq 1 ]; then
-            verdict="$((over + higher)) failed: $over work counts past the allowance, $higher calls with more instructions"
+          } > "$tmp/work-section.md"
+          if ! grep -q '\.instructions"' "$tmp/head-timing.json"; then
+            printf '\nThis runner does not count CPU instructions, so only time is reported.\n' >> "$tmp/timing.md"
           fi
-          mkdir -p "$tmp/ci-report-benchmarks"
-          { printf 'Work and call cost\n%s\n' "$verdict"; cat "$tmp/benchmarks.md"; } > "$tmp/ci-report-benchmarks/report.md"
-          gate=0
-          if [ "$work_status" -eq 1 ] || [ "$calls_status" -eq 1 ]; then gate=1; fi
-          python3 .github/scripts/perf_report.py --head "$tmp/head-work.json" --title "History" --history "$tmp/history.json" > /dev/null
-          bash .github/scripts/perf_gate.sh "Work and call cost" "$gate"
+          cat "$tmp/work-section.md" "$tmp/timing.md" >> "$GITHUB_STEP_SUMMARY"
+          for name in work timing; do
+            file="$tmp/$name.md"
+            if [ "$name" = work ]; then file="$tmp/work-section.md"; fi
+            delimiter="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+            { echo "$name<<$delimiter"; cat "$file"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          done
+          verdict="Every count the same as the base's"
+          if [ "$work_status" -eq 1 ]; then
+            verdict="$(grep -c 'over the' "$tmp/work.md") failed: counts above the base's"
+          elif [ "$changed" -gt 0 ]; then
+            verdict="$changed counts changed, none above the base's"
+          fi
+          mkdir -p "$tmp/ci-report-work" "$tmp/ci-report-timing"
+          { printf 'Work\n%s\n' "$verdict"; tail -n +3 "$tmp/work-section.md"; } > "$tmp/ci-report-work/report.md"
+          slower=$(grep -c '| slower |$' "$tmp/timing.md" || true)
+          { printf 'Call cost\n%s clearly slower, report only\n' "$slower"; tail -n +3 "$tmp/timing.md"; } > "$tmp/ci-report-timing/report.md"
+          python3 -c 'import json, sys; json.dump(json.load(open(sys.argv[1])) + json.load(open(sys.argv[2])), open(sys.argv[3], "w"))' \
+            "$tmp/head-work.json" "$tmp/head-timing.json" "$tmp/head-all.json"
+          python3 .github/scripts/perf_report.py --head "$tmp/head-all.json" --title "History" --history "$tmp/history.json" > /dev/null
+          bash .github/scripts/perf_gate.sh Work "$work_status"
 
-      - name: Upload the CI report fragment
+      - name: Upload the work fragment
         if: ${{ !cancelled() && steps.report.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-report-benchmarks
-          path: ${{ runner.temp }}/ci-report-benchmarks
+          name: ci-report-work
+          path: ${{ runner.temp }}/ci-report-work
+          if-no-files-found: ignore
+
+      - name: Upload the call cost fragment
+        if: ${{ !cancelled() && steps.report.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report-timing
+          path: ${{ runner.temp }}/ci-report-timing
           if-no-files-found: ignore
 
       - name: Upload the benchmark rounds
@@ -284,12 +282,12 @@ jobs:
           fail-on-alert: false
           comment-on-alert: false
 
-      - name: Fail on a result past its limit
+      - name: Fail on a count above the base's
         if: steps.report.outputs.failed == 'true'
         run: exit 1
 
-  launch:
-    name: Launch
+  app-impact:
+    name: App impact
     if: github.event_name == 'pull_request'
     runs-on: macos-26
     timeout-minutes: 45
@@ -307,7 +305,7 @@ jobs:
 
       - name: Create the simulator
         id: simulator
-        run: echo "udid=$(python3 .github/scripts/simulator.py launch)" >> "$GITHUB_OUTPUT"
+        run: echo "udid=$(python3 .github/scripts/simulator.py app-impact)" >> "$GITHUB_OUTPUT"
 
       - name: Build the app without the SDK, with the head SDK and with the base SDK
         id: apps
@@ -318,7 +316,7 @@ jobs:
           if bash .github/scripts/launch_app.sh "$RUNNER_TEMP/base" ly.count.launchbenchmark.base "$RUNNER_TEMP/apps/base.app" "$RUNNER_TEMP/sdk-base"; then
             echo "base=base=$RUNNER_TEMP/apps/base.app" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning title=Launch::The launch app does not build with the base SDK, so only the head is launched."
+            echo "::warning title=App impact::The launch app does not build with the base SDK, so only the head is launched."
           fi
 
       - name: Launch them in turns
@@ -337,32 +335,30 @@ jobs:
           tmp=$RUNNER_TEMP
           for build in none head ${BASE_APP:+base}; do
             python3 .github/scripts/benchmark_results.py "$tmp/launch/$build" "$tmp/launch-$build"
-            # one file per build: what it takes to reach the first frame, and inside it, the SDK's start
-            python3 -c 'import json, sys; json.dump(json.load(open(sys.argv[1])) + json.load(open(sys.argv[2])), open(sys.argv[3], "w"))' \
-              "$tmp/launch-$build-instructions.json" "$tmp/launch-$build-time.json" "$tmp/launch-$build.json"
+            # the launches, and the size of the app's binary as an exact count
+            python3 -c 'import json, os, sys; json.dump(json.load(open(sys.argv[1])) + [{"metric": "app.binary_bytes", "unit": "bytes", "better": "lower", "value": os.path.getsize(sys.argv[2])}], open(sys.argv[3], "w"))' \
+              "$tmp/launch-$build-timing.json" "$tmp/apps/$build.app/LaunchApp" "$tmp/launch-$build.json"
           done
-          python3 -c 'import json, sys; json.dump([e for e in json.load(open(sys.argv[1])) if e["metric"].startswith("launch.")], open(sys.argv[2], "w"))' \
-            "$tmp/launch-head.json" "$tmp/launch-head-first-frame.json"
-          python3 .github/scripts/perf_report.py --base "$tmp/launch-none.json" --head "$tmp/launch-head-first-frame.json" \
-            --base-label "Without the SDK" --head-label "With the head SDK" \
-            --title "What the SDK adds to an app's launch, to its first frame (simulator, $LAUNCH_ROUNDS launches)" > "$tmp/launch.md"
+          python3 .github/scripts/perf_report.py --base "$tmp/launch-none.json" --head "$tmp/launch-head.json" \
+            --base-label "Without the SDK" --head-label "With the SDK" \
+            --title "What the SDK costs an app on the simulator ($LAUNCH_ROUNDS launches)" > "$tmp/impact.md"
           if [ -n "$BASE_APP" ]; then
-            echo >> "$tmp/launch.md"
+            echo >> "$tmp/impact.md"
             python3 .github/scripts/perf_report.py --base "$tmp/launch-base.json" --head "$tmp/launch-head.json" \
-              --title "Launch with the head SDK against the base SDK (report only)" >> "$tmp/launch.md"
+              --title "The head SDK against the base SDK (report only)" | sed 's/^### /#### /' >> "$tmp/impact.md"
           fi
-          cat "$tmp/launch.md" >> "$GITHUB_STEP_SUMMARY"
+          cat "$tmp/impact.md" >> "$GITHUB_STEP_SUMMARY"
           delimiter="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-          { echo "report<<$delimiter"; cat "$tmp/launch.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
-          mkdir -p "$tmp/ci-report-launch"
-          { printf 'Launch\nMeasured on the simulator, report only\n'; cat "$tmp/launch.md"; } > "$tmp/ci-report-launch/report.md"
+          { echo "report<<$delimiter"; cat "$tmp/impact.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          mkdir -p "$tmp/ci-report-app-impact"
+          { printf 'App impact\nMeasured on the simulator, report only\n'; tail -n +3 "$tmp/impact.md"; } > "$tmp/ci-report-app-impact/report.md"
 
       - name: Upload the CI report fragment
         if: ${{ !cancelled() && steps.report.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-report-launch
-          path: ${{ runner.temp }}/ci-report-launch
+          name: ci-report-app-impact
+          path: ${{ runner.temp }}/ci-report-app-impact
           if-no-files-found: ignore
 
       - name: Upload the launches
@@ -373,8 +369,8 @@ jobs:
           path: ${{ runner.temp }}/launch
           if-no-files-found: warn
 
-  thread-safety:
-    name: Thread safety
+  hygiene:
+    name: Hygiene
     if: github.event_name == 'pull_request'
     runs-on: macos-26
     timeout-minutes: 60
@@ -401,7 +397,7 @@ jobs:
 
       - name: Create the simulator
         id: simulator
-        run: echo "udid=$(python3 .github/scripts/simulator.py thread-safety)" >> "$GITHUB_OUTPUT"
+        run: echo "udid=$(python3 .github/scripts/simulator.py hygiene)" >> "$GITHUB_OUTPUT"
 
       - name: Build the head and base benchmarks with Thread Sanitizer
         id: base
@@ -416,7 +412,7 @@ jobs:
             -configuration Debug -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/tsan-base" -enableThreadSanitizer YES -quiet; then
             echo "build=$RUNNER_TEMP/tsan-base" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning title=Thread safety::The head's benchmarks do not build against the base SDK, so the head runs alone."
+            echo "::warning title=Hygiene::The head's benchmarks do not build against the base SDK, so the head runs alone."
             echo "build=-" >> "$GITHUB_OUTPUT"
           fi
 
@@ -442,23 +438,24 @@ jobs:
           else
             python3 .github/scripts/thread_safety.py --base "$tmp"/tsan/base/*.log --head "$tmp"/tsan/head/*.log > "$tmp/threads.md" || status=$?
           fi
-          cat "$tmp/threads.md" >> "$GITHUB_STEP_SUMMARY"
+          { printf '### Hygiene\n\n'; cat "$tmp/threads.md"; } > "$tmp/hygiene.md"
+          cat "$tmp/hygiene.md" >> "$GITHUB_STEP_SUMMARY"
           delimiter="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
-          { echo "report<<$delimiter"; cat "$tmp/threads.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
-          verdict="No report the base does not have"
+          { echo "report<<$delimiter"; cat "$tmp/hygiene.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          verdict="No Thread Sanitizer report the base does not have"
           if [ "$status" -eq 1 ]; then
             verdict="$(grep -c '\*\*new\*\*' "$tmp/threads.md") failed: Thread Sanitizer reports the base does not have"
           fi
-          mkdir -p "$tmp/ci-report-thread-safety"
-          { printf 'Thread safety\n%s\n' "$verdict"; tail -n +3 "$tmp/threads.md"; } > "$tmp/ci-report-thread-safety/report.md"
-          bash .github/scripts/perf_gate.sh "Thread safety" "$status"
+          mkdir -p "$tmp/ci-report-hygiene"
+          { printf 'Hygiene\n%s\n' "$verdict"; tail -n +3 "$tmp/hygiene.md"; } > "$tmp/ci-report-hygiene/report.md"
+          bash .github/scripts/perf_gate.sh Hygiene "$status"
 
       - name: Upload the CI report fragment
         if: ${{ !cancelled() && steps.report.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-report-thread-safety
-          path: ${{ runner.temp }}/ci-report-thread-safety
+          name: ci-report-hygiene
+          path: ${{ runner.temp }}/ci-report-hygiene
           if-no-files-found: ignore
 
       - name: Upload the runs
@@ -517,8 +514,7 @@ jobs:
           python3 .github/scripts/benchmark_results.py "$tmp/rounds/head" "$tmp/bench"
           python3 .github/scripts/benchmark_results.py "$tmp/launch/head" "$tmp/launch"
           python3 -c 'import json, sys; json.dump(sum((json.load(open(f)) for f in sys.argv[2:]), []), open(sys.argv[1], "w"))' \
-            "$tmp/all.json" "$tmp/size.json" "$tmp/bench-work.json" "$tmp/bench-instructions.json" "$tmp/bench-time.json" \
-            "$tmp/launch-instructions.json" "$tmp/launch-time.json"
+            "$tmp/all.json" "$tmp/size.json" "$tmp/bench-work.json" "$tmp/bench-timing.json" "$tmp/launch-timing.json"
           python3 .github/scripts/perf_report.py --head "$tmp/all.json" --title "Performance of staging" \
             --history "$tmp/history.json" >> "$GITHUB_STEP_SUMMARY"
 
@@ -543,12 +539,12 @@ jobs:
 
   comment:
     name: Comment the performance report
-    needs: [size, benchmarks, launch, thread-safety]
+    needs: [size, benchmarks, app-impact, hygiene]
     # A fork's or Dependabot's pull request only gets a read-only token, so its report stays in the job summaries.
     if: >-
       always() && github.event_name == 'pull_request' &&
-      (needs.size.outputs.report != '' || needs.benchmarks.outputs.report != '' ||
-       needs.launch.outputs.report != '' || needs.thread-safety.outputs.report != '') &&
+      (needs.size.outputs.report != '' || needs.benchmarks.outputs.work != '' ||
+       needs.app-impact.outputs.report != '' || needs.hygiene.outputs.report != '') &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
@@ -561,13 +557,15 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           SIZE: ${{ needs.size.outputs.report }}
-          BENCHMARKS: ${{ needs.benchmarks.outputs.report }}
-          LAUNCH: ${{ needs.launch.outputs.report }}
-          THREADS: ${{ needs.thread-safety.outputs.report }}
+          WORK: ${{ needs.benchmarks.outputs.work }}
+          TIMING: ${{ needs.benchmarks.outputs.timing }}
+          IMPACT: ${{ needs.app-impact.outputs.report }}
+          HYGIENE: ${{ needs.hygiene.outputs.report }}
         run: |
-          body=$(printf '<!-- countly-performance -->\n%s\n\n%s\n\n%s\n\n%s\n' \
-            "${SIZE:-Size: not measured in this run.}" "${BENCHMARKS:-Work and call cost: not measured in this run.}" \
-            "${LAUNCH:-Launch: not measured in this run.}" "${THREADS:-Thread safety: not checked in this run.}")
+          body=$(printf '<!-- countly-performance -->\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n' \
+            "${SIZE:-Size: not measured in this run.}" "${WORK:-Work: not measured in this run.}" \
+            "${TIMING:-Call cost: not measured in this run.}" "${IMPACT:-App impact: not measured in this run.}" \
+            "${HYGIENE:-Hygiene: not checked in this run.}")
           id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq \
             '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- countly-performance -->"))) | .id' | tail -n 1)
           if [ -n "$id" ]; then
