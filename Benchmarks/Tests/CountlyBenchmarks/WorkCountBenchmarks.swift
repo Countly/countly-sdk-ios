@@ -5,11 +5,13 @@ import XCTest
 
 /// How much work each SDK scenario does: how often it writes the request queue to storage, how many bytes those
 /// writes rewrite, and the requests it queues and sends. The counts are exact, so CI compares them with the base
-/// branch once instead of in rounds, and checks that every round gives the same counts.
+/// branch and checks that every round gives the same counts.
 ///
-/// Bytes are those of the request text, percent-encoding undone and each run of digits counted as one byte, so
-/// timestamps, durations and the hour do not move them; generated event and view IDs are replaced with fixed-width
-/// ones while a scenario runs. Each scenario prints one `COUNTLY_WORK {json}` line.
+/// The scenarios are the request scenarios every Countly SDK runs (parity, views, crash, consent, device-id), plus
+/// start and queue_drain. Each call is answered before the next one is made, so the counts never depend on timing.
+/// Bytes are those of the request text, percent-encoding undone and each run of digits, hexadecimal address or UUID
+/// counted as one byte, so timestamps, durations and memory addresses do not move them; generated event and view IDs
+/// are replaced with fixed-width ones while a scenario runs. Each scenario prints one `COUNTLY_WORK {json}` line.
 final class WorkCountBenchmarks: XCTestCase {
     private var hooks: [(Method, IMP)] = []
 
@@ -28,74 +30,129 @@ final class WorkCountBenchmarks: XCTestCase {
         hooks = []
     }
 
+    /// A session with an event of every segmentation value type and a full user profile.
+    func testParity() {
+        let countly = startQuietly()
+        step { countly.beginSession() }
+        step {
+            countly.recordEvent("purchase", segmentation: WorkCountBenchmarks.paritySegmentation(), count: 2, sum: 9.99, duration: 5)
+        }
+        step {
+            countly.userProfile().setProperties([
+                "name": "John Doe", "username": "john_d", "email": "john@example.com", "organization": "Countly",
+                "phone": "1234567890", "picture": "https://example.com/picture.jpg", "gender": "M", "byear": 1980,
+                "tier": "gold", "age": 30,
+            ])
+            countly.userProfile().save()
+        }
+        // a session update reports elapsed seconds, so at least one has to pass for it to be sent
+        Bench.settle(1.1)
+        step { countly.updateSession() }
+        countly.endSession()
+        report("parity")
+    }
+
+    /// A session with two views, the first one stopped.
+    func testViews() {
+        let countly = startQuietly()
+        step { countly.beginSession() }
+        step { countly.views().startView("Home", segmentation: ["source": "scenario"]) }
+        step { countly.views().stopView(withName: "Home") }
+        step { countly.views().startView("Settings") }
+        countly.endSession()
+        report("views")
+    }
+
+    /// A breadcrumb and a handled exception with segmentation.
+    func testCrash() {
+        let countly = startQuietly()
+        step { countly.recordCrashLog("breadcrumb one") }
+        let exception = NSException(name: NSExceptionName("ParityCrash"), reason: "parity crash", userInfo: nil)
+        countly.record(exception, isFatal: false, stackTrace: nil, segmentation: ["tier": "gold"])
+        report("crash")
+    }
+
+    /// Consent given for sessions and events, then taken back for events.
+    func testConsent() {
+        let countly = startQuietly { $0.requiresConsent = true }
+        step { countly.giveConsent(forFeatures: [.sessions, .events]) }
+        step { countly.beginSession() }
+        step { countly.recordEvent("consented") }
+        step { countly.cancelConsent(forFeature: .events) }
+        step { countly.recordEvent("not_consented") }
+        countly.endSession()
+        report("consent")
+    }
+
+    /// The device ID changed with a merge, then without one.
+    func testDeviceID() {
+        let countly = startQuietly()
+        step { countly.beginSession() }
+        step { countly.changeDeviceID(withMerge: "parity-device-002") }
+        step { countly.recordEvent("after_merge") }
+        step { countly.changeDeviceIDWithoutMerge("parity-device-003") }
+        step { countly.recordEvent("after_new_id") }
+        countly.endSession()
+        report("device-id")
+    }
+
     /// startWithConfig on an empty store.
     func testStart() {
         quiesce()
         WorkCounter.shared.reset()
-        Countly.sharedInstance().start(with: Bench.config())
+        Countly.sharedInstance().start(with: WorkCountBenchmarks.config())
         report("start")
-    }
-
-    /// 100 events with three segmentation keys: the default threshold sends them as one request.
-    func testRecordEvent() {
-        startQuietly()
-        for _ in 0..<100 {
-            Countly.sharedInstance().recordEvent("benchmark_event", segmentation: ["plan": "gold", "screen": "home", "variant": "b"], count: 1, sum: 0)
-        }
-        report("recordEvent_x100")
-    }
-
-    /// 50 views started and stopped.
-    func testViews() {
-        startQuietly()
-        for _ in 0..<50 {
-            let id = Countly.sharedInstance().views().startView("BenchmarkScreen")
-            Countly.sharedInstance().views().stopView(withID: id)
-        }
-        report("view_start_stop_x50")
-    }
-
-    /// 10 user profile saves, each sent before the next one.
-    func testUserProfileSave() {
-        startQuietly()
-        for visit in 0..<10 {
-            Countly.sharedInstance().userProfile().setProperties(["tier": "gold", "visits": visit])
-            Countly.sharedInstance().userProfile().save()
-            quiesce()
-        }
-        report("user_profile_save_x10")
-    }
-
-    /// A manual session begun, updated and ended.
-    func testSession() {
-        startQuietly()
-        Countly.sharedInstance().beginSession()
-        quiesce()
-        Countly.sharedInstance().updateSession()
-        quiesce()
-        Countly.sharedInstance().endSession()
-        report("session")
     }
 
     /// 100 requests queued while offline, then sent: every request sent rewrites the queue that is left.
     func testQueueDrain() {
-        startQuietly()
+        let countly = startQuietly()
         LocalNetwork.isOffline = true
         for request in 0..<100 {
-            Countly.sharedInstance().addDirectRequest(["benchmark": "queued", "index": "\(request)"])
+            countly.addDirectRequest(["benchmark": "queued", "index": "\(request)"])
         }
         quiesce()
         LocalNetwork.isOffline = false
         WorkCounter.shared.reset()
-        Countly.sharedInstance().attemptToSendStoredRequests()
-        report("queue_drain_x100")
+        countly.attemptToSendStoredRequests()
+        report("queue_drain")
     }
 
-    /// Starts the SDK, waits until its start has settled, and counts from there.
-    private func startQuietly() {
-        Countly.sharedInstance().start(with: Bench.config())
+    /// The configuration of the request scenarios: their app key, host and device ID, with `Bench.config()`'s network.
+    private static func config(_ adjust: (CountlyConfig) -> Void = { _ in }) -> CountlyConfig {
+        let config = Bench.config()
+        config.appKey = "parity-app-key"
+        config.host = "https://parity.example"
+        config.deviceID = "parity-device-001"
+        adjust(config)
+        return config
+    }
+
+    /// The event segmentation of the parity scenario, with one value of every type.
+    private static func paritySegmentation() -> [String: Any] {
+        let maxInt = 2147483647
+        return [
+            "nar": "uto", "sasuke": maxInt, "sakura": false, "itachi": Double.greatestFiniteMagnitude,
+            "kakaski": Double.leastNonzeroMagnitude, "hashirama": -maxInt, "tobi": ["obito": "uchiha", "zetsu": "white"],
+            "stringList": ["value1", "value2", "value3"], "intList": [1, 2, 3], "doubleList": [1.1, 2.2, 3.3],
+            "boolList": [true, false, true], "mixedList": ["value1", 2, 3.3, true] as [Any],
+            "mapList": [["key1": "value1", "key2": 2], ["key1": "value2", "key2": 3], ["key1": "value3", "key2": 4]] as [[String: Any]],
+        ]
+    }
+
+    /// Makes one scenario call, then waits until the SDK has sent what it queued.
+    private func step(_ call: () -> Void) {
+        call()
+        quiesce()
+    }
+
+    /// Starts the SDK with the scenario configuration, waits until its start has settled, and counts from there.
+    @discardableResult
+    private func startQuietly(_ adjust: (CountlyConfig) -> Void = { _ in }) -> Countly {
+        Countly.sharedInstance().start(with: WorkCountBenchmarks.config(adjust))
         quiesce()
         WorkCounter.shared.reset()
+        return Countly.sharedInstance()
     }
 
     /// Waits until the SDK has answered every request and finished every save it started, and nothing has moved for a
@@ -268,11 +325,16 @@ final class WorkCounter {
         }
     }
 
-    /// The bytes of request text with percent-encoding undone and each run of digits counted as one byte.
+    /// Hexadecimal addresses and UUIDs, which change from run to run in crash reports.
+    private static let volatile = try! NSRegularExpression(pattern: "0x[0-9A-Fa-f]+|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}")
+
+    /// The bytes of request text with percent-encoding undone and each run of digits, address or UUID counted as one byte.
     static func normalizedBytes(_ text: String) -> Int {
+        let decoded = text.removingPercentEncoding ?? text
+        let stable = volatile.stringByReplacingMatches(in: decoded, range: NSRange(decoded.startIndex..., in: decoded), withTemplate: "#")
         var count = 0
         var inDigits = false
-        for byte in (text.removingPercentEncoding ?? text).utf8 {
+        for byte in stable.utf8 {
             let digit = byte >= 0x30 && byte <= 0x39
             if !(digit && inDigits) {
                 count += 1
