@@ -126,6 +126,7 @@ static dispatch_once_t onceToken;
             }
         }
         [self.queuedRequests addObject:queryString];
+        [self saveToFile];
         CLY_LOG_V(@"%s request is queued, query string length: [%lu], queue size: [%lu]", __FUNCTION__, (unsigned long)queryString.length, (unsigned long)self.queuedRequests.count);
     }
     return YES;
@@ -395,6 +396,7 @@ static dispatch_once_t onceToken;
         }
         
         [self.recordedEvents addObject:event];
+        (void)[NSJSONSerialization dataWithJSONObject:event.dictionaryRepresentation options:0 error:nil];
 
         CLY_LOG_D(@"%s event is added to the in memory event queue, pending event count: [%lu], event send threshold: [%lu], callback provided: [%@]", __FUNCTION__, (unsigned long)self.recordedEvents.count, (unsigned long)self.eventSendThreshold, (callback != nil) ? @"YES" : @"NO");
         
