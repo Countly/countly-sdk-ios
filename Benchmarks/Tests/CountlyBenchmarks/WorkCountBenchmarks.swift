@@ -7,8 +7,11 @@ import XCTest
 /// writes rewrite, and the requests it queues and sends. The counts are exact, so CI compares them with the base
 /// branch and checks that every round gives the same counts.
 ///
-/// The scenarios are the request scenarios every Countly SDK runs (parity, views, crash, consent, device-id), plus
-/// start and queue_drain. Each call is answered before the next one is made, so the counts never depend on timing.
+/// The scenarios are the request scenarios every Countly SDK runs (parity, views, crash, consent, device-id), which run
+/// offline as in every SDK's request records: nothing is delivered, so their counts are what the calls cost to record
+/// and queue. Two more run online, every request answered with a success: start, and queue_drain, which sends what
+/// was queued offline. Each call settles before the next one is made, so the counts never depend on timing.
+/// Request bytes are those of each request as it is queued; requests sent are those the server answered.
 /// Bytes are those of the request text, percent-encoding undone and each run of digits, hexadecimal address or UUID
 /// counted as one byte, so timestamps, durations and memory addresses do not move them; generated event and view IDs
 /// are replaced with fixed-width ones while a scenario runs. Each scenario prints one `COUNTLY_WORK {json}` line.
@@ -32,7 +35,7 @@ final class WorkCountBenchmarks: XCTestCase {
 
     /// A session with an event of every segmentation value type and a full user profile.
     func testParity() {
-        let countly = startQuietly()
+        let countly = startQuietly(offline: true)
         step { countly.beginSession() }
         step {
             countly.recordEvent("purchase", segmentation: WorkCountBenchmarks.paritySegmentation(), count: 2, sum: 9.99, duration: 5)
@@ -54,7 +57,7 @@ final class WorkCountBenchmarks: XCTestCase {
 
     /// A session with two views, the first one stopped.
     func testViews() {
-        let countly = startQuietly()
+        let countly = startQuietly(offline: true)
         step { countly.beginSession() }
         step { countly.views().startView("Home", segmentation: ["source": "scenario"]) }
         step { countly.views().stopView(withName: "Home") }
@@ -65,7 +68,7 @@ final class WorkCountBenchmarks: XCTestCase {
 
     /// A breadcrumb and a handled exception with segmentation.
     func testCrash() {
-        let countly = startQuietly()
+        let countly = startQuietly(offline: true)
         step { countly.recordCrashLog("breadcrumb one") }
         let exception = NSException(name: NSExceptionName("ParityCrash"), reason: "parity crash", userInfo: nil)
         countly.record(exception, isFatal: false, stackTrace: nil, segmentation: ["tier": "gold"])
@@ -74,7 +77,7 @@ final class WorkCountBenchmarks: XCTestCase {
 
     /// Consent given for sessions and events, then taken back for events.
     func testConsent() {
-        let countly = startQuietly { $0.requiresConsent = true }
+        let countly = startQuietly(offline: true) { $0.requiresConsent = true }
         step { countly.giveConsent(forFeatures: [.sessions, .events]) }
         step { countly.beginSession() }
         step { countly.recordEvent("consented") }
@@ -86,7 +89,7 @@ final class WorkCountBenchmarks: XCTestCase {
 
     /// The device ID changed with a merge, then without one.
     func testDeviceID() {
-        let countly = startQuietly()
+        let countly = startQuietly(offline: true)
         step { countly.beginSession() }
         step { countly.changeDeviceID(withMerge: "parity-device-002") }
         step { countly.recordEvent("after_merge") }
@@ -146,9 +149,11 @@ final class WorkCountBenchmarks: XCTestCase {
         quiesce()
     }
 
-    /// Starts the SDK with the scenario configuration, waits until its start has settled, and counts from there.
+    /// Starts the SDK with the scenario configuration, offline or online, waits until its start has settled, and
+    /// counts from there.
     @discardableResult
-    private func startQuietly(_ adjust: (CountlyConfig) -> Void = { _ in }) -> Countly {
+    private func startQuietly(offline: Bool = false, _ adjust: (CountlyConfig) -> Void = { _ in }) -> Countly {
+        LocalNetwork.isOffline = offline
         Countly.sharedInstance().start(with: WorkCountBenchmarks.config(adjust))
         quiesce()
         WorkCounter.shared.reset()
@@ -235,7 +240,11 @@ final class WorkCounter {
             { (this: AnyObject, request: NSString) -> ObjCBool in
                 let added = original(this, selector, request)
                 if added.boolValue {
-                    self.lock.withLock { self.requestsQueued += 1 }
+                    let bytes = WorkCounter.normalizedBytes(request as String)
+                    self.lock.withLock {
+                        self.requestsQueued += 1
+                        self.requestBytes += bytes
+                    }
                 }
                 return added
             } as @convention(block) (AnyObject, NSString) -> ObjCBool
@@ -284,17 +293,9 @@ final class WorkCounter {
         }
     }
 
-    /// Counts one request reaching the network, with the bytes of its query and body.
+    /// Counts one request the server answered with a success.
     func countSent(_ request: URLRequest) {
-        var text = request.url?.query ?? ""
-        if let body = request.httpBody ?? request.httpBodyStream.map(WorkCounter.read) {
-            text += String(decoding: body, as: UTF8.self)
-        }
-        let bytes = WorkCounter.normalizedBytes(text)
-        lock.withLock {
-            requestsSent += 1
-            requestBytes += bytes
-        }
+        lock.withLock { requestsSent += 1 }
     }
 
     /// Starts counting from zero.
@@ -342,19 +343,5 @@ final class WorkCounter {
             inDigits = digit
         }
         return count
-    }
-
-    /// Reads a request body stream to its end.
-    private static func read(_ stream: InputStream) -> Data {
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 16_384)
-        stream.open()
-        defer { stream.close() }
-        while stream.hasBytesAvailable {
-            let read = stream.read(&buffer, maxLength: buffer.count)
-            if read <= 0 { break }
-            data.append(buffer, count: read)
-        }
-        return data
     }
 }

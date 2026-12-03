@@ -4,14 +4,14 @@ import Foundation
 import ObjectiveC
 
 /// Answers every request the SDK sends at once, with a success, or with a lost connection while `isOffline` is set,
-/// so no measurement waits on a network. The work counts read each request through `onRequest`.
+/// so no measurement waits on a network. The work counts read each request it delivers through `onRequest`.
 final class LocalNetwork: URLProtocol {
     private static let lock = NSLock()
     private static var offline = false
     private static var unanswered = 0
     private static var observer: ((URLRequest) -> Void)?
 
-    /// Called with each request before it is answered.
+    /// Called with each request it answers with a success, before answering.
     static var onRequest: ((URLRequest) -> Void)? {
         get { lock.withLock { observer } }
         set { lock.withLock { observer = newValue } }
@@ -34,10 +34,10 @@ final class LocalNetwork: URLProtocol {
 
     override func startLoading() {
         LocalNetwork.lock.withLock { LocalNetwork.unanswered += 1 }
-        LocalNetwork.onRequest?(request)
         if LocalNetwork.isOffline {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
         } else {
+            LocalNetwork.onRequest?(request)
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data("{\"result\":\"Success\"}".utf8))
