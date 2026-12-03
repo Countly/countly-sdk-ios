@@ -30,8 +30,11 @@ launch() {
 }
 
 for i in "${!apps[@]}"; do
+  SECONDS=0
   xcrun simctl install "$udid" "${apps[$i]}"
-  launch "$(bundle_of "${apps[$i]}")" > /dev/null
+  installed=$SECONDS
+  launch "$(bundle_of "${apps[$i]}")" > /dev/null || true
+  echo "${names[$i]}: installed in ${installed} s, first launch in $((SECONDS - installed)) s"
 done
 
 for round in $(seq 1 "$rounds"); do
