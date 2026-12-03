@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Builds the launch benchmark app (Benchmarks/LaunchApp) for the iOS simulator: with an SDK checkout linked statically,
+# as Swift Package Manager links it, and started in didFinishLaunching, or without the SDK at all.
+#   $1 SDK checkout, or "-" for the app without the SDK
+#   $2 bundle identifier
+#   $3 the .app to write
+#   $4 a folder for the SDK build
+set -euo pipefail
+sdk=$1
+bundle_id=$2
+app=$3
+work=$4
+sources=$(cd "$(dirname "$0")/../../Benchmarks/LaunchApp" && pwd)
+
+rm -rf "$app"
+mkdir -p "$app" "$work"
+flags=()
+if [ "$sdk" != "-" ]; then
+  xcodebuild -project "$sdk/Countly.xcodeproj" -target Countly -configuration Release -sdk iphonesimulator \
+    ARCHS=arm64 ONLY_ACTIVE_ARCH=NO MACH_O_TYPE=staticlib SYMROOT="$work" OBJROOT="$work/obj" CODE_SIGNING_ALLOWED=NO \
+    build -quiet
+  # -ObjC keeps the SDK's category-only object files, which a static link would otherwise drop
+  flags=(-D WITH_SDK -F "$work/Release-iphonesimulator" -framework Countly -Xlinker -ObjC
+    -framework WebKit -framework CoreTelephony -framework UserNotifications -framework CoreLocation
+    -framework WatchConnectivity)
+fi
+xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios15.0-simulator -O -parse-as-library -Xlinker -dead_strip \
+  ${flags[@]+"${flags[@]}"} "$sources/LaunchApp.swift" -o "$app/LaunchApp"
+sed "s/BUNDLE_ID/$bundle_id/" "$sources/Info.plist" > "$app/Info.plist"
+codesign --force --sign - "$app"
