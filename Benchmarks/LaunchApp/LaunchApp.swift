@@ -3,17 +3,22 @@ import UIKit
 #if WITH_SDK
 import Countly
 
-/// Answers every request the SDK sends at once, so a launch never waits on a network.
+/// Answers every request the SDK sends at once, so a launch never waits on a network: with a success, or, in the build
+/// that launches with a full queue, with a lost connection, so the stored requests stay stored.
 final class LocalNetwork: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        #if FULL_QUEUE
+        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+        #else
         let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data("{\"result\":\"Success\"}".utf8))
         client?.urlProtocolDidFinishLoading(self)
+        #endif
     }
 
     override func stopLoading() {}
@@ -76,9 +81,17 @@ enum Launch {
     /// What startWithConfig cost on the main thread, when this build starts the SDK.
     static var sdkInit: [String: Any] = [:]
 
-    /// Prints the launch's result line in the format the CI scripts collect, then ends the process.
+    /// The name the CI scripts give this build's launches.
+    #if FULL_QUEUE
+    static let scenario = "coldStartWithFullQueue"
+    #else
+    static let scenario = "coldStart"
+    #endif
+
+    /// Prints the launch's result line in the format the CI scripts collect, then ends the process. The build that
+    /// launches with a full queue first stores 1000 requests again, as after a long time offline, for its next launch.
     static func report() {
-        var coldStart: [String: Any] = ["bench": "coldStart", "iteration": 1, "timeToInitialDisplay_ms": millisecondsSinceProcessStart()]
+        var coldStart: [String: Any] = ["bench": scenario, "iteration": 1, "timeToInitialDisplay_ms": millisecondsSinceProcessStart()]
         if let instructions = processInstructions() { coldStart["instructions"] = instructions }
         if let memory = memory() {
             coldStart["memoryFootprintLast_kb"] = memory.footprint
@@ -88,6 +101,12 @@ enum Launch {
         let data = try! JSONSerialization.data(withJSONObject: coldStart, options: [.sortedKeys])
         print("COUNTLY_BENCH \(String(decoding: data, as: UTF8.self))")
         fflush(stdout)
+        #if FULL_QUEUE
+        for request in 0..<1000 {
+            Countly.sharedInstance().addDirectRequest(["launch": "offline", "index": "\(request)"])
+        }
+        Countly.sharedInstance().halt(false)
+        #endif
         exit(0)
     }
 }

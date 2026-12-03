@@ -5,11 +5,13 @@
 #   $2 bundle identifier
 #   $3 the .app to write
 #   $4 a folder for the SDK build
+#   $5 "full-queue" for the build that launches with 1000 stored requests and no connection, optional
 set -euo pipefail
 sdk=$1
 bundle_id=$2
 app=$3
 work=$4
+variant=${5:-}
 sources=$(cd "$(dirname "$0")/../../Benchmarks/LaunchApp" && pwd)
 
 rm -rf "$app"
@@ -23,6 +25,7 @@ if [ "$sdk" != "-" ]; then
   flags=(-D WITH_SDK -F "$work/Release-iphonesimulator" -framework Countly -Xlinker -ObjC
     -framework WebKit -framework CoreTelephony -framework UserNotifications -framework CoreLocation
     -framework WatchConnectivity)
+  if [ "$variant" = full-queue ]; then flags+=(-D FULL_QUEUE); fi
 fi
 xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios15.0-simulator -O -parse-as-library -Xlinker -dead_strip \
   ${flags[@]+"${flags[@]}"} "$sources/LaunchApp.swift" -o "$app/LaunchApp"
