@@ -78,6 +78,41 @@ enum Counters {
     }
 }
 
+/// Counts the memory allocations one thread makes, through the allocator's logging hook (`malloc_logger`), which works
+/// the same on any Mac, virtual machines included. Counting is on only between `start()` and `stop()`, because the hook
+/// runs on every allocation of the process.
+enum Allocations {
+    private typealias Logger = @convention(c) (UInt32, UInt, UInt, UInt, UInt, UInt32) -> Void
+    private static let hook = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "malloc_logger")?.assumingMemoryBound(to: Logger?.self)
+    private static let counter: UnsafeMutablePointer<UInt64> = {
+        let pointer = UnsafeMutablePointer<UInt64>.allocate(capacity: 1)
+        pointer.initialize(to: 0)
+        return pointer
+    }()
+    private static var counted = pthread_self()
+    // 2 is MALLOC_LOG_TYPE_ALLOCATE: malloc, calloc and the new block of a realloc
+    private static let logger: Logger = { type, _, _, _, _, _ in
+        if type & 2 != 0 && pthread_equal(pthread_self(), Allocations.counted) != 0 {
+            Allocations.counter.pointee += 1
+        }
+    }
+
+    /// Starts counting the calling thread's allocations; false where the hook is missing or already in use.
+    static func start() -> Bool {
+        guard let hook, hook.pointee == nil else { return false }
+        counted = pthread_self()
+        counter.pointee = 0
+        hook.pointee = logger
+        return true
+    }
+
+    /// Stops counting and answers how many allocations the thread made since `start()`.
+    static func stop() -> UInt64 {
+        hook?.pointee = nil
+        return counter.pointee
+    }
+}
+
 /// What the benchmarks share: the SDK configuration, the SDK's queue, waiting, and the result lines.
 enum Bench {
     /// A production-like configuration: logging off, manual sessions, every request answered by `LocalNetwork`.

@@ -23,8 +23,9 @@ final class CallCostBenchmarks: XCTestCase {
     }
 
     /// Runs `body`, which makes `calls` calls, once per iteration between `prepare` and `cleanup`, both untimed, and
-    /// prints what one call cost. `callingThread` is false for a body that waits, whose own thread's instructions would
-    /// only measure the wait.
+    /// prints what one call cost. Then runs it once more counting the calling thread's allocations, apart from the
+    /// timed iterations because the counting hook slows every allocation. `callingThread` is false for a body that
+    /// waits, whose own thread's instructions and allocations would only measure the wait.
     private func bench(_ name: String, calls: Int, callingThread: Bool = true, prepare: () -> Void = {}, cleanup: () -> Void = {}, body: () -> Void) {
         for iteration in 0..<iterations {
             prepare()
@@ -43,6 +44,17 @@ final class CallCostBenchmarks: XCTestCase {
             if callingThread, let thread0, let thread1 { fields["instructions"] = perCall(thread1 - thread0) }
             if let process0, let process1 { fields["all_thread_instructions"] = perCall(process1 - process0) }
             Bench.emit("COUNTLY_BENCH", fields)
+        }
+        guard callingThread else { return }
+        prepare()
+        Bench.settle(0.05)
+        let counting = Allocations.start()
+        body()
+        let allocations = Allocations.stop()
+        Bench.settle(0.3)
+        cleanup()
+        if counting {
+            Bench.emit("COUNTLY_BENCH", ["bench": name, "iteration": iterations, "allocations": Double(allocations) / Double(calls)])
         }
     }
 
