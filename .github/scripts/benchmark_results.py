@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Turns the Benchmarks package's output of each round into the result files perf_report.py reads."""
-# Reads <ROUND_DIR>/<n>.log in round order and writes three files:
-#   <PREFIX>-instructions.json  per benchmark, the instructions the calling thread and all threads retired, one median
-#                               per round (the first iteration of each run left out as warm-up), in millions
-#   <PREFIX>-time.json          per benchmark, the calling thread's wall time the same way, in milliseconds
-#   <PREFIX>-work.json          per scenario, the exact work counts
-# Timed values keep their round order, so perf_report.py pairs round i of the base with round i of the head. A work count
-# must be the same in every round; one that is not is left out of the work file and named in <PREFIX>-unstable.txt.
-# Where the kernel did not count instructions, the instructions file holds no entries.
+"""Turns the benchmark output of each round into the result files perf_report.py reads."""
+# Reads <ROUND_DIR>/<n>.log in round order. A COUNTLY_BENCH line holds one iteration of one benchmark; each of its
+# number fields becomes the timed entry <bench>.<metric>, its unit taken from the field's suffix (time_ns is the metric
+# "time" in ns; a field without a suffix is a count), with one median per round, the first iteration of each run left
+# out as warm-up, so perf_report.py pairs round i of the base with round i of the head. A COUNTLY_WORK line holds the
+# exact counts of one scenario, which must be the same in every round. Writes:
+#   <PREFIX>-timing.json  the timed entries
+#   <PREFIX>-work.json    the work counts that were the same in every round
+#   <PREFIX>-unstable.txt the work counts that were not, with their values
 #
 # usage: benchmark_results.py ROUND_DIR PREFIX
 
@@ -18,16 +18,21 @@ import statistics
 import sys
 
 LINE = re.compile(r"(COUNTLY_BENCH|COUNTLY_WORK) (\{.*\})\s*$")
-TIMED = {
-    "instructions": ("instructions", "instructions", "M instructions", 1e-6),
-    "all_thread_instructions": ("instructions", "all_thread_instructions", "M instructions", 1e-6),
-    "time_ms": ("time", "time", "ms", 1.0),
-}
+UNITS = {"ns": "ns", "ms": "ms", "kb": "KB", "bytes": "bytes"}
 WORK_UNITS = {"storage_bytes": "bytes", "request_bytes": "bytes"}
+NOT_MEASURED = ("bench", "iteration")
+
+
+def metric_of(field):
+    """The metric name and unit of a benchmark field: time_ns is ("time", "ns"), instructions is ("instructions", "")."""
+    name, _, suffix = field.rpartition("_")
+    if name and suffix in UNITS:
+        return name, UNITS[suffix]
+    return field, ""
 
 
 def read_round(path):
-    """The median of each timed field per benchmark, and the work counts per scenario, of one run's output."""
+    """The median of each timed metric, and the work counts per scenario, of one run's output."""
     timed = {}
     work = {}
     with open(path, encoding="utf-8", errors="replace") as fh:
@@ -43,9 +48,11 @@ def read_round(path):
                 continue
             if fields["iteration"] == 0:
                 continue
-            for key, (group, metric, unit, scale) in TIMED.items():
-                if key in fields:
-                    timed.setdefault((group, f"{fields['bench']}.{metric}", unit), []).append(fields[key] * scale)
+            for key, value in fields.items():
+                if key in NOT_MEASURED:
+                    continue
+                metric, unit = metric_of(key)
+                timed.setdefault((f"{fields['bench']}.{metric}", unit), []).append(value)
     return {key: statistics.median(values) for key, values in timed.items()}, work
 
 
@@ -73,10 +80,9 @@ def main():
             series.setdefault(key, []).append(round(value, 4))
         for metric, (unit, value) in work.items():
             counts.setdefault(metric, (unit, []))[1].append(value)
-    for group in ("instructions", "time"):
-        write(f"{prefix}-{group}.json", [
-            {"metric": metric, "unit": unit, "better": "lower", "values": values}
-            for (kind, metric, unit), values in sorted(series.items()) if kind == group])
+    write(f"{prefix}-timing.json", [
+        {"metric": metric, "unit": unit, "better": "lower", "values": values}
+        for (metric, unit), values in sorted(series.items())])
     stable = {metric: (unit, values) for metric, (unit, values) in counts.items() if len(set(values)) == 1}
     write(f"{prefix}-work.json", [
         {"metric": metric, "unit": unit, "better": "lower", "value": values[0]}
