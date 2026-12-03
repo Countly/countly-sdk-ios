@@ -218,9 +218,9 @@ jobs:
           changed=$(grep -E '^\| ' "$tmp/work.md" | tail -n +3 | grep -vc '| same |$' || true)
           {
             if [ "$BASE_BUILD" != "-" ] && [ "$changed" -eq 0 ]; then
-              head -n 1 "$tmp/work.md"
-              printf '\nEvery count is the same as the base'"'"'s.\n\n<details><summary>The counts</summary>\n\n'
-              tail -n +3 "$tmp/work.md"
+              sed -n '/^| /q;p' "$tmp/work.md"
+              printf '<details><summary>Every count</summary>\n\n'
+              sed -n '/^| /,$p' "$tmp/work.md"
               printf '\n</details>\n'
             else
               cat "$tmp/work.md"
