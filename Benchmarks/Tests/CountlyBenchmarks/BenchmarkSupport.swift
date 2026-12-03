@@ -97,9 +97,16 @@ enum Allocations {
         }
     }
 
-    /// Starts counting the calling thread's allocations; false where the hook is missing or already in use.
+    /// Whether a sanitizer's runtime is loaded: it brings its own allocator, which the hook must not be set beside.
+    private static let sanitized: Bool = {
+        let runtimes: [String] = ["__tsan_init", "__asan_init"]
+        return runtimes.contains { dlsym(UnsafeMutableRawPointer(bitPattern: -2), $0) != nil }
+    }()
+
+    /// Starts counting the calling thread's allocations; false where the hook is missing or already in use, or a
+    /// sanitizer runs.
     static func start() -> Bool {
-        guard let hook, hook.pointee == nil else { return false }
+        guard !sanitized, let hook, hook.pointee == nil else { return false }
         counted = pthread_self()
         counter.pointee = 0
         hook.pointee = logger
