@@ -43,7 +43,7 @@ for round in $(seq 1 "$rounds"); do
     log="$out/${names[$i]}/$round.log"
     mkdir -p "$out/${names[$i]}"
     for attempt in 1 2; do
-      if launch "$(bundle_of "${apps[$i]}")" > "$log" 2>&1 && grep -q '"bench":"launch"' "$log"; then
+      if launch "$(bundle_of "${apps[$i]}")" > "$log" 2>&1 && grep -q '"bench":"coldStart"' "$log"; then
         break
       elif [ "$attempt" -eq 2 ]; then
         tail -n 20 "$log"

@@ -56,23 +56,39 @@ enum Launch {
         return status == 0 && info.ri_instructions > 0 ? info.ri_instructions : nil
     }
 
-    /// What startWithConfig cost on the main thread, when this build starts the SDK.
-    static var sdkStart: [String: Any] = [:]
-
-    /// Prints the launch's result lines in the format the CI scripts collect, then ends the process.
-    static func report() {
-        var launch: [String: Any] = ["bench": "launch", "iteration": 1, "time_ms": millisecondsSinceProcessStart()]
-        if let instructions = processInstructions() { launch["all_thread_instructions"] = instructions }
-        emit(launch)
-        if !sdkStart.isEmpty { emit(sdkStart) }
-        exit(0)
+    /// The memory this process holds now, in KB: its footprint, which is what the system counts against an app, and its
+    /// resident size.
+    static func memory() -> (footprint: Double, resident: Double)? {
+        var vm = task_vm_info_data_t()
+        var vmCount = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let vmStatus = withUnsafeMutablePointer(to: &vm) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(vmCount)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &vmCount) }
+        }
+        var basic = mach_task_basic_info()
+        var basicCount = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / MemoryLayout<integer_t>.size)
+        let basicStatus = withUnsafeMutablePointer(to: &basic) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(basicCount)) { task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &basicCount) }
+        }
+        guard vmStatus == KERN_SUCCESS, basicStatus == KERN_SUCCESS else { return nil }
+        return (Double(vm.phys_footprint) / 1024, Double(basic.resident_size) / 1024)
     }
 
-    /// Prints one `COUNTLY_BENCH {json}` line.
-    private static func emit(_ fields: [String: Any]) {
-        let data = try! JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
+    /// What startWithConfig cost on the main thread, when this build starts the SDK.
+    static var sdkInit: [String: Any] = [:]
+
+    /// Prints the launch's result line in the format the CI scripts collect, then ends the process.
+    static func report() {
+        var coldStart: [String: Any] = ["bench": "coldStart", "iteration": 1, "timeToInitialDisplay_ms": millisecondsSinceProcessStart()]
+        if let instructions = processInstructions() { coldStart["instructions"] = instructions }
+        if let memory = memory() {
+            coldStart["memoryFootprintLast_kb"] = memory.footprint
+            coldStart["residentSizeLast_kb"] = memory.resident
+        }
+        coldStart.merge(sdkInit) { current, _ in current }
+        let data = try! JSONSerialization.data(withJSONObject: coldStart, options: [.sortedKeys])
         print("COUNTLY_BENCH \(String(decoding: data, as: UTF8.self))")
         fflush(stdout)
+        exit(0)
     }
 }
 
@@ -94,8 +110,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         Countly.sharedInstance().start(with: config)
         let thread1 = Launch.threadInstructions()
         let clock1 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-        Launch.sdkStart = ["bench": "launch_sdk_start", "iteration": 1, "time_ms": Double(clock1 - clock0) / 1e6]
-        if let thread0, let thread1 { Launch.sdkStart["instructions"] = thread1 - thread0 }
+        Launch.sdkInit = ["sdkInit_ms": Double(clock1 - clock0) / 1e6]
+        if let thread0, let thread1 { Launch.sdkInit["sdkInitInstructions"] = thread1 - thread0 }
         #endif
         return true
     }
