@@ -9,8 +9,9 @@
 # exact and must match in every round: any increase fails like size. Call cost (time per call, and the CPU instructions
 # per call where the machine counts them) is reported only. The base build takes the head's benchmarks and the base
 # branch's SDK; when they do not build (a new benchmark for an API the base lacks), the head runs alone.
-# App impact: a one-screen app built without the SDK, with the base SDK and with the head SDK, launched in turns on one
-# simulator and measured to its first frame. Report only.
+# App impact: a one-screen app built without the SDK and with it, launched in turns on one simulator and measured to its
+# first frame, also with 1000 requests stored from a long time offline. Report only, on pull requests that change the
+# launch app or its scripts, and on staging pushes for the history.
 # Hygiene: the same tests under Thread Sanitizer, twice for each side. A report that every head run prints and no base
 # run does fails like the others.
 # History: every push to staging measures the head alone and adds it to the chart on the gh-pages branch. Pull requests
@@ -45,6 +46,30 @@ env:
   HISTORY_ROUNDS: 3
 
 jobs:
+  changes:
+    name: Changed files
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      app-impact: ${{ steps.files.outputs.app-impact }}
+    steps:
+      - name: Check out the SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # The first parent of the merge commit is the base, so this lists what the pull request changes.
+      - name: Find what the pull request changes
+        id: files
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -qE '^(Benchmarks/LaunchApp/|\.github/scripts/(launch_app\.sh|launch_rounds\.sh|benchmark_results\.py|perf_report\.py)$|\.github/workflows/performance\.yml$)'; then
+            echo "app-impact=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app-impact=false" >> "$GITHUB_OUTPUT"
+          fi
+
   size:
     name: Size
     if: github.event_name == 'pull_request'
@@ -288,7 +313,8 @@ jobs:
 
   app-impact:
     name: App impact
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.app-impact == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     outputs:
@@ -307,46 +333,43 @@ jobs:
         id: simulator
         run: echo "udid=$(python3 .github/scripts/simulator.py app-impact)" >> "$GITHUB_OUTPUT"
 
-      - name: Build the app without the SDK, with the head SDK and with the base SDK
-        id: apps
+      - name: Build the app without the SDK, with it, and with it and a full queue
         run: |
           bash .github/scripts/launch_app.sh - ly.count.launchbenchmark.none "$RUNNER_TEMP/apps/none.app" "$RUNNER_TEMP/sdk-none"
           bash .github/scripts/launch_app.sh . ly.count.launchbenchmark.head "$RUNNER_TEMP/apps/head.app" "$RUNNER_TEMP/sdk-head"
-          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
-          if bash .github/scripts/launch_app.sh "$RUNNER_TEMP/base" ly.count.launchbenchmark.base "$RUNNER_TEMP/apps/base.app" "$RUNNER_TEMP/sdk-base"; then
-            echo "base=base=$RUNNER_TEMP/apps/base.app" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning title=App impact::The launch app does not build with the base SDK, so only the head is launched."
-          fi
+          bash .github/scripts/launch_app.sh . ly.count.launchbenchmark.fullqueue "$RUNNER_TEMP/apps/fullqueue.app" "$RUNNER_TEMP/sdk-head" full-queue
 
       - name: Launch them in turns
         env:
-          BASE_APP: ${{ steps.apps.outputs.base }}
           UDID: ${{ steps.simulator.outputs.udid }}
         run: |
-          bash .github/scripts/launch_rounds.sh "$UDID" "$RUNNER_TEMP/launch" "$LAUNCH_ROUNDS" \
-            none="$RUNNER_TEMP/apps/none.app" head="$RUNNER_TEMP/apps/head.app" ${BASE_APP:+"$BASE_APP"}
+          bash .github/scripts/launch_rounds.sh "$UDID" "$RUNNER_TEMP/launch" "$LAUNCH_ROUNDS" none="$RUNNER_TEMP/apps/none.app" \
+            head="$RUNNER_TEMP/apps/head.app" fullqueue="$RUNNER_TEMP/apps/fullqueue.app"
 
       - name: Report
         id: report
-        env:
-          BASE_APP: ${{ steps.apps.outputs.base }}
         run: |
           tmp=$RUNNER_TEMP
-          for build in none head ${BASE_APP:+base}; do
+          for build in none head fullqueue; do
             python3 .github/scripts/benchmark_results.py "$tmp/launch/$build" "$tmp/launch-$build"
-            # the launches, and the size of the app's binary as an exact count
-            python3 -c 'import json, os, sys; json.dump(json.load(open(sys.argv[1])) + [{"metric": "app.binary_bytes", "unit": "bytes", "better": "lower", "value": os.path.getsize(sys.argv[2])}], open(sys.argv[3], "w"))' \
-              "$tmp/launch-$build-timing.json" "$tmp/apps/$build.app/LaunchApp" "$tmp/launch-$build.json"
           done
-          python3 .github/scripts/perf_report.py --base "$tmp/launch-none.json" --head "$tmp/launch-head.json" \
+          # Without the SDK there is no queue, so the same launches stand for both scenarios on that side.
+          python3 - "$tmp" <<'PY'
+          import json, os, sys
+          tmp = sys.argv[1]
+          def load(build):
+              return json.load(open(f"{tmp}/launch-{build}-timing.json"))
+          def binary(build):
+              size = os.path.getsize(f"{tmp}/apps/{build}.app/LaunchApp")
+              return {"metric": "app.binary_bytes", "unit": "bytes", "better": "lower", "value": size}
+          none = load("none")
+          renamed = [dict(e, metric=e["metric"].replace("coldStart.", "coldStartWithFullQueue.", 1)) for e in none]
+          json.dump(none + renamed + [binary("none")], open(f"{tmp}/without.json", "w"), indent=2)
+          json.dump(load("head") + load("fullqueue") + [binary("head")], open(f"{tmp}/with.json", "w"), indent=2)
+          PY
+          python3 .github/scripts/perf_report.py --base "$tmp/without.json" --head "$tmp/with.json" \
             --base-label "Without the SDK" --head-label "With the SDK" \
             --title "What the SDK costs an app on the simulator ($LAUNCH_ROUNDS launches)" > "$tmp/impact.md"
-          if [ -n "$BASE_APP" ]; then
-            echo >> "$tmp/impact.md"
-            python3 .github/scripts/perf_report.py --base "$tmp/launch-base.json" --head "$tmp/launch-head.json" \
-              --title "The head SDK against the base SDK (report only)" | sed 's/^### /#### /' >> "$tmp/impact.md"
-          fi
           cat "$tmp/impact.md" >> "$GITHUB_STEP_SUMMARY"
           delimiter="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
           { echo "report<<$delimiter"; cat "$tmp/impact.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
@@ -499,13 +522,15 @@ jobs:
           (cd Benchmarks && xcodebuild build-for-testing -scheme CountlyBenchmarks-Package -configuration Release \
             -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/bench" -quiet)
           bash .github/scripts/launch_app.sh . ly.count.launchbenchmark.head "$RUNNER_TEMP/apps/head.app" "$RUNNER_TEMP/sdk-head"
+          bash .github/scripts/launch_app.sh . ly.count.launchbenchmark.fullqueue "$RUNNER_TEMP/apps/fullqueue.app" "$RUNNER_TEMP/sdk-head" full-queue
 
       - name: Run the benchmarks and the launches
         env:
           UDID: ${{ steps.simulator.outputs.udid }}
         run: |
           bash .github/scripts/benchmark_rounds.sh - "$RUNNER_TEMP/bench" "$UDID" "$RUNNER_TEMP/rounds" "$HISTORY_ROUNDS"
-          bash .github/scripts/launch_rounds.sh "$UDID" "$RUNNER_TEMP/launch" 10 head="$RUNNER_TEMP/apps/head.app"
+          bash .github/scripts/launch_rounds.sh "$UDID" "$RUNNER_TEMP/launch" 10 head="$RUNNER_TEMP/apps/head.app" \
+            fullqueue="$RUNNER_TEMP/apps/fullqueue.app"
 
       - name: Collect the results
         run: |
@@ -513,8 +538,10 @@ jobs:
           python3 .github/scripts/size_results.py --out "$tmp/size.json" sdk="$tmp/size/Release-iphoneos/Countly.framework/Countly"
           python3 .github/scripts/benchmark_results.py "$tmp/rounds/head" "$tmp/bench"
           python3 .github/scripts/benchmark_results.py "$tmp/launch/head" "$tmp/launch"
+          python3 .github/scripts/benchmark_results.py "$tmp/launch/fullqueue" "$tmp/fullqueue"
           python3 -c 'import json, sys; json.dump(sum((json.load(open(f)) for f in sys.argv[2:]), []), open(sys.argv[1], "w"))' \
-            "$tmp/all.json" "$tmp/size.json" "$tmp/bench-work.json" "$tmp/bench-timing.json" "$tmp/launch-timing.json"
+            "$tmp/all.json" "$tmp/size.json" "$tmp/bench-work.json" "$tmp/bench-timing.json" "$tmp/launch-timing.json" \
+            "$tmp/fullqueue-timing.json"
           python3 .github/scripts/perf_report.py --head "$tmp/all.json" --title "Performance of staging" \
             --history "$tmp/history.json" >> "$GITHUB_STEP_SUMMARY"
 
@@ -564,7 +591,7 @@ jobs:
         run: |
           body=$(printf '<!-- countly-performance -->\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n' \
             "${SIZE:-Size: not measured in this run.}" "${WORK:-Work: not measured in this run.}" \
-            "${TIMING:-Call cost: not measured in this run.}" "${IMPACT:-App impact: not measured in this run.}" \
+            "${TIMING:-Call cost: not measured in this run.}" "${IMPACT:-App impact: measured on staging pushes and on pull requests that change the launch app.}" \
             "${HYGIENE:-Hygiene: not checked in this run.}")
           id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq \
             '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- countly-performance -->"))) | .id' | tail -n 1)
