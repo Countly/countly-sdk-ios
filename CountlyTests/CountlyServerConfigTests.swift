@@ -19,6 +19,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     /// notification observers from polluting subsequent tests.
     var localCountlyInstances: [Countly] = []
 
+    /// How long a content round may take: three requests a second apart, which a stalled runner can stretch far apart.
+    let contentRoundTimeout: TimeInterval = 30
+
     override func setUp() {
         TestUtils.cleanup()
         localCountlyInstances = []
@@ -2170,6 +2173,21 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     }
 
     #if os(iOS) || os(visionOS)
+    /// Enters the content zone and waits for the content fetch entering it makes, then returns the content requests so far.
+    private func enterContentZoneAndWaitForItsFetch(_ tracker: CountTracker) -> Int {
+        let before = tracker.counts[3]
+        Countly.sharedInstance().content().enterContentZone()
+        TestUtils.waitUntil("the content fetch entering the zone makes", timeout: contentRoundTimeout) { tracker.counts[3] > before }
+        return tracker.counts[3]
+    }
+
+    /// Waits until the content requests reach the expected count, then three retry intervals more, so a round that asks
+    /// more often than it should still shows before the count is checked.
+    private func waitForContentRequests(_ tracker: CountTracker, toReach expected: Int) {
+        TestUtils.waitUntil("\(expected) content requests", timeout: contentRoundTimeout) { tracker.counts[3] >= expected }
+        TestUtils.sleep(3) {}
+    }
+
     /**
      * Tests that the behavior settings request asks for the content triggers with jt=1, and that the answer's content
      * triggers are stored with the settings.
@@ -2191,13 +2209,11 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      */
     func test_contentTriggers_listedEvent_sendsTheQueueThenAsksForContent() {
         let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100), contentTriggers: ["e": ["purchase"]]), drainQueue: true)
-        Countly.sharedInstance().content().enterContentZone()
-        TestUtils.sleep(1) {}
-        let contentRequests = tracker.counts[3]
+        let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().recordEvent("browse")
         Countly.sharedInstance().recordEvent("purchase")
-        TestUtils.sleep(5) {}
+        waitForContentRequests(tracker, toReach: contentRequests + 3)
 
         XCTAssertEqual(contentRequests + 3, tracker.counts[3])
         XCTAssertTrue(tracker.sentRequests.contains { $0.contains("browse") && $0.contains("purchase") })
@@ -2222,9 +2238,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      */
     func test_contentTriggers_emptyAnswer_journeyTriggerEventsIgnored() {
         let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().journeyTriggerEvents(["purchase"]).eventQueueSize(100), contentTriggers: [:]), drainQueue: true)
-        Countly.sharedInstance().content().enterContentZone()
-        TestUtils.sleep(1) {}
-        let contentRequests = tracker.counts[3]
+        let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().recordEvent("purchase")
         TestUtils.sleep(3) {}
@@ -2241,7 +2255,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         let tracker = setupTestAllFeatures(ServerConfigBuilder().journeyTriggerEvents(["purchase"]).eventQueueSize(100).buildJson(), drainQueue: true)
 
         Countly.sharedInstance().recordEvent("purchase")
-        TestUtils.sleep(5) {}
+        waitForContentRequests(tracker, toReach: 3)
 
         XCTAssertEqual(3, tracker.counts[3])
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
@@ -2252,12 +2266,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      */
     func test_contentTriggers_sameTriggerInsideItsGap_startsNoSecondRound() {
         let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100), contentTriggers: ["e": ["purchase"]]), drainQueue: true)
-        Countly.sharedInstance().content().enterContentZone()
-        TestUtils.sleep(1) {}
-        let contentRequests = tracker.counts[3]
+        let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().recordEvent("purchase")
-        TestUtils.sleep(5) {}
+        waitForContentRequests(tracker, toReach: contentRequests + 3)
         XCTAssertEqual(contentRequests + 3, tracker.counts[3])
 
         Countly.sharedInstance().recordEvent("purchase")
@@ -2271,16 +2283,14 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      */
     func test_contentTriggers_viewStartAndEnd_eachStartsARound() {
         let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100), contentTriggers: ["v": ["Checkout"]]), drainQueue: true)
-        Countly.sharedInstance().content().enterContentZone()
-        TestUtils.sleep(1) {}
-        let contentRequests = tracker.counts[3]
+        let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().views().startView("Checkout")
-        TestUtils.sleep(5) {}
+        waitForContentRequests(tracker, toReach: contentRequests + 3)
         XCTAssertEqual(contentRequests + 3, tracker.counts[3])
 
         Countly.sharedInstance().views().stopView(withName: "Checkout")
-        TestUtils.sleep(5) {}
+        waitForContentRequests(tracker, toReach: contentRequests + 6)
         XCTAssertEqual(contentRequests + 6, tracker.counts[3])
     }
 
@@ -2307,9 +2317,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         XCTAssertFalse(tracker.scRequests.first?.contains("jt=1") ?? true)
         XCTAssertFalse(CountlyServerConfig.sharedInstance()!.hasContentTriggers())
 
-        Countly.sharedInstance().content().enterContentZone()
-        TestUtils.sleep(1) {}
-        let contentRequests = tracker.counts[3]
+        let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().recordEvent("purchase")
         TestUtils.sleep(3) {}
