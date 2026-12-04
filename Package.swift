@@ -41,7 +41,8 @@ let package = Package(
                 "CHANGELOG.md",
                 "SECURITY.md",
                 "CountlyTests/",
-                "api/"
+                "api/",
+                "Benchmarks/"
             ],
 
             resources:
