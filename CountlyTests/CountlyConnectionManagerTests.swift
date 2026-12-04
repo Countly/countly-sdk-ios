@@ -547,8 +547,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
      *
      * 1- Start a custom trace and move its start 3 seconds back on the monotonic clock
      * 2- End the trace
-     * 3- Verify it reports 3 seconds plus the time steps 1 and 2 took, an end from the system clock and a start that is the
-     *    end minus the duration
+     * 3- Verify it reports 3 seconds plus the time steps 1 and 2 took, an end from the system clock and a start that
+     *    is the end minus the duration
      * </pre>
      */
     func test_customTraceDuration_isMeasuredOnTheMonotonicClock() throws {

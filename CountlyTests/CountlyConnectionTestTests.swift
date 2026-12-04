@@ -371,7 +371,9 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         TestUtils.waitUntil("the battery to start probing", timeout: batteryDeadline) { !self.recordedProbes().isEmpty }
 
         connectionTest.noteAppSuspended()
-        TestUtils.waitUntil("the interrupted battery to stop", timeout: batteryDeadline) { !self.connectionTest.isBatteryRunning }
+        TestUtils.waitUntil("the interrupted battery to stop", timeout: batteryDeadline) {
+            !self.connectionTest.isBatteryRunning
+        }
         XCTAssertFalse(connectionTest.isBatteryRunning)
         XCTAssertLessThan(recordedProbes().count, expectedProbePaths.count, "the interrupted battery stops probing")
         XCTAssertTrue(queuedReports().isEmpty, "a battery the app went to the background during is not reported")

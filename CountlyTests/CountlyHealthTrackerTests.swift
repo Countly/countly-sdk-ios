@@ -819,8 +819,8 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
 
         persistency.recordAutomaticCrashReport()
 
-        // a save the SDK started on a background queue before the count was recorded can write its older copy after this
-        // one, so each attempt saves again before reading the file back
+        // a save the SDK started on a background queue before the count was recorded can write its older copy after
+        // this one, so each attempt saves again before reading the file back
         var saved: UInt = 0
         TestUtils.waitUntil("the saved file to hold the count") {
             // reading takes the count out of the file, so a count already read is kept
