@@ -131,8 +131,8 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         }
     }
 
-    private func waitForReport(timeout: TimeInterval = TestUtils.asyncTimeout) -> [String: Any]? {
-        let deadline = Date().addingTimeInterval(timeout)
+    private func waitForReport(timeout: TimeInterval? = nil) -> [String: Any]? {
+        let deadline = Date().addingTimeInterval(timeout ?? batteryDeadline)
         while Date() < deadline {
             if let report = queuedReports().first { return report }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
@@ -149,6 +149,13 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
     }
 
     private var connectionTest: CountlyConnectionTest { CountlyConnectionTest.sharedInstance() }
+
+    /// The longest a battery can take by the SDK's own limits: its cap for all rows, plus the guarded deadline of the
+    /// probe in flight when the cap passes. A stalled runner can hold a single probe for its whole deadline.
+    private var batteryDeadline: TimeInterval {
+        Double(expectedProbePaths.count) * connectionTest.perRequestTimeout + connectionTest.batteryCapExtra
+            + connectionTest.perRequestTimeout + 5
+    }
 
     // MARK: - battery and report
 
@@ -361,10 +368,10 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         try TestPlatform.skipUnlessHTTPInterceptable()
         installHandler(scResponse: armedResponse(), probeDelay: 0.1)
         startSDK()
-        TestUtils.waitUntil("the battery to start probing") { !self.recordedProbes().isEmpty }
+        TestUtils.waitUntil("the battery to start probing", timeout: batteryDeadline) { !self.recordedProbes().isEmpty }
 
         connectionTest.noteAppSuspended()
-        TestUtils.waitUntil("the interrupted battery to stop") { !self.connectionTest.isBatteryRunning }
+        TestUtils.waitUntil("the interrupted battery to stop", timeout: batteryDeadline) { !self.connectionTest.isBatteryRunning }
         XCTAssertFalse(connectionTest.isBatteryRunning)
         XCTAssertLessThan(recordedProbes().count, expectedProbePaths.count, "the interrupted battery stops probing")
         XCTAssertTrue(queuedReports().isEmpty, "a battery the app went to the background during is not reported")
@@ -392,7 +399,7 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         installHandler(scResponse: armedResponse(), probeDelay: 0.1)
         startSDK()
         let armedDeviceID = CountlyDeviceInfo.sharedInstance().deviceID
-        TestUtils.waitUntil("the battery to start probing") { !self.recordedProbes().isEmpty }
+        TestUtils.waitUntil("the battery to start probing", timeout: batteryDeadline) { !self.recordedProbes().isEmpty }
 
         Countly.sharedInstance().changeDeviceIDWithoutMerge("replacement_user")
         _ = try XCTUnwrap(waitForReport())
@@ -500,10 +507,10 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         try TestPlatform.skipUnlessHTTPInterceptable()
         installHandler(scResponse: armedResponse(), probeDelay: 0.1)
         startSDK()
-        TestUtils.waitUntil("the battery to start probing") { !self.recordedProbes().isEmpty }
+        TestUtils.waitUntil("the battery to start probing", timeout: batteryDeadline) { !self.recordedProbes().isEmpty }
 
         Countly.sharedInstance().changeDeviceID(withMerge: "merged_user")
-        TestUtils.waitUntil("the battery to finish", timeout: 15) { !self.connectionTest.isBatteryRunning }
+        TestUtils.waitUntil("the battery to finish", timeout: batteryDeadline) { !self.connectionTest.isBatteryRunning }
 
         XCTAssertFalse(connectionTest.isBatteryRunning)
         XCTAssertEqual(expectedProbePaths.count, recordedProbes().count, "the battery itself runs to the end")
