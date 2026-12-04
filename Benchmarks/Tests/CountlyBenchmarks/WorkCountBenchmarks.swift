@@ -1,3 +1,4 @@
+import CoreLocation
 import Countly
 import Foundation
 import ObjectiveC
@@ -7,10 +8,11 @@ import XCTest
 /// writes rewrite, and the requests it queues and sends. The counts are exact, so CI compares them with the base
 /// branch and checks that every round gives the same counts.
 ///
-/// The scenarios are the request scenarios every Countly SDK runs (parity, views, crash, consent, device-id), which run
-/// offline as in every SDK's request records: nothing is delivered, so their counts are what the calls cost to record
-/// and queue. Two more run online, every request answered with a success: start, and queue_drain, which sends what
-/// was queued offline. Each call settles before the next one is made, so the counts never depend on timing.
+/// Every Countly SDK runs the same scenarios, one per public feature. Those that only record and queue run offline, as
+/// in every SDK's request records: nothing is delivered, so their counts are what the calls cost to record and queue
+/// (parity, views, crash, consent, device-id, events, user-profile, location, apm, attribution, push, direct-request).
+/// Those that fetch from the server run online, every request answered as a server would (`ServerAnswers`): start,
+/// remote-config, feedback, content, and queue_drain, which sends what was queued offline. Each call settles before the next one is made, so the counts never depend on timing.
 /// Request bytes are those of each request as it is queued; requests sent are those the server answered.
 /// Bytes are those of the request text, percent-encoding undone and each run of digits, hexadecimal address or UUID
 /// counted as one byte, so timestamps, durations and memory addresses do not move them; generated event and view IDs
@@ -19,6 +21,7 @@ final class WorkCountBenchmarks: XCTestCase {
     private var hooks: [(Method, IMP)] = []
 
     override func setUp() {
+        XCTAssertTrue(Bench.uiKitLoaded)
         LocalNetwork.isOffline = false
         Countly.sharedInstance().halt(true)
         WorkCounter.shared.install(into: &hooks)
@@ -119,6 +122,128 @@ final class WorkCountBenchmarks: XCTestCase {
         WorkCounter.shared.reset()
         countly.attemptToSendStoredRequests()
         report("queue_drain")
+    }
+
+    /// A plain event, a timed event ended with segmentation, and a timed event cancelled, in a session.
+    func testEvents() {
+        let countly = startQuietly(offline: true)
+        step { countly.beginSession() }
+        step { countly.recordEvent("plain", segmentation: ["tier": "gold"], count: 1, sum: 2.5) }
+        step { countly.startEvent("timed") }
+        step { countly.endEvent("timed", segmentation: ["step": "checkout"], count: 1, sum: 0) }
+        step { countly.startEvent("cancelled") }
+        step { countly.cancelEvent("cancelled") }
+        countly.endSession()
+        report("events")
+    }
+
+    /// Every kind of user profile change, saved once.
+    func testUserProfile() {
+        let countly = startQuietly(offline: true)
+        step {
+            let profile = countly.userProfile()
+            profile.setProperties(["name": "Jane Doe", "email": "jane@example.com", "tier": "gold"])
+            profile.setProperty("plan", value: "pro")
+            profile.setOnce("first_seen", value: "today")
+            profile.increment("visits")
+            profile.increment(by: "points", value: 10)
+            profile.multiply("score", value: 2)
+            profile.max("best", value: 99)
+            profile.min("worst", value: 1)
+            profile.push("tags", value: "new")
+            profile.pushUnique("badges", value: "early")
+            profile.pull("tags", value: "old")
+            profile.save()
+        }
+        report("user-profile")
+    }
+
+    /// A location with a city, a country and an IP address, then location turned off.
+    func testLocation() {
+        let countly = startQuietly(offline: true)
+        step {
+            countly.recordLocation(CLLocationCoordinate2D(latitude: 41.0082, longitude: 28.9784), city: "Istanbul", isoCountryCode: "TR", ip: "10.0.0.1")
+        }
+        step { countly.disableLocationInfo() }
+        report("location")
+    }
+
+    /// Every remote config key downloaded, one key read with enrollment, then the A/B tests of two keys entered and left.
+    func testRemoteConfig() {
+        let countly = startQuietly()
+        var downloaded = false
+        step { countly.remoteConfig().downloadKeys { _, _, _, _ in downloaded = true } }
+        XCTAssertTrue(downloaded, "the remote config download never completed")
+        step { _ = countly.remoteConfig().getValueAndEnroll("benchmark_key") }
+        step { countly.remoteConfig().enrollIntoABTests(forKeys: ["benchmark_key", "benchmark_flag"]) }
+        step { countly.remoteConfig().exitABTests(forKeys: ["benchmark_key", "benchmark_flag"]) }
+        report("remote-config")
+    }
+
+    /// The feedback widget list fetched, a result recorded for its NPS widget, and a rating widget result recorded.
+    func testFeedback() {
+        let countly = startQuietly()
+        var widgets: [CountlyFeedbackWidget] = []
+        step { countly.feedback().getAvailableFeedbackWidgets { list, _ in widgets = list ?? [] } }
+        XCTAssertEqual(widgets.count, 3)
+        step { widgets.first { $0.type == .NPS }?.recordResult(["rating": 9, "comment": "fine"]) }
+        step { countly.recordRatingWidget(withID: "benchmark-rating", rating: 4, email: nil, comment: "fine", userCanBeContacted: false) }
+        step { countly.flushQueues() }
+        report("feedback")
+    }
+
+    /// The content zone entered until its content is fetched, which shows nothing, then exited.
+    func testContent() {
+        let countly = startQuietly()
+        // the SDK fetches content only once 4 seconds have passed since launch
+        Bench.settle(4.5)
+        quiesce()
+        WorkCounter.shared.reset()
+        let fetched = LocalNetwork.answered("content")
+        countly.content().enterContentZone()
+        XCTAssertTrue(Bench.wait { LocalNetwork.answered("content") > fetched }, "the content was never fetched")
+        quiesce()
+        step { countly.content().exitContentZone() }
+        report("content")
+    }
+
+    /// A custom trace with a metric and a network trace.
+    func testApm() {
+        let countly = startQuietly(offline: true)
+        step { countly.startCustomTrace("checkout") }
+        step { countly.endCustomTrace("checkout", metrics: ["items": 3]) }
+        step {
+            countly.recordNetworkTrace("/api/items", requestPayloadSize: 120, responsePayloadSize: 2048, responseStatusCode: 200, startTime: 1_700_000_000_000, endTime: 1_700_000_000_080)
+        }
+        report("apm")
+    }
+
+    /// A direct attribution of a Countly campaign and an indirect one with an advertising ID.
+    func testAttribution() {
+        let countly = startQuietly(offline: true)
+        step { countly.recordDirectAttribution(withCampaignType: "countly", andCampaignData: #"{"cid":"parity-campaign","cly_uid":"parity-user"}"#) }
+        step { countly.recordIndirectAttribution(["idfa": "00000000-0000-0000-0000-000000000001"]) }
+        report("attribution")
+    }
+
+    /// A push token handed to the SDK and sent, then an action recorded on a notification.
+    func testPush() {
+        let countly = startQuietly(offline: true)
+        step {
+            Push.setToken(String(repeating: "ab", count: 32))
+            countly.recordPushNotificationToken()
+        }
+        step { countly.recordAction(forNotification: ["c": ["i": "parity-notification"]], clickedButtonIndex: 1) }
+        step { countly.flushQueues() }
+        report("push")
+    }
+
+    /// Two requests added to the queue directly.
+    func testDirectRequest() {
+        let countly = startQuietly(offline: true)
+        step { countly.addDirectRequest(["campaign": "spring", "source": "parity"]) }
+        step { countly.addDirectRequest(["campaign": "summer", "source": "parity"]) }
+        report("direct-request")
     }
 
     /// The configuration of the request scenarios: their app key, host and device ID, with `Bench.config()`'s network.
