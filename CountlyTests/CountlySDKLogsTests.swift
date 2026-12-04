@@ -1277,7 +1277,8 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
 
         common.captureSdkLogLine("request started &sdk_logs={\"i\":\"x\"}", level: CChar(Character("d").asciiValue!))
 
-        XCTAssertEqual(0, bufferedLines.count)
+        // every level is gathered here, so a line the SDK logs on another thread meanwhile may be held beside it
+        XCTAssertFalse(bufferedLines.contains { ($0["m"] as? String)?.contains("sdk_logs=") ?? false })
     }
 }
 
