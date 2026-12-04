@@ -1,4 +1,5 @@
-# What the SDK costs the apps it ships in, measured on every pull request against its base branch.
+# What the SDK costs the apps it ships in, measured on every pull request into master against its base branch. The
+# jobs take about an hour, so pull requests into staging do not run them.
 #
 # Size: the release framework built for iPhones (arm64) with its debug symbols stripped, and its code, C strings, data,
 # classes and methods. Exact counts: growth past SIZE_ALLOWANCE percent fails the job unless the pull request carries
@@ -11,10 +12,10 @@
 # branch's SDK; when they do not build (a new benchmark for an API the base lacks), the head runs alone.
 # App impact: a one-screen app built without the SDK and with it, launched in turns on one simulator and measured to its
 # first frame, also with 1000 requests stored from a long time offline. Report only, on pull requests that change the
-# launch app or its scripts, and on staging pushes for the history.
+# launch app or its scripts, and on master pushes for the history.
 # Hygiene: the same tests under Thread Sanitizer, twice for each side. A report that every head run prints and no base
 # run does fails like the others.
-# History: every push to staging measures the head alone and adds it to the chart on the gh-pages branch. Pull requests
+# History: every push to master measures the head alone and adds it to the chart on the gh-pages branch. Pull requests
 # run the same step without pushing, so a broken history step shows before the merge.
 # The reports go to the job summaries and to one comment on the pull request, in the order every Countly SDK uses.
 # .github/scripts/perf_report.py, which compares the results, is the same in every SDK repository.
@@ -24,17 +25,16 @@ on:
   pull_request:
     branches:
       - master
-      - staging
   push:
     branches:
-      - staging
+      - master
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # a newer push to a pull request replaces its run; staging runs queue, so every merge reaches the history
+  # a newer push to a pull request replaces its run; master runs queue, so every merge reaches the history
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -288,7 +288,7 @@ jobs:
           path: ${{ runner.temp }}/rounds
           if-no-files-found: warn
 
-      # The history step without the push: proves on the pull request that the staging push can store its results.
+      # The history step without the push: proves on the pull request that the master push can store its results.
       - name: Prepare the gh-pages branch
         run: |
           if ! git fetch --depth=1 origin gh-pages:gh-pages; then
@@ -547,7 +547,7 @@ jobs:
           python3 -c 'import json, sys; json.dump(sum((json.load(open(f)) for f in sys.argv[2:]), []), open(sys.argv[1], "w"))' \
             "$tmp/all.json" "$tmp/size.json" "$tmp/bench-work.json" "$tmp/bench-timing.json" "$tmp/launch-timing.json" \
             "$tmp/fullqueue-timing.json"
-          python3 .github/scripts/perf_report.py --head "$tmp/all.json" --title "Performance of staging" \
+          python3 .github/scripts/perf_report.py --head "$tmp/all.json" --title "Performance of master" \
             --history "$tmp/history.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare the gh-pages branch
@@ -596,7 +596,7 @@ jobs:
         run: |
           body=$(printf '<!-- countly-performance -->\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n' \
             "${SIZE:-Size: not measured in this run.}" "${WORK:-Work: not measured in this run.}" \
-            "${TIMING:-Call cost: not measured in this run.}" "${IMPACT:-App impact: measured on staging pushes and on pull requests that change the launch app.}" \
+            "${TIMING:-Call cost: not measured in this run.}" "${IMPACT:-App impact: measured on master pushes and on pull requests that change the launch app.}" \
             "${HYGIENE:-Hygiene: not checked in this run.}")
           id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq \
             '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- countly-performance -->"))) | .id' | tail -n 1)
