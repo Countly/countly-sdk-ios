@@ -22,6 +22,16 @@ class CountlyWebViewManagerTests: XCTestCase {
 
     var manager: CountlyWebViewManager!
 
+    /// How long a loaded page may take to run its script. WebKit starts a content process for the web view, and on a
+    /// loaded CI runner that has taken longer than TestUtils.asyncTimeout.
+    private let pageScriptTimeout: TimeInterval = 60
+
+    /// Loads a page whose inline script runs the given JavaScript. A web view that never loaded a document delivers
+    /// what evaluateJavaScript posts only intermittently, as it has no stable JavaScript context.
+    private func loadPage(running js: String, in webView: WKWebView) {
+        webView.loadHTMLString("<html><body><script>\(js)</script></body></html>", baseURL: URL(string: "https://example.com"))
+    }
+
     override func setUp() {
         super.setUp()
         manager = CountlyWebViewManager()
@@ -580,21 +590,15 @@ class CountlyWebViewManagerTests: XCTestCase {
         var dismissCalled = false
         manager.dismissBlock = { dismissCalled = true }
 
-        // Deliver the message from a genuinely loaded page: evaluateJavaScript on a web view
-        // that never loaded a document delivers the postMessage only intermittently (no stable
-        // JS context), which made this test flaky. An inline script in loaded HTML is reliable.
-        let html = """
-        <html><body><script>
+        loadPage(running: """
         window.webkit.messageHandlers.resourceLoadError.postMessage({tag:"SCRIPT", url:"https://example.com/broken.js"});
-        </script></body></html>
-        """
-        webView.loadHTMLString(html, baseURL: URL(string: "https://example.com"))
+        """, in: webView)
 
         // Wait on the retry count: pendingReloadBlock clears itself after 0.6s, before the predicate is polled.
         let scheduled = XCTNSPredicateExpectation(predicate: NSPredicate(block: { [weak manager] _, _ in
             (manager?.resourceRetryCount ?? 0) >= 1
         }), object: nil)
-        wait(for: [scheduled], timeout: TestUtils.asyncTimeout)
+        wait(for: [scheduled], timeout: pageScriptTimeout)
 
         XCTAssertFalse(manager.webViewClosed)
         XCTAssertFalse(dismissCalled)
@@ -861,16 +865,15 @@ class CountlyWebViewManagerTests: XCTestCase {
         let dismissExpectation = expectation(description: "Dismiss block called")
         manager.dismissBlock = { dismissExpectation.fulfill() }
 
-        let js = """
+        loadPage(running: """
         window.webkit.messageHandlers.resourceVerifyResult.postMessage({
             results: [
                 {tag: "SCRIPT", url: "https://example.com/missing.js", status: 404}
             ]
         });
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        """, in: webView)
 
-        waitForExpectations(timeout: TestUtils.asyncTimeout)
+        waitForExpectations(timeout: pageScriptTimeout)
         XCTAssertTrue(manager.webViewClosed)
         XCTAssertFalse(manager.hasAppeared)
         XCTAssertEqual(manager.resourceRetryCount, 0)  // verify path does not retry
