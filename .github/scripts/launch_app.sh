@@ -23,7 +23,7 @@ if [ "$sdk" != "-" ]; then
     ARCHS=arm64 ONLY_ACTIVE_ARCH=NO MACH_O_TYPE=staticlib SYMROOT="$work" OBJROOT="$work/obj" CODE_SIGNING_ALLOWED=NO \
     build -quiet
   # -ObjC keeps the SDK's category-only object files, which a static link would otherwise drop
-  flags=(-D WITH_SDK -F "$work/Release-iphonesimulator" -framework Countly -Xlinker -ObjC
+  flags=("$sources/../Tests/CountlyBenchmarks/ServerAnswers.swift" -D WITH_SDK -F "$work/Release-iphonesimulator" -framework Countly -Xlinker -ObjC
     -framework WebKit -framework CoreTelephony -framework UserNotifications -framework CoreLocation
     -framework WatchConnectivity)
   if [ "$variant" = full-queue ]; then flags+=(-D FULL_QUEUE); fi

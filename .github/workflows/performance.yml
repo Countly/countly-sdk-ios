@@ -64,7 +64,7 @@ jobs:
       - name: Find what the pull request changes
         id: files
         run: |
-          if git diff --name-only HEAD^1 HEAD | grep -qE '^(Benchmarks/LaunchApp/|\.github/scripts/(launch_app\.sh|launch_rounds\.sh|benchmark_results\.py|perf_report\.py)$|\.github/workflows/performance\.yml$)'; then
+          if git diff --name-only HEAD^1 HEAD | grep -qE '^(Benchmarks/LaunchApp/|Benchmarks/Tests/CountlyBenchmarks/ServerAnswers\.swift$|\.github/scripts/(launch_app\.sh|launch_rounds\.sh|benchmark_results\.py|perf_report\.py)$|\.github/workflows/performance\.yml$)'; then
             echo "app-impact=true" >> "$GITHUB_OUTPUT"
           else
             echo "app-impact=false" >> "$GITHUB_OUTPUT"
@@ -372,7 +372,7 @@ jobs:
             --title "What the SDK costs an app on the simulator ($LAUNCH_ROUNDS launches)" > "$tmp/impact-tables.md"
           {
             sed -n '/^| /q;p' "$tmp/impact-tables.md"
-            printf 'The app starts the SDK as most apps do: automatic sessions, crash reporting, automatic view tracking, remote config and app start time. Its executable is stripped, as an archive ships it.\n\n'
+            printf 'The app starts the SDK with every feature that runs without showing anything: automatic sessions, crash reporting, push registration, automatic view tracking, remote config, the content zone, the feedback widget list, location, attribution, app start time and foreground and background time. Its executable is stripped, as an archive ships it.\n\n'
             sed -n '/^| /,$p' "$tmp/impact-tables.md"
           } > "$tmp/impact.md"
           cat "$tmp/impact.md" >> "$GITHUB_STEP_SUMMARY"

@@ -1,10 +1,12 @@
 import Darwin
 import UIKit
 #if WITH_SDK
+import CoreLocation
 import Countly
 
-/// Answers every request the SDK sends at once, so a launch never waits on a network: with a success, or, in the build
-/// that launches with a full queue, with a lost connection, so the stored requests stay stored.
+/// Answers every request the SDK sends at once, so a launch never waits on a network: with what a server answers
+/// (`ServerAnswers`), or, in the build that launches with a full queue, with a lost connection, so the stored requests
+/// stay stored.
 final class LocalNetwork: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
 
@@ -16,7 +18,7 @@ final class LocalNetwork: URLProtocol {
         #else
         let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data("{\"result\":\"Success\"}".utf8))
+        client?.urlProtocol(self, didLoad: ServerAnswers.body(for: request))
         client?.urlProtocolDidFinishLoading(self)
         #endif
     }
@@ -113,19 +115,28 @@ enum Launch {
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
-    /// Starts the SDK where an app usually does, with the features most apps turn on, when this build includes it.
+    /// Starts the SDK where an app usually does, with every feature that runs without showing anything turned on, when
+    /// this build includes it.
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         #if WITH_SDK
         let config = CountlyConfig()
         config.appKey = "launch-benchmark-app-key"
         config.host = "https://benchmark.invalid"
         config.deviceID = "launch-benchmark-device"
-        config.features = [CLYFeature.crashReporting]
+        config.features = [CLYFeature.crashReporting, CLYFeature.pushNotifications]
         config.enableAutomaticViewTracking = true
         config.enableRemoteConfigAutomaticTriggers = true
         // the SDK records the app start time only once the app says it has loaded
         config.apm().enableAppStartTimeTracking = true
         config.apm().enableManualAppLoadedTrigger = true
+        config.apm().enableForegroundBackgroundTracking = true
+        config.location = CLLocationCoordinate2D(latitude: 41.0082, longitude: 28.9784)
+        config.city = "Istanbul"
+        config.isoCountryCode = "TR"
+        config.ip = "10.0.0.1"
+        config.campaignType = "countly"
+        config.campaignData = #"{"cid":"launch-campaign","cly_uid":"launch-user"}"#
+        config.indirectAttribution = ["idfa": "00000000-0000-0000-0000-000000000001"]
         let session = URLSessionConfiguration.ephemeral
         session.protocolClasses = [LocalNetwork.self]
         config.urlSessionConfiguration = session
@@ -136,6 +147,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         let clock1 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
         Launch.sdkInit = ["sdkInit_ms": Double(clock1 - clock0) / 1e6]
         if let thread0, let thread1 { Launch.sdkInit["sdkInitInstructions"] = thread1 - thread0 }
+        Countly.sharedInstance().content().enterContentZone()
+        Countly.sharedInstance().feedback().getAvailableFeedbackWidgets { _, _ in }
         #endif
         return true
     }
