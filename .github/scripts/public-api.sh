@@ -9,6 +9,10 @@
 # The files depend on the Xcode version, so write them with the Xcode the Public API workflow selects, or take the files
 # that workflow uploads when the check fails. In check mode, PUBLIC_API_OUT names a folder for the files this Xcode
 # wrote, and on GitHub the job summary lists what changed.
+# In check mode, PUBLIC_API_BASE can name a checkout of another revision, the base branch of a pull request: its headers
+# are compared with these the same way, and PUBLIC_API_CHANGES names the folder that gets breaking.txt, each change that
+# breaks apps, and added.txt, each declaration only these headers have, one per line, for public_api_report.sh. They are
+# written once every platform is compared, so a comparison that stops half way leaves none.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mode=${1:-check}
@@ -24,18 +28,40 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 xcode=$(xcodebuild -version | sed -n 1p)
 status=0
+base=${PUBLIC_API_BASE:-}
+if [ -n "$base" ]; then
+    base=$(cd "$base" && pwd)
+    : "${PUBLIC_API_CHANGES:?PUBLIC_API_CHANGES must name a folder when PUBLIC_API_BASE is set}"
+    : > "$work/changes-breaking.txt"
+    : > "$work/changes-added.txt"
+fi
 
-cat > "$work/module.modulemap" <<EOF
+# Writes the module map that makes the headers of the tree in $1 the modules, into folder $2. A tree without the
+# notification service header gets an empty module, so each of its declarations in the other tree counts as new.
+modulemap() {
+    local service="$1/CountlyNotificationService.h"
+    mkdir -p "$2"
+    if [ ! -f "$service" ]; then
+        service="$2/CountlyNotificationService.h"
+        echo '#import <Foundation/Foundation.h>' > "$service"
+    fi
+    cat > "$2/module.modulemap" <<EOF
 module Countly {
-    umbrella header "$PWD/include/Countly.h"
+    umbrella header "$1/include/Countly.h"
     export *
 }
 
 module CountlyNotificationService {
-    header "$PWD/CountlyNotificationService.h"
+    header "$service"
     export *
 }
 EOF
+}
+
+modulemap "$PWD" "$work"
+if [ -n "$base" ]; then
+    modulemap "$base" "$work/base-modules"
+fi
 
 # Prints what differs between a recorded API file and the API the headers declare now: the changes swift-api-digester
 # finds breaking, then the declarations only the headers have. On GitHub the job summary gets the same lines.
@@ -65,8 +91,28 @@ ${added:-  none}"
     fi
 }
 
+# Compares the public API the base headers declare with the one these headers declare, and adds the changes that break
+# apps and the declarations only these headers have to the lists for PUBLIC_API_CHANGES.
+#   $1 the platform's SDK
+#   $2 the module
+#   $3 the platform's folder in api/
+#   $4 the target
+#   $5 the file written from these headers
+compare_with_base() {
+    local based="$work/$3/base-$2.json"
+    xcrun --sdk "$1" swift-api-digester -dump-sdk -module "$2" -I "$work/base-modules" -I "$base/include" \
+        -sdk "$(xcrun --sdk "$1" --show-sdk-path)" -target "$4" \
+        -avoid-location -avoid-tool-args -abort-on-module-fail -o "$based"
+    xcrun --sdk "$1" swift-api-digester -diagnose-sdk -input-paths "$based" -input-paths "$5" -o "$work/$3/base-breaking.txt"
+    grep -v -e '^/\*' -e '^$' "$work/$3/base-breaking.txt" >> "$work/changes-breaking.txt" || true
+    xcrun --sdk "$1" swift-api-digester -diagnose-sdk -input-paths "$5" -input-paths "$based" -o "$work/$3/base-reverse.txt"
+    # Compared the other way round, a declaration only these headers have is one the digester calls removed.
+    awk '/^\/\*/ { removed = ($0 == "/* Removed Decls */"); next } removed && NF { sub(/ has been removed$/, ""); print }' \
+        "$work/$3/base-reverse.txt" >> "$work/changes-added.txt"
+}
+
 # Writes api/<platform>/<module>.json for each module, or compares it with the public API the headers declare on that
-# platform.
+# platform, and with the base's when PUBLIC_API_BASE is set.
 #   $1 the platform's folder in api/
 #   $2 the platform's SDK
 #   $3 the target, at the lowest version of the platform that Package.swift supports
@@ -79,6 +125,9 @@ platform() {
         xcrun --sdk "$2" swift-api-digester -dump-sdk -module "$module" -I "$work" -I include \
             -sdk "$(xcrun --sdk "$2" --show-sdk-path)" -target "$3" \
             -avoid-location -avoid-tool-args -abort-on-module-fail -o "$dumped"
+        if [ "$mode" = check ] && [ -n "$base" ]; then
+            compare_with_base "$2" "$module" "$1" "$3" "$dumped"
+        fi
         if [ "$mode" = update ]; then
             mkdir -p "api/$1"
             cp "$dumped" "$file"
@@ -107,4 +156,9 @@ platform macos macosx arm64-apple-macos12.0
 platform tvos appletvsimulator arm64-apple-tvos15.0-simulator
 platform watchos watchsimulator arm64-apple-watchos9.0-simulator
 platform visionos xrsimulator arm64-apple-xros1.0-simulator
+if [ -n "$base" ]; then
+    mkdir -p "$PUBLIC_API_CHANGES"
+    sort -u "$work/changes-breaking.txt" > "$PUBLIC_API_CHANGES/breaking.txt"
+    sort -u "$work/changes-added.txt" > "$PUBLIC_API_CHANGES/added.txt"
+fi
 exit $status

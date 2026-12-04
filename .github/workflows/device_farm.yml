@@ -29,8 +29,35 @@ permissions:
   id-token: write
 
 jobs:
+  # A pull request that only changes files the tests cannot depend on skips them; see the script for the list.
+  changes:
+    name: Files that can affect the SDK
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
+    steps:
+      - name: Check out the script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/sdk_changes.py
+          sparse-checkout-cone-mode: false
+
+      - name: List the changed files that can affect the SDK
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/sdk_changes.py .github/workflows/device_farm.yml '.github/farm/*'
+
   ios:
     name: iOS real phone test
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-15
     timeout-minutes: 90
     env:

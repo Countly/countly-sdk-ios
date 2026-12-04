@@ -63,6 +63,7 @@ class CountlyCallbackBaseTestCase: XCTestCase {
         connectionManager?.clearQueueFlushRunnables()
         // Drain any pending queue requests
         drainQueue()
+        waitForQueueFlush()
     }
 
     override func tearDown() {
@@ -86,6 +87,15 @@ class CountlyCallbackBaseTestCase: XCTestCase {
             Thread.sleep(forTimeInterval: 0.1)
             waitCount += 1
         }
+    }
+
+    /// Waits until a queue flush, the one still finishing or a new one, has run its queue flush runnables, so a
+    /// runnable the test adds next is not taken by a flush that began before the test.
+    func waitForQueueFlush() {
+        let flushed = DispatchSemaphore(value: 0)
+        connectionManager?.addQueueFlushRunnable { flushed.signal() }
+        connectionManager?.proceedOnQueue()
+        TestUtils.waitUntil("a queue flush to run its runnables") { flushed.wait(timeout: .now()) == .success }
     }
 
     // MARK: - MockURLProtocol Helpers

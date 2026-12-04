@@ -329,13 +329,12 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         let countly = createLocalCountly()
         countly.start(with: cfg)
 
-        TestUtils.sleep(2) {
-            let persisted = self.storedConfigDictionary()
-            XCTAssertEqual(["ew"], Array(persisted.keys), "only the keys of the last answer are stored")
-            XCTAssertEqual(persisted["ew"] as? [String], ["allowed_event"])
-            XCTAssertTrue(CountlyServerConfig.sharedInstance().shouldRecordUserProperty("blocked_prop"),
-                          "the user property blacklist the server stopped sending is turned off")
-        }
+        TestUtils.waitUntil("the answer to be stored") { self.storedConfigDictionary()["ew"] != nil }
+        let persisted = self.storedConfigDictionary()
+        XCTAssertEqual(["ew"], Array(persisted.keys), "only the keys of the last answer are stored")
+        XCTAssertEqual(persisted["ew"] as? [String], ["allowed_event"])
+        XCTAssertTrue(CountlyServerConfig.sharedInstance().shouldRecordUserProperty("blocked_prop"),
+                      "the user property blacklist the server stopped sending is turned off")
     }
 
     /// The answer replaces the stored settings in every category: the stored
@@ -357,13 +356,12 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         let countly = createLocalCountly()
         countly.start(with: cfg)
 
-        TestUtils.sleep(2) {
-            let persisted = self.storedConfigDictionary()
-            XCTAssertNil(persisted["sw"], "sw is removed because the answer does not carry it")
-            XCTAssertEqual(persisted["sb"] as? [String], ["s_blocked"])
-            XCTAssertNil(persisted["upb"], "upb is removed because the answer does not carry it")
-            XCTAssertEqual(persisted["upw"] as? [String], ["u_allowed"])
-        }
+        TestUtils.waitUntil("the answer to be stored") { self.storedConfigDictionary()["sb"] != nil }
+        let persisted = self.storedConfigDictionary()
+        XCTAssertNil(persisted["sw"], "sw is removed because the answer does not carry it")
+        XCTAssertEqual(persisted["sb"] as? [String], ["s_blocked"])
+        XCTAssertNil(persisted["upb"], "upb is removed because the answer does not carry it")
+        XCTAssertEqual(persisted["upw"] as? [String], ["u_allowed"])
     }
 
     /// A setting the server stops sending goes back to the developer's value,
@@ -390,11 +388,10 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         XCTAssertFalse(CountlyServerConfig.sharedInstance().trackingEnabled())
         release.signal()
 
-        TestUtils.sleep(2) {
-            XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled(), "tracking was removed and goes back to the default")
-            XCTAssertEqual(7, CountlyPersistency.sharedInstance().eventSendThreshold, "the event queue size was removed and goes back to the developer's value")
-            XCTAssertEqual(["networking"], Array(self.storedConfigDictionary().keys))
-        }
+        TestUtils.waitUntil("the answer to be stored") { self.storedConfigDictionary()["networking"] != nil }
+        XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled(), "tracking was removed and goes back to the default")
+        XCTAssertEqual(7, CountlyPersistency.sharedInstance().eventSendThreshold, "the event queue size was removed and goes back to the developer's value")
+        XCTAssertEqual(["networking"], Array(self.storedConfigDictionary().keys))
     }
 
     /// An answer with no settings, which the server sends once every setting
@@ -421,12 +418,11 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         XCTAssertEqual(50, CountlyPersistency.sharedInstance().storedRequestsLimit)
         release.signal()
 
-        TestUtils.sleep(2) {
-            XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled())
-            XCTAssertEqual(500, CountlyPersistency.sharedInstance().storedRequestsLimit)
-            XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent, "without 'cr' the developer's choice applies again")
-            XCTAssertEqual(0, self.storedConfigDictionary().count)
-        }
+        TestUtils.waitUntil("the empty answer to be stored") { self.storedConfigDictionary().isEmpty }
+        XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled())
+        XCTAssertEqual(500, CountlyPersistency.sharedInstance().storedRequestsLimit)
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent, "without 'cr' the developer's choice applies again")
+        XCTAssertEqual(0, self.storedConfigDictionary().count)
     }
 
     /// An answer with an error status is not applied, even when its body
@@ -497,14 +493,13 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         ])).0
         createLocalCountly().start(with: cfg)
 
-        TestUtils.sleep(2) {
-            let stored = self.storedConfigDictionary()
-            XCTAssertEqual(["blocked_event"], stored["eb"] as? [String], "the null is left out of the stored list")
-            XCTAssertEqual(["checkout": ["card"]], stored["esb"] as? [String: [String]],
-                           "and out of a list inside a dictionary")
-            XCTAssertFalse(CountlyServerConfig.sharedInstance().shouldRecordEvent("blocked_event"),
-                           "the rest of the setting applies")
-        }
+        TestUtils.waitUntil("the answer to be stored") { self.storedConfigDictionary()["esb"] != nil }
+        let stored = self.storedConfigDictionary()
+        XCTAssertEqual(["blocked_event"], stored["eb"] as? [String], "the null is left out of the stored list")
+        XCTAssertEqual(["checkout": ["card"]], stored["esb"] as? [String: [String]],
+                       "and out of a list inside a dictionary")
+        XCTAssertFalse(CountlyServerConfig.sharedInstance().shouldRecordEvent("blocked_event"),
+                       "the rest of the setting applies")
     }
 
     /// The developer's disableBackoffMechanism holds for the whole run: neither the start without stored settings, nor
@@ -522,11 +517,10 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         XCTAssertFalse(CountlyServerConfig.sharedInstance().backoffMechanism(), "the backoff is off from start")
 
         release.signal()
-        TestUtils.sleep(2) {
-            XCTAssertTrue(self.storedConfigDictionary()["bom"] as? Bool == true,
-                          "the answer turning the backoff on is applied")
-            XCTAssertFalse(CountlyServerConfig.sharedInstance().backoffMechanism(), "and the backoff stays off")
-        }
+        TestUtils.waitUntil("the answer to be stored") { self.storedConfigDictionary()["bom"] != nil }
+        XCTAssertTrue(self.storedConfigDictionary()["bom"] as? Bool == true,
+                      "the answer turning the backoff on is applied")
+        XCTAssertFalse(CountlyServerConfig.sharedInstance().backoffMechanism(), "and the backoff stays off")
     }
 
     /// Built in settings are checked like an answer, so a null in them can not crash every start either.
@@ -568,14 +562,13 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         let countly = createLocalCountly()
         countly.start(with: cfg)
 
-        TestUtils.sleep(2) {
-            XCTAssertGreaterThan(answered(), 0, "the settings request was answered")
-            XCTAssertEqual(["cet"], Array(self.storedConfigDictionary().keys), "only the value in an acceptable format is stored")
-            XCTAssertFalse(CountlyServerConfig.sharedInstance().customEventTrackingEnabled(), "the value in an acceptable format is applied")
-            XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled(), "a tracking value that is not a boolean is left out, the SDK default applies")
-            XCTAssertEqual(7, CountlyPersistency.sharedInstance().eventSendThreshold, "an event queue size that is not a number is left out, the developer's value applies")
-            XCTAssertTrue(CountlyServerConfig.sharedInstance().shouldRecordEvent("blocked_event"), "an event blacklist that is not a list is left out, the stored one is gone")
-        }
+        TestUtils.waitUntil("the answer to be stored") { self.storedConfigDictionary()["cet"] != nil }
+        XCTAssertGreaterThan(answered(), 0, "the settings request was answered")
+        XCTAssertEqual(["cet"], Array(self.storedConfigDictionary().keys), "only the value in an acceptable format is stored")
+        XCTAssertFalse(CountlyServerConfig.sharedInstance().customEventTrackingEnabled(), "the value in an acceptable format is applied")
+        XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled(), "a tracking value that is not a boolean is left out, the SDK default applies")
+        XCTAssertEqual(7, CountlyPersistency.sharedInstance().eventSendThreshold, "an event queue size that is not a number is left out, the developer's value applies")
+        XCTAssertTrue(CountlyServerConfig.sharedInstance().shouldRecordEvent("blocked_event"), "an event blacklist that is not a list is left out, the stored one is gone")
     }
 
     /// A blacklist in an unacceptable format is left out of the replacement also when
@@ -599,12 +592,11 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         let countly = createLocalCountly()
         countly.start(with: cfg)
 
-        TestUtils.sleep(2) {
-            XCTAssertGreaterThan(answered(), 0, "the settings request was answered")
-            XCTAssertEqual(["esw", "ew", "sw", "upw"], self.storedConfigDictionary().keys.sorted(), "only the whitelists are stored")
-            XCTAssertTrue(CountlyServerConfig.sharedInstance().shouldRecordEvent("allowed_event"), "the event whitelist applies")
-            XCTAssertFalse(CountlyServerConfig.sharedInstance().shouldRecordEvent("other_event"), "an event the whitelist does not name is dropped")
-        }
+        TestUtils.waitUntil("the answer to be stored") { self.storedConfigDictionary()["upw"] != nil }
+        XCTAssertGreaterThan(answered(), 0, "the settings request was answered")
+        XCTAssertEqual(["esw", "ew", "sw", "upw"], self.storedConfigDictionary().keys.sorted(), "only the whitelists are stored")
+        XCTAssertTrue(CountlyServerConfig.sharedInstance().shouldRecordEvent("allowed_event"), "the event whitelist applies")
+        XCTAssertFalse(CountlyServerConfig.sharedInstance().shouldRecordEvent("other_event"), "an event the whitelist does not name is dropped")
     }
 
     /// The server can not lift a consent requirement the developer set, neither from the stored settings
