@@ -2300,7 +2300,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     func test_ecz_firstStart_firstAnswerEntersTheZone() {
         let tracker = setupTestAllFeatures(ServerConfigBuilder().contentZone(true).buildJson())
 
-        TestUtils.sleep(2) {}
+        TestUtils.waitUntil("the zone to ask for content", timeout: 30) { tracker.counts[3] >= 1 }
         XCTAssertGreaterThanOrEqual(tracker.counts[3], 1)
     }
     #endif
