@@ -22,8 +22,8 @@ class CountlyWebViewManagerTests: XCTestCase {
 
     var manager: CountlyWebViewManager!
 
-    /// A script message as a page posts it, built without WebKit, so the handler is tested without a web content process
-    /// that a loaded runner may leave unresponsive.
+    /// A script message as a page posts it, built without WebKit, so the handler is tested without a web content
+    /// process that a loaded runner may leave unresponsive.
     private final class ScriptMessage: WKScriptMessage {
         private let messageName: String
         private let messageBody: Any
@@ -420,7 +420,7 @@ class CountlyWebViewManagerTests: XCTestCase {
 
         deliver("resourceVerifyResult", ["results": [
             ["tag": "SCRIPT", "url": "https://example.com/app.js", "status": 200],
-            ["tag": "LINK", "url": "https://example.com/style.css", "status": 200],
+            ["tag": "LINK", "url": "https://example.com/style.css", "status": 200]
         ]])
 
         waitForExpectations(timeout: TestUtils.asyncTimeout)
@@ -452,7 +452,7 @@ class CountlyWebViewManagerTests: XCTestCase {
 
         deliver("resourceVerifyResult", ["results": [
             ["tag": "SCRIPT", "url": "https://example.com/app.js", "status": 200],
-            ["tag": "LINK", "url": "https://example.com/style.css", "status": 500],
+            ["tag": "LINK", "url": "https://example.com/style.css", "status": 500]
         ]])
 
         waitForExpectations(timeout: TestUtils.asyncTimeout)
@@ -486,7 +486,7 @@ class CountlyWebViewManagerTests: XCTestCase {
         manager.dismissBlock = { dismissCalled = true }
 
         deliver("resourceVerifyResult", ["results": [
-            ["tag": "SCRIPT", "url": "https://example.com/missing.js", "status": 404],
+            ["tag": "SCRIPT", "url": "https://example.com/missing.js", "status": 404]
         ]])
 
         let settle = expectation(description: "settle")
@@ -546,7 +546,7 @@ class CountlyWebViewManagerTests: XCTestCase {
         manager.backgroundView = bgView
 
         deliver("resourceVerifyResult", ["results": [
-            ["tag": "SCRIPT", "url": "https://example.com/vendor.js", "status": 0],
+            ["tag": "SCRIPT", "url": "https://example.com/vendor.js", "status": 0]
         ]])
 
         let settle = expectation(description: "settle")
@@ -806,7 +806,7 @@ class CountlyWebViewManagerTests: XCTestCase {
         let webView = WKWebView(frame: .zero, configuration: config)
 
         deliver("resourceVerifyResult", ["results": [
-            ["tag": "SCRIPT", "url": "https://example.com/app.js", "status": 200],
+            ["tag": "SCRIPT", "url": "https://example.com/app.js", "status": 200]
         ]])
 
         let exp = expectation(description: "wait for JS")
@@ -842,7 +842,7 @@ class CountlyWebViewManagerTests: XCTestCase {
         manager.dismissBlock = { dismissExpectation.fulfill() }
 
         deliver("resourceVerifyResult", ["results": [
-            ["tag": "SCRIPT", "url": "https://example.com/missing.js", "status": 404],
+            ["tag": "SCRIPT", "url": "https://example.com/missing.js", "status": 404]
         ]])
 
         waitForExpectations(timeout: TestUtils.asyncTimeout)
@@ -871,7 +871,7 @@ class CountlyWebViewManagerTests: XCTestCase {
         let webView = WKWebView(frame: .zero, configuration: config)
 
         deliver("resourceVerifyResult", ["results": [
-            ["tag": "SCRIPT", "url": "https://example.com/redirect.js", "status": 399],
+            ["tag": "SCRIPT", "url": "https://example.com/redirect.js", "status": 399]
         ]])
 
         waitForExpectations(timeout: TestUtils.asyncTimeout)
