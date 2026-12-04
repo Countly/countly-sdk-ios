@@ -517,7 +517,8 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
         clearBuffer()
         capture(minBatchSize * 3, level: "e")
 
-        TestUtils.waitUntil("every held line to reach the server") { server.harnessMessages.count >= self.minBatchSize * 3 }
+        // three round trips of the queue, which take longer than the default wait on a loaded device
+        TestUtils.waitUntil("every held line to reach the server", timeout: 30) { server.harnessMessages.count >= self.minBatchSize * 3 }
 
         let batches = server.batches.filter { ($0["i"] as? String) == "gather_backlog" }
         XCTAssertEqual(3, batches.count, "one batch per round trip of the queue")
