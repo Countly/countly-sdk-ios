@@ -113,14 +113,19 @@ enum Launch {
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
-    /// Starts the SDK where an app usually does, when this build includes it.
+    /// Starts the SDK where an app usually does, with the features most apps turn on, when this build includes it.
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         #if WITH_SDK
         let config = CountlyConfig()
         config.appKey = "launch-benchmark-app-key"
         config.host = "https://benchmark.invalid"
         config.deviceID = "launch-benchmark-device"
-        config.manualSessionHandling = true
+        config.features = [CLYFeature.crashReporting]
+        config.enableAutomaticViewTracking = true
+        config.enableRemoteConfigAutomaticTriggers = true
+        // the SDK records the app start time only once the app says it has loaded
+        config.apm().enableAppStartTimeTracking = true
+        config.apm().enableManualAppLoadedTrigger = true
         let session = URLSessionConfiguration.ephemeral
         session.protocolClasses = [LocalNetwork.self]
         config.urlSessionConfiguration = session
@@ -171,9 +176,13 @@ final class FirstScreen: UIViewController {
         ])
     }
 
-    /// Reports on the main queue's next turn after the screen appeared, once its first frame is committed.
+    /// Tells the SDK the app has loaded, as an app that tracks its start time does, then reports on the main queue's
+    /// next turn, once the first frame is committed.
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        #if WITH_SDK
+        Countly.sharedInstance().appLoadingFinished()
+        #endif
         DispatchQueue.main.async { Launch.report() }
     }
 }
