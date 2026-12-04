@@ -2,13 +2,16 @@ import Countly
 import Darwin
 import Foundation
 import ObjectiveC
+import UIKit
 
-/// Answers every request the SDK sends at once, with a success, or with a lost connection while `isOffline` is set,
-/// so no measurement waits on a network. The work counts read each request it delivers through `onRequest`.
+/// Answers every request the SDK sends at once, with what a server answers (`ServerAnswers`), or with a lost connection
+/// while `isOffline` is set, so no measurement waits on a network. The work counts read each request it delivers through
+/// `onRequest`.
 final class LocalNetwork: URLProtocol {
     private static let lock = NSLock()
     private static var offline = false
     private static var unanswered = 0
+    private static var answeredKinds: [String: Int] = [:]
     private static var observer: ((URLRequest) -> Void)?
 
     /// Called with each request it answers with a success, before answering.
@@ -28,6 +31,11 @@ final class LocalNetwork: URLProtocol {
         lock.withLock { unanswered }
     }
 
+    /// How many requests of a kind (`ServerAnswers.kind(of:)`) were answered with a success so far.
+    static func answered(_ kind: String) -> Int {
+        lock.withLock { answeredKinds[kind, default: 0] }
+    }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
 
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -40,8 +48,10 @@ final class LocalNetwork: URLProtocol {
             LocalNetwork.onRequest?(request)
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data("{\"result\":\"Success\"}".utf8))
+            client?.urlProtocol(self, didLoad: ServerAnswers.body(for: request))
             client?.urlProtocolDidFinishLoading(self)
+            let kind = ServerAnswers.kind(of: request)
+            LocalNetwork.lock.withLock { LocalNetwork.answeredKinds[kind, default: 0] += 1 }
         }
         LocalNetwork.lock.withLock { LocalNetwork.unanswered -= 1 }
     }
@@ -136,9 +146,29 @@ enum Bench {
         return config
     }
 
+    /// Asks UIKit for the device's interface idiom once, which in a test process with no app loads the app's
+    /// initialization context over a system connection that can take seconds; an app has it loaded before it starts
+    /// the SDK, so the benchmarks load it before they measure.
+    static let uiKitLoaded: Bool = {
+        _ = UIDevice.current.userInterfaceIdiom
+        return true
+    }()
+
     /// Runs the main run loop for the given time, so the work the SDK queued goes on.
     static func settle(_ seconds: TimeInterval) {
         RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    /// Runs the main run loop until `done` answers true, so completions the SDK calls on the main queue can run, or
+    /// until `timeout` passes; answers whether `done` came true.
+    @discardableResult
+    static func wait(timeout: TimeInterval = 30, until done: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !done() {
+            if Date() >= deadline { return false }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.001))
+        }
+        return true
     }
 
     /// The SDK's request queue holder, which is not public, or nil while the SDK is not started.
@@ -160,5 +190,17 @@ enum Bench {
         let data = try! JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
         print("\(tag) \(String(decoding: data, as: UTF8.self))")
         fflush(stdout)
+    }
+}
+
+/// The SDK's push module, which is not public.
+enum Push {
+    /// Hands the SDK a push token, as the system does after each registration for remote notifications, and lets it
+    /// send the token without asking the notification center for the permission, which a test bundle cannot reach.
+    static func setToken(_ token: String) {
+        let type = NSClassFromString("CountlyPushNotifications") as? NSObject.Type
+        let push = type?.perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
+        push?.setValue(true, forKey: "sendPushTokenAlways")
+        push?.setValue(token, forKey: "token")
     }
 }
