@@ -1,14 +1,12 @@
-"""
-Tells a workflow whether its jobs that build or test the SDK need to run.
+"""Tells a workflow whether its jobs that build or test the SDK need to run."""
 
-On a pull request they are skipped when every file it changes is one that cannot affect them: the benchmarks, Markdown,
-the other workflows and the scripts only they use. The workflow file passed as the first argument always counts, as do
-the files matching the patterns passed after it, which name what the workflow reads among the files skipped otherwise.
-Any other event runs everything. A pattern is an fnmatch pattern, where "*" also matches "/".
-
-Writes run=true or run=false to $GITHUB_OUTPUT and lists the files that count in the job summary.
-    python3 .github/scripts/sdk_changes.py .github/workflows/<file>.yml [pattern ...]
-"""
+# On a pull request they are skipped when every file it changes is one that cannot affect them: the benchmarks, Markdown,
+# the other workflows and the scripts only they use. The workflow file passed as the first argument always counts, as do
+# the files matching the patterns passed after it, which name what the workflow reads among the files skipped otherwise.
+# Any other event runs everything. A pattern is an fnmatch pattern, where "*" also matches "/".
+#
+# Writes run=true or run=false to $GITHUB_OUTPUT and lists the files that count in the job summary.
+#     python3 .github/scripts/sdk_changes.py .github/workflows/<file>.yml [pattern ...]
 
 import fnmatch
 import json
