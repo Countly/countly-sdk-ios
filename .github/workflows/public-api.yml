@@ -21,8 +21,37 @@ permissions:
   contents: read # to check out the code
 
 jobs:
+  # A pull request that only changes files no job here depends on skips them; see the script for the list.
+  changes:
+    name: Files that can affect the SDK
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
+    steps:
+      - name: Check out the script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/sdk_changes.py
+          sparse-checkout-cone-mode: false
+
+      - name: List the changed files that can affect the SDK
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: >-
+          python3 .github/scripts/sdk_changes.py .github/workflows/public-api.yml
+          CHANGELOG.md .github/scripts/public-api.sh .github/scripts/public_api_report.sh
+
   public-api:
     name: The public API on every platform is the one the api/ files record
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     outputs:
       report: ${{ steps.report.outputs.report }}
     # The api/ files are written with Xcode 27.0, which GitHub ships only on its xcode-27 preview image.
@@ -119,6 +148,8 @@ jobs:
   # The simulator test job in build.yml is advisory; this one runs only the request scenarios, on macOS, and blocks.
   requests:
     name: The SDK sends the requests the api/requests/ files record
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: xcode-27
     steps:
       - name: Checkout SDK code

@@ -22,7 +22,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A pull request that only changes files no job here depends on skips them; see the script for the list.
+  changes:
+    name: Files that can affect the SDK
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.changes.outputs.run }}
+    steps:
+      - name: Check out the script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/sdk_changes.py
+          sparse-checkout-cone-mode: false
+
+      - name: List the changed files that can affect the SDK
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 .github/scripts/sdk_changes.py .github/workflows/build.yml
+
   build:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     # Xcode 27 ships only on the `xcode-27` image, so its rows name that runner instead of a macOS version.
     runs-on: ${{ matrix.env.runner || format('macos-{0}', matrix.env.os_version) }}
     # That image is a GitHub preview: its rows report a failure without failing the run.
@@ -82,6 +109,8 @@ jobs:
   build-tests:
     # No `needs: build`: one failing build row, a retiring or preview image included, would skip it.
     name: Build the tests for ${{ matrix.env.sdk }} (Xcode ${{ matrix.env.xcode }})
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-${{ matrix.env.os_version }}
     continue-on-error: true
     strategy:
@@ -131,7 +160,8 @@ jobs:
 
   test:
     name: Test ${{ matrix.env.sdk }} (Xcode ${{ matrix.env.xcode }}, shard ${{ matrix.shard }} of 2)
-    needs: build-tests
+    needs: [changes, build-tests]
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-${{ matrix.env.os_version }}
     continue-on-error: true
     strategy:
@@ -286,8 +316,8 @@ jobs:
 
   coverage:
     name: Coverage ${{ matrix.env.sdk }} (Xcode ${{ matrix.env.xcode }})
-    needs: test
-    if: ${{ !cancelled() }}
+    needs: [changes, test]
+    if: ${{ !cancelled() && needs.changes.outputs.run == 'true' }}
     runs-on: macos-${{ matrix.env.os_version }}
     continue-on-error: true
     strategy:
