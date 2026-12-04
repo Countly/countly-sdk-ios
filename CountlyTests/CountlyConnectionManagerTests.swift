@@ -98,11 +98,12 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         Countly.sharedInstance().addCustomNetworkRequestHeaders(customHeaders)
         Countly.sharedInstance().addDirectRequest(["test": "request"])
 
-        TestUtils.waitUntil("the request to carry the custom headers") {
-            TestURLProtocol.capturedHeaders()?["Authorization"] == "Bearer 123"
+        // the requests queued at start go out first, one at a time, so the direct request is found by its content
+        TestUtils.waitUntil("the direct request to be intercepted", timeout: 30) {
+            TestURLProtocol.capturedHeaders(forRequestContaining: "test=request") != nil
         }
 
-        let captured = TestURLProtocol.capturedHeaders()
+        let captured = TestURLProtocol.capturedHeaders(forRequestContaining: "test=request")
         XCTAssertEqual(captured?["Authorization"], "Bearer 123")
         XCTAssertEqual(captured?["X-Test"], "Value1")
         XCTAssertEqual(captured?.count, 2)
