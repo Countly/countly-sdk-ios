@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the launch benchmark app (Benchmarks/LaunchApp) for the iOS simulator: with an SDK checkout linked statically,
-# as Swift Package Manager links it, and started in didFinishLaunching, or without the SDK at all.
+# as Swift Package Manager links it, and started in didFinishLaunching, or without the SDK at all. Its executable is
+# stripped as Xcode strips an app it archives, so its size is what the app ships.
 #   $1 SDK checkout, or "-" for the app without the SDK
 #   $2 bundle identifier
 #   $3 the .app to write
@@ -29,5 +30,7 @@ if [ "$sdk" != "-" ]; then
 fi
 xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios15.0-simulator -O -parse-as-library -Xlinker -dead_strip \
   ${flags[@]+"${flags[@]}"} "$sources/LaunchApp.swift" -o "$app/LaunchApp"
+# no flags removes every symbol, Xcode's strip style for an application
+xcrun strip "$app/LaunchApp"
 sed "s/BUNDLE_ID/$bundle_id/" "$sources/Info.plist" > "$app/Info.plist"
 codesign --force --sign - "$app"
