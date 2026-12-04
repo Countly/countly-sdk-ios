@@ -369,7 +369,12 @@ jobs:
           PY
           python3 .github/scripts/perf_report.py --base "$tmp/without.json" --head "$tmp/with.json" \
             --base-label "Without the SDK" --head-label "With the SDK" \
-            --title "What the SDK costs an app on the simulator ($LAUNCH_ROUNDS launches)" > "$tmp/impact.md"
+            --title "What the SDK costs an app on the simulator ($LAUNCH_ROUNDS launches)" > "$tmp/impact-tables.md"
+          {
+            sed -n '/^| /q;p' "$tmp/impact-tables.md"
+            printf 'The app starts the SDK as most apps do: automatic sessions, crash reporting, automatic view tracking, remote config and app start time. Its executable is stripped, as an archive ships it.\n\n'
+            sed -n '/^| /,$p' "$tmp/impact-tables.md"
+          } > "$tmp/impact.md"
           cat "$tmp/impact.md" >> "$GITHUB_STEP_SUMMARY"
           delimiter="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
           { echo "report<<$delimiter"; cat "$tmp/impact.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
