@@ -515,7 +515,8 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
 
         common.updateLogGatheringState(true, levels: "e", batch: minBatchSize, lgid: "gather_backlog")
         clearBuffer()
-        capture(minBatchSize * 3, level: "e")
+        // all held before the first delivery reads the buffer, which a slow device can start between two lines
+        withGatheringLock { capture(minBatchSize * 3, level: "e") }
 
         // three round trips of the queue, which take longer than the default wait on a loaded device
         TestUtils.waitUntil("every held line to reach the server", timeout: 30) { server.harnessMessages.count >= self.minBatchSize * 3 }
