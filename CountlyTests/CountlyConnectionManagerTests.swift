@@ -518,7 +518,7 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
      *
      * 1- Begin a session and move its start 5 seconds back on the monotonic clock
      * 2- Update the session
-     * 3- Verify the update reports exactly 5 seconds
+     * 3- Verify the update reports 5 seconds, plus any whole second a stalled runner spent between steps 1 and 2
      * </pre>
      */
     func test_sessionDuration_isMeasuredOnTheMonotonicClock() throws {
@@ -527,12 +527,17 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: mockedConfig())
         Countly.sharedInstance().beginSession()
         let connectionManager = try XCTUnwrap(CountlyConnectionManager.sharedInstance())
-        connectionManager.setValue(CountlyCommon.sharedInstance().monotonicTime() - 5, forKey: "lastSessionStartTime")
+        let movedBack = CountlyCommon.sharedInstance().monotonicTime()
+        connectionManager.setValue(movedBack - 5, forKey: "lastSessionStartTime")
 
         Countly.sharedInstance().updateSession()
+        let elapsed = CountlyCommon.sharedInstance().monotonicTime() - movedBack
 
         let update = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("session_duration=") }, "the session update is queued")
-        XCTAssertEqual("5", TestUtils.parseQueryString(update)["session_duration"] as? String)
+        let duration = try XCTUnwrap(Int(TestUtils.parseQueryString(update)["session_duration"] as? String ?? ""))
+        // the SDK reports whole seconds, cut off
+        XCTAssertGreaterThanOrEqual(duration, 5)
+        XCTAssertLessThanOrEqual(duration, Int(5 + elapsed), "the duration does not follow the system clock")
     }
 
     /**
@@ -542,7 +547,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
      *
      * 1- Start a custom trace and move its start 3 seconds back on the monotonic clock
      * 2- End the trace
-     * 3- Verify it reports 3 seconds, an end from the system clock and a start that is the end minus the duration
+     * 3- Verify it reports 3 seconds plus the time steps 1 and 2 took, an end from the system clock and a start that is the
+     *    end minus the duration
      * </pre>
      */
     func test_customTraceDuration_isMeasuredOnTheMonotonicClock() throws {
@@ -551,9 +557,11 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: mockedConfig())
         Countly.sharedInstance().startCustomTrace("clock_trace")
         let startedTraces = try XCTUnwrap(CountlyPerformanceMonitoring.sharedInstance().value(forKey: "startedCustomTraces") as? NSMutableDictionary)
-        startedTraces["clock_trace"] = NSNumber(value: CountlyCommon.sharedInstance().monotonicTime() - 3)
+        let movedBack = CountlyCommon.sharedInstance().monotonicTime()
+        startedTraces["clock_trace"] = NSNumber(value: movedBack - 3)
 
         Countly.sharedInstance().endCustomTrace("clock_trace", metrics: nil)
+        let elapsed = CountlyCommon.sharedInstance().monotonicTime() - movedBack
 
         let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("clock_trace") }, "the trace is queued")
         let trace = try XCTUnwrap(TestUtils.parseQueryString(request)["apm"] as? [String: Any])
@@ -561,7 +569,7 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         let start = try XCTUnwrap((trace["stz"] as? NSNumber)?.int64Value)
         let end = try XCTUnwrap((trace["etz"] as? NSNumber)?.int64Value)
         XCTAssertGreaterThanOrEqual(duration, 3000)
-        XCTAssertLessThan(duration, 3500, "the duration does not follow the system clock")
+        XCTAssertLessThanOrEqual(duration, Int64((3 + elapsed) * 1000), "the duration does not follow the system clock")
         XCTAssertEqual(Date().timeIntervalSince1970 * 1000, Double(end), accuracy: 5000, "the end does")
         XCTAssertEqual(end - duration, start, "the start is the end minus the duration")
     }
