@@ -663,7 +663,8 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         let config = createBaseConfig()
         Countly.sharedInstance().start(with: config)
 
-        // When each step really ran, on the clock the SDK measures views on: a stalled runner runs a step late.
+        // When each step really ran, on the clock the SDK measures views on: a stalled runner runs a step late. The
+        // lifecycle steps are read once the notification is handled, as the SDK stops and restarts views inside it.
         var started = 0.0, backgrounded = 0.0, startedInBackground = 0.0, foregrounded = 0.0, startedInForeground = 0.0, stopped = 0.0
 
         // Start the views
@@ -681,8 +682,8 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         // Start the timer for moving the app to the background
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             // Simulate app going to background
-            backgrounded = self.viewClock()
             NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+            backgrounded = self.viewClock()
             waitForStart.fulfill() // Fulfill the start expectation
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -696,8 +697,8 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
             // Wait in background for 4 seconds
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 // Simulate app returning to foreground
-                foregrounded = self.viewClock()
                 NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+                foregrounded = self.viewClock()
                 waitForBackground.fulfill() // Fulfill the background expectation
 
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -751,7 +752,8 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         let config = createBaseConfig()
         Countly.sharedInstance().start(with: config)
         
-        // When each step really ran, on the clock the SDK measures views on: a stalled runner runs a step late.
+        // When each step really ran, on the clock the SDK measures views on: a stalled runner runs a step late. The
+        // lifecycle steps are read once the notification is handled, as the SDK stops and restarts views inside it.
         var backgrounded = 0.0, foregrounded = 0.0, stopped = 0.0
 
         // Start the view
@@ -766,15 +768,15 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         // Start the timer for moving the app to the background
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             // Simulate app going to background
-            backgrounded = self.viewClock()
             NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+            backgrounded = self.viewClock()
             waitForStart.fulfill() // Fulfill the start expectation
             
             // Wait in background for 4 seconds
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 // Simulate app returning to foreground
-                foregrounded = self.viewClock()
                 NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+                foregrounded = self.viewClock()
                 waitForBackground.fulfill() // Fulfill the background expectation
                 
                 // Wait after foreground for 3 seconds
@@ -977,8 +979,8 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         // Start the timer for moving the app to the background
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             // Simulate app going to background
-            backgrounded = self.viewClock()
             NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+            backgrounded = self.viewClock()
             waitForStart.fulfill() // Fulfill the start expectation
             
             // Wait in background for 4 seconds
