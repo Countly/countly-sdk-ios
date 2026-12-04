@@ -823,6 +823,8 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
         // one, so each attempt saves again before reading the file back
         var saved: UInt = 0
         TestUtils.waitUntil("the saved file to hold the count") {
+            // reading takes the count out of the file, so a count already read is kept
+            if saved == 1 { return true }
             persistency.saveToFileSync()
             saved = CountlyPersistency().takeAutomaticCrashReportCount()
             return saved == 1
