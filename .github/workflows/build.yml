@@ -78,11 +78,15 @@ jobs:
   # developer to decide whether to act on it, but it does not fail the run. Parts of the suite
   # assert exact wall-clock durations and are fragile on a loaded runner.
   #
-  # Only iOS on the newest Xcode row is covered, ~8 minutes of test execution. Each further
-  # platform adds about as much, see the destination step for the sdk prefixes it understands.
-  test:
+  # Only iOS on the newest Xcode row is covered. Each further platform adds about as much test
+  # time, see the destination step for the sdk prefixes it understands.
+  #
+  # The bundle is built once and runs as two shards on two runners: shard 1 runs the classes
+  # SHARD_1_CLASSES names, shard 2 every other class, so a class added later is never left out.
+  # The coverage job merges the two result bundles, which only adds up exactly for one build.
+  build-tests:
     # No `needs: build`: one failing build row, a retiring or preview image included, would skip it.
-    name: Test ${{ matrix.env.sdk }} (Xcode ${{ matrix.env.xcode }})
+    name: Build the tests for ${{ matrix.env.sdk }} (Xcode ${{ matrix.env.xcode }})
     runs-on: macos-${{ matrix.env.os_version }}
     continue-on-error: true
     strategy:
@@ -95,7 +99,62 @@ jobs:
     steps:
       - name: Checkout SDK code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
+      - name: Set up Xcode
+        run: sudo xcode-select -switch /Applications/Xcode_${{ matrix.env.xcode }}.app
+
+      - name: Build the CountlyTests bundle
+        env:
+          SDK: ${{ matrix.env.sdk }}
+        run: |
+          case "$SDK" in
+            macosx*) destination="generic/platform=macOS" ;;
+            iphoneos*) destination="generic/platform=iOS Simulator" ;;
+            appletvos*) destination="generic/platform=tvOS Simulator" ;;
+            watchos*) destination="generic/platform=watchOS Simulator" ;;
+            xros*) destination="generic/platform=visionOS Simulator" ;;
+          esac
+          xcodebuild build-for-testing \
+            -project Countly.xcodeproj \
+            -scheme CountlyTests \
+            -destination "$destination" \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            -enableCodeCoverage YES \
+            CODE_SIGNING_ALLOWED=NO
+          # An artifact keeps neither file modes nor symbolic links, so the products travel as a tar file.
+          tar -czf "$RUNNER_TEMP/tests.tar.gz" -C "$RUNNER_TEMP/derived/Build" Products
+
+      - name: Upload the built tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-${{ matrix.env.sdk }}-xcode${{ matrix.env.xcode }}
+          path: ${{ runner.temp }}/tests.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  test:
+    name: Test ${{ matrix.env.sdk }} (Xcode ${{ matrix.env.xcode }}, shard ${{ matrix.shard }} of 2)
+    needs: build-tests
+    runs-on: macos-${{ matrix.env.os_version }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        env:
+          [
+            { os_version: 26, sdk: "iphoneos26.2", xcode: "26.2" }
+          ]
+        shard: [1, 2]
+    env:
+      # About half of the bundle's test time, by the class times of the CI runs.
+      SHARD_1_CLASSES: >-
+        CountlyServerConfigTests
+        CountlyConnectionTestTests
+        CountlyViewForegroundBackgroundTests
+        CountlyConnectionManagerTests
+    steps:
       - name: Set up Xcode
         run: sudo xcode-select -switch /Applications/Xcode_${{ matrix.env.xcode }}.app
 
@@ -176,27 +235,109 @@ jobs:
           emit("platform=%s Simulator,id=%s" % (PLATFORM, udid))
           PYEOF
 
-      - name: Run the CountlyTests bundle
-        run: |
-          xcodebuild test \
-            -project Countly.xcodeproj \
-            -scheme CountlyTests \
-            -destination '${{ steps.destination.outputs.destination }}' \
-            -resultBundlePath TestResults.xcresult \
-            -enableCodeCoverage YES \
-            CODE_SIGNING_ALLOWED=NO
+      - name: Download the built tests
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: tests-${{ matrix.env.sdk }}-xcode${{ matrix.env.xcode }}
+          path: ${{ runner.temp }}
 
+      - name: Run shard ${{ matrix.shard }} of the CountlyTests bundle
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          tar -xzf "$RUNNER_TEMP/tests.tar.gz" -C "$RUNNER_TEMP"
+          xctestrun=$(find "$RUNNER_TEMP/Products" -maxdepth 1 -name '*.xctestrun' | head -n 1)
+          selection=()
+          for class in $SHARD_1_CLASSES; do
+            if [ "$SHARD" = 1 ]; then
+              selection+=("-only-testing:CountlyTests/$class")
+            else
+              selection+=("-skip-testing:CountlyTests/$class")
+            fi
+          done
+          xcodebuild test-without-building \
+            -xctestrun "$xctestrun" \
+            -destination '${{ steps.destination.outputs.destination }}' \
+            -derivedDataPath "$RUNNER_TEMP/run" \
+            -resultBundlePath TestResults.xcresult \
+            "${selection[@]}"
+
+      - name: Keep the coverage profile
+        if: ${{ !cancelled() }}
+        run: |
+          profile=$(find "$RUNNER_TEMP/run/Build/ProfileData" -name Coverage.profdata 2>/dev/null | head -n 1)
+          if [ -n "$profile" ]; then
+            mkdir -p "$RUNNER_TEMP/profile"
+            cp "$profile" "$RUNNER_TEMP/profile/Coverage.profdata"
+          fi
+
+      - name: Upload the coverage profile
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.env.sdk }}-xcode${{ matrix.env.xcode }}-shard${{ matrix.shard }}
+          path: ${{ runner.temp }}/profile
+          retention-days: 1
+          if-no-files-found: ignore
+
+      # Only on failure: a green run's result bundle is tens of MB nobody opens.
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-results-${{ matrix.env.sdk }}-xcode${{ matrix.env.xcode }}-shard${{ matrix.shard }}
+          path: TestResults.xcresult
+          if-no-files-found: ignore
+
+  coverage:
+    name: Coverage ${{ matrix.env.sdk }} (Xcode ${{ matrix.env.xcode }})
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: macos-${{ matrix.env.os_version }}
+    continue-on-error: true
+    strategy:
+      matrix:
+        env:
+          [
+            { os_version: 26, sdk: "iphoneos26.2", xcode: "26.2" }
+          ]
+    steps:
+      - name: Set up Xcode
+        run: sudo xcode-select -switch /Applications/Xcode_${{ matrix.env.xcode }}.app
+
+      - name: Download the built tests
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: tests-${{ matrix.env.sdk }}-xcode${{ matrix.env.xcode }}
+          path: ${{ runner.temp }}
+
+      - name: Download the shards' coverage profiles
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: coverage-${{ matrix.env.sdk }}-xcode${{ matrix.env.xcode }}-shard*
+          path: ${{ runner.temp }}/profiles
+
+      # xcresulttool merge loses lines two shards both ran, so the raw profiles are merged instead; llvm-cov counts
+      # lines as xccov does.
       - name: Write the coverage summary
         run: |
-          xcrun xccov view --report --json TestResults.xcresult > "$RUNNER_TEMP/coverage.json"
+          shopt -s nullglob
+          profiles=("$RUNNER_TEMP"/profiles/*/Coverage.profdata)
+          if [ "${#profiles[@]}" -ne 2 ]; then
+            echo "::error::Expected the coverage profiles of 2 shards, found ${#profiles[@]}."
+            exit 1
+          fi
+          tar -xzf "$RUNNER_TEMP/tests.tar.gz" -C "$RUNNER_TEMP"
+          xcrun llvm-profdata merge -o "$RUNNER_TEMP/Coverage.profdata" "${profiles[@]}"
+          binary=$(find "$RUNNER_TEMP/Products" -path '*/Countly.framework/Countly' -type f | head -n 1)
+          xcrun llvm-cov export -summary-only -arch arm64 -instr-profile "$RUNNER_TEMP/Coverage.profdata" "$binary" \
+            > "$RUNNER_TEMP/coverage.json"
           python3 - "$RUNNER_TEMP/coverage.json" > "$RUNNER_TEMP/coverage.md" <<'PYEOF'
           import json, sys
 
-          report = json.load(open(sys.argv[1]))
+          lines = json.load(open(sys.argv[1]))["data"][0]["totals"]["lines"]
           print("### Unit test coverage\n\n| Target | Line coverage | Lines |\n|---|---|---|")
-          for target in report["targets"]:
-              if not target["name"].endswith(".xctest"):
-                  print(f"| {target['name']} | {100 * target['lineCoverage']:.2f}% | {target['coveredLines']}/{target['executableLines']} |")
+          print(f"| Countly.framework | {lines['percent']:.2f}% | {lines['covered']}/{lines['count']} |")
           PYEOF
           cat "$RUNNER_TEMP/coverage.md" >> "$GITHUB_STEP_SUMMARY"
 
@@ -218,13 +359,4 @@ jobs:
         with:
           name: ci-report-coverage-${{ matrix.env.sdk }}
           path: ${{ runner.temp }}/ci-report-coverage
-          if-no-files-found: ignore
-
-      # Only on failure: a green run's result bundle is tens of MB nobody opens.
-      - name: Upload test results
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: test-results-${{ matrix.env.sdk }}-xcode${{ matrix.env.xcode }}
-          path: TestResults.xcresult
           if-no-files-found: ignore
