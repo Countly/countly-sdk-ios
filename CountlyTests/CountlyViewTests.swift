@@ -716,8 +716,7 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
             }
         }
         
-        // Wait for all expectations to be fulfilled
-        wait(for: [waitForStart, waitForBackground, waitForForeground], timeout: 20)
+        try waitForSteps([waitForStart, waitForBackground, waitForForeground, waitBGStartView, waitFGStartView])
         
         let startedQueuedEventsCount = ["V1": 1,
                                         "A1": 1]
@@ -752,7 +751,11 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         let config = createBaseConfig()
         Countly.sharedInstance().start(with: config)
         
+        // When each step really ran, on the clock the SDK measures views on: a stalled runner runs a step late.
+        var backgrounded = 0.0, foregrounded = 0.0, stopped = 0.0
+
         // Start the view
+        let started = viewClock()
         Countly.sharedInstance().views().startView("View1")
         
         // Create expectations for various events
@@ -763,40 +766,44 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         // Start the timer for moving the app to the background
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
             // Simulate app going to background
+            backgrounded = self.viewClock()
             NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
             waitForStart.fulfill() // Fulfill the start expectation
             
             // Wait in background for 4 seconds
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 // Simulate app returning to foreground
+                foregrounded = self.viewClock()
                 NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
                 waitForBackground.fulfill() // Fulfill the background expectation
                 
                 // Wait after foreground for 3 seconds
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                     // Stop the view after returning to foreground
+                    stopped = self.viewClock()
                     Countly.sharedInstance().views().stopView(withName: "View1")
                     waitForForeground.fulfill() // Fulfill the foreground expectation
                 }
             }
         }
         
-        // Wait for all expectations to be fulfilled
-        wait(for: [waitForStart, waitForBackground, waitForForeground], timeout: 20.0)
+        try waitForSteps([waitForStart, waitForBackground, waitForForeground])
         
         let startedQueuedEventsCount = ["View1": 1]
         
-        let endedQueuedEventsDurations = ["View1": [5]]
+        // about 5 seconds, as scheduled
+        let endedQueuedEventsDurations = ["View1": [backgrounded - started]]
         
         // Call validateRecordedEvents to check if the events match expectations
-        validateQueuedViews(startedEventsCount: startedQueuedEventsCount, endedEventsDurations: endedQueuedEventsDurations)
+        validateQueuedViews(startedEventsCount: startedQueuedEventsCount, endedEventSpans: endedQueuedEventsDurations)
         
         let startedEventsCount = ["View1": 1]
         
-        let endedEventsDurations = ["View1": [3]]
+        // about 3 seconds, as scheduled
+        let endedEventsDurations = ["View1": [stopped - foregrounded]]
         
         // Call validateRecordedEvents to check if the events match expectations
-        validateRecordedViews(startedEventsCount: startedEventsCount, endedEventsDurations: endedEventsDurations)
+        validateRecordedViews(startedEventsCount: startedEventsCount, endedEventSpans: endedEventsDurations)
     }
     
     func testAttemptToStopANonStartedView() throws {
@@ -815,16 +822,18 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         let config = createBaseConfig()
         Countly.sharedInstance().start(with: config)
 
+        let started = viewClock()
         Countly.sharedInstance().views().startView("View1")
         
-        goBackgroundForeground()
+        let backgrounded = try goBackgroundForeground()
         
         let startedQueuedEventsCount = ["View1": 1]
         
-        let endedQueuedEventsDurations = ["View1": [3]]
+        // about 3 seconds, as scheduled
+        let endedQueuedEventsDurations = ["View1": [backgrounded - started]]
         
         // Call validateRecordedEvents to check if the events match expectations
-        validateQueuedViews(startedEventsCount: startedQueuedEventsCount, endedEventsDurations: endedQueuedEventsDurations)
+        validateQueuedViews(startedEventsCount: startedQueuedEventsCount, endedEventSpans: endedQueuedEventsDurations)
         
         let startedEventsCount = ["View1": 1]
         
@@ -841,7 +850,7 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
 
         Countly.sharedInstance().views().startView("View1")
         
-        goBackgroundForeground()
+        try goBackgroundForeground()
                     
         // Call validateRecordedEvents to check if the events match expectations
         validateQueuedViews(startedEventsCount: ["View1": 1], endedEventsDurations: [:]) // no end view now
@@ -859,7 +868,7 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
 
         let viewID = Countly.sharedInstance().views().startView("View1")
 
-        goBackgroundForeground()
+        try goBackgroundForeground()
 
         Countly.sharedInstance().views().stopView(withID: viewID)
 
@@ -903,8 +912,8 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
 
         let viewID = try XCTUnwrap(Countly.sharedInstance().views().startView("View1"))
 
-        goBackgroundForeground()
-        goBackgroundForeground()
+        try goBackgroundForeground()
+        try goBackgroundForeground()
 
         let currentViewID = try XCTUnwrap(CountlyViewTrackingInternal.sharedInstance().currentViewID)
         XCTAssertEqual(restartedViewIDs(), [viewID: currentViewID])
@@ -929,7 +938,7 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         let regularViewID = try XCTUnwrap(Countly.sharedInstance().views().startView("R1"))
         let autoStoppedViewID = try XCTUnwrap(Countly.sharedInstance().views().startAutoStoppedView("A1"))
 
-        goBackgroundForeground()
+        try goBackgroundForeground()
 
         XCTAssertEqual(Set(restartedViewIDs().keys), [regularViewID, autoStoppedViewID])
 
@@ -955,7 +964,11 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         return (openViews ?? [:]).keys.sorted()
     }
 
-    private func goBackgroundForeground() {
+    /// Moves the app to the background 3 seconds from now and back 4 seconds later, then waits 3 more seconds, and
+    /// answers when it went to the background, on the clock the SDK measures views on.
+    @discardableResult
+    private func goBackgroundForeground() throws -> TimeInterval {
+        var backgrounded = 0.0
         // Create expectations for various events
         let waitForStart = XCTestExpectation(description: "Wait for 3 seconds before backgrounding app.")
         let waitForBackground = XCTestExpectation(description: "Wait for 4 seconds in background.")
@@ -964,6 +977,7 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         // Start the timer for moving the app to the background
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             // Simulate app going to background
+            backgrounded = self.viewClock()
             NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
             waitForStart.fulfill() // Fulfill the start expectation
             
@@ -980,8 +994,8 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
             }
         }
         
-        // Wait for all expectations to be fulfilled
-        wait(for: [waitForStart, waitForBackground, waitForForeground], timeout: 15.0)
+        try waitForSteps([waitForStart, waitForBackground, waitForForeground])
+        return backgrounded
     }
 }
 
@@ -1015,6 +1029,15 @@ class CountlyViewBaseTest: CountlyBaseTestCase {
     /// The clock the SDK measures view durations on.
     func viewClock() -> TimeInterval {
         CountlyCommon.sharedInstance().monotonicTime()
+    }
+
+    /// A test's scheduled steps did not all run, so the spans it measured would be meaningless.
+    struct ScheduledStepsDidNotRun: Error {}
+
+    /// Waits for the scheduled steps of a test, which a stalled runner can hold up far past their schedule, and fails
+    /// the test by throwing when one never ran.
+    func waitForSteps(_ steps: [XCTestExpectation]) throws {
+        guard XCTWaiter.wait(for: steps, timeout: 60) == .completed else { throw ScheduledStepsDidNotRun() }
     }
 
     /// Matches each expected duration against the nearest unmatched recorded one, so the
