@@ -20,6 +20,8 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
     override func setUp() {
         super.setUp()
         TestUtils.cleanup()
+        // the stub answers every probe at once, so only a stalled runner could reach a probe's own timeout
+        connectionTest.perRequestTimeout = 30
         resetRecordedProbes()
         UserDefaults.standard.removeObject(forKey: "kCountlyServerConfigPersistencyKey")
     }
