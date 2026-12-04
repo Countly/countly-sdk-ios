@@ -818,9 +818,16 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
         }
 
         persistency.recordAutomaticCrashReport()
-        persistency.saveToFileSync()
 
-        XCTAssertEqual(CountlyPersistency().takeAutomaticCrashReportCount(), 1)
+        // a save the SDK started on a background queue before the count was recorded can write its older copy after this
+        // one, so each attempt saves again before reading the file back
+        var saved: UInt = 0
+        TestUtils.waitUntil("the saved file to hold the count") {
+            persistency.saveToFileSync()
+            saved = CountlyPersistency().takeAutomaticCrashReportCount()
+            return saved == 1
+        }
+        XCTAssertEqual(saved, 1)
     }
 
     /// A health check the server accepted takes away only what it reported, not what was counted while it was sent. The
