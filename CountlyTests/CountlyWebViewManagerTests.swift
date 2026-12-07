@@ -894,6 +894,36 @@ class CountlyWebViewManagerTests: XCTestCase {
         XCTAssertFalse(webView.isOpaque, "the web view must stay transparent so the app shows around the content")
     }
 
+    // MARK: - Placement
+
+    /// The controller moves content past the left inset of the safe area it is shown in, and never by the right one.
+    func testPlacement_movesContentPastTheLeftInsetOnly() {
+        let controller = CountlyWebViewController()
+        let background = PassThroughBackgroundView(frame: CGRect(x: 0, y: 0, width: 874, height: 402))
+        background.webView = WKWebView(frame: .zero)
+        background.baseWebViewFrame = CGRect(x: 10, y: 20, width: 300, height: 200)
+        controller.contentView = background
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 874, height: 402))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        controller.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 62)
+        controller.view.layoutIfNeeded()
+
+        let insets = controller.view.safeAreaInsets
+        guard insets.right >= 62 else {
+            XCTFail("the view did not take the right inset, so the placement cannot be checked: \(insets)")
+            return
+        }
+
+        controller.updatePlacementRespectToSafeAreas()
+
+        let topClearance: CGFloat = insets.top >= 44 ? insets.top : 0
+        XCTAssertEqual(background.webView.frame,
+                       CGRect(x: 10 + insets.left, y: 20 + topClearance, width: 300, height: 200))
+    }
+
     // MARK: - Rotation
 
     /// A manager holding a presented web view, without a network load.

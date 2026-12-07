@@ -167,37 +167,14 @@
 {
   if (@available(iOS 13.0, *))
   {
-    UIEdgeInsets safeArea = self.view.safeAreaInsets;
-
-    UIInterfaceOrientation orientation = self.view.window.windowScene.interfaceOrientation;
-
     if ([self.contentView isKindOfClass:PassThroughBackgroundView.self])
     {
       PassThroughBackgroundView *content = (PassThroughBackgroundView *)self.contentView;
-      // From the unadjusted placement, never the live frame: the shifts below are additive.
+      // From the unadjusted placement, never the live frame: the shift below is additive.
       CGRect                     frame   = CGRectIsNull(content.baseWebViewFrame) ? content.webView.frame : content.baseWebViewFrame;
-      if (CountlyContentBuilderInternal.sharedInstance.webViewDisplayOption == SAFE_AREA || [self hasTopNotch:safeArea])
-      {
-        frame.origin.y += safeArea.top; // always respect notch if exists
-      }
-      if (orientation != UIInterfaceOrientationLandscapeLeft)
-      { // regardless of given safe area, if notch is in left act for it
-        frame.origin.x += MAX(safeArea.left, safeArea.right);
-      }
-      content.webView.frame = frame;
+      CGPoint                    offset  = [CountlyCommon.sharedInstance contentOffsetForSafeAreaInsets:self.view.safeAreaInsets];
+      content.webView.frame = CGRectOffset(frame, offset.x, offset.y);
     }
-  }
-}
-
-- (bool)hasTopNotch:(UIEdgeInsets)safeArea
-{
-  if (@available(iOS 11.0, *))
-  {
-    return safeArea.top >= 44;
-  }
-  else
-  {
-    return NO;
   }
 }
 @end

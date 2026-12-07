@@ -148,6 +148,12 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
 - (UIInterfaceOrientation)interfaceOrientation;
+
+/// The size content and feedback widgets are laid out against within the given bounds: a top cutout and both side insets are always left clear, the status bar and the home indicator only in the safe area display option.
+- (CGSize)contentSizeInBounds:(CGSize)bounds safeAreaInsets:(UIEdgeInsets)safeArea;
+
+/// How far content placed against contentSizeInBounds:safeAreaInsets: moves to sit in the area that size leaves clear.
+- (CGPoint)contentOffsetForSafeAreaInsets:(UIEdgeInsets)safeArea;
 #endif
 
 - (void)observeDeviceOrientationChanges;
