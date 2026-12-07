@@ -241,10 +241,6 @@ static const NSTimeInterval kCLYContentShownDeadline = 60.0;
 }
 
 - (void)configureWebView:(WKWebView *)webView {
-    webView.layer.shadowColor = UIColor.blackColor.CGColor;
-    webView.layer.shadowOpacity = 0.5;
-    webView.layer.shadowOffset = CGSizeMake(0.0f, 5.0f);
-    webView.layer.masksToBounds = NO;
     webView.opaque = NO;
     webView.scrollView.bounces = NO;
     // Native backstop for the opt-in viewport zoom disable: turn off the scroll view's pinch

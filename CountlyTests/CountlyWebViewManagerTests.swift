@@ -882,6 +882,18 @@ class CountlyWebViewManagerTests: XCTestCase {
         contentController.removeScriptMessageHandler(forName: "resourceVerifyResult")
     }
 
+    // MARK: - Appearance
+
+    /// The page draws everything the content shows, shadows included, so the web view adds no shadow of its own.
+    func testConfigureWebView_drawsNoNativeShadow() {
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
+
+        manager.configureWebView(webView)
+
+        XCTAssertEqual(webView.layer.shadowOpacity, 0)
+        XCTAssertFalse(webView.isOpaque, "the web view must stay transparent so the app shows around the content")
+    }
+
     // MARK: - Rotation
 
     /// A manager holding a presented web view, without a network load.
