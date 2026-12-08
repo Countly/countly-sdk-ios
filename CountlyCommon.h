@@ -157,6 +157,9 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 
 /// The safe area a content or feedback widget page is told of, given its web view's own insets and those of the window it is shown in: the top inset the web view lies under, such as a visible status bar, when contentOffsetForSafeAreaInsets: leaves the top of the screen in place, and no other inset.
 - (UIEdgeInsets)contentPageSafeAreaInsetsForViewInsets:(UIEdgeInsets)viewInsets windowSafeAreaInsets:(UIEdgeInsets)windowInsets;
+
+/// The size content is laid out against in the orientation the device is not in, given the size and safe area insets of the one it is in: a cutout is left out once at the top when upright and once on each side when held sideways, and without a cutout the size is turned on its side.
+- (CGSize)otherOrientationContentSize:(CGSize)size safeAreaInsets:(UIEdgeInsets)safeArea isLandscape:(BOOL)isLandscape;
 #endif
 
 - (void)observeDeviceOrientationChanges;

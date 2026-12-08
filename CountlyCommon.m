@@ -1579,6 +1579,20 @@ void CountlyRunOnMainThread(dispatch_block_t block)
     return UIEdgeInsetsMake(viewInsets.top, 0, 0, 0);
 }
 
+- (CGSize)otherOrientationContentSize:(CGSize)size safeAreaInsets:(UIEdgeInsets)safeArea isLandscape:(BOOL)isLandscape
+{
+    CGSize other = CGSizeMake(size.height, size.width);
+    if (isLandscape)
+    {
+        other.height += MAX(safeArea.left, safeArea.right);
+    }
+    else if ([self hasTopNotch:safeArea])
+    {
+        other.width -= safeArea.top;
+    }
+    return other;
+}
+
 - (UIInterfaceOrientation)interfaceOrientation
 {
     if (@available(iOS 13.0, *))

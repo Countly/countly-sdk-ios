@@ -183,6 +183,39 @@ class CountlyScreenMetricsTests: CountlyBaseTestCase {
         XCTAssertEqual(pageInsets(view: landscapeInsets, window: landscapeInsets, IMMERSIVE), .zero)
     }
 
+    // MARK: - The other orientation's content size
+
+    /// The content size reported for the orientation the device is not in.
+    private func otherSize(_ size: CGSize, _ insets: UIEdgeInsets, landscape: Bool) -> CGSize {
+        CountlyCommon.sharedInstance().otherOrientationContentSize(size, safeAreaInsets: insets, isLandscape: landscape)
+    }
+
+    /// Upright with a cutout, the sideways size leaves the cutout out on both sides, not once.
+    func test_otherOrientation_uprightWithCutoutGivesTheExactSidewaysSize() {
+        XCTAssertEqual(otherSize(CGSize(width: 402, height: 812), portraitInsets, landscape: false), CGSize(width: 750, height: 402))
+    }
+
+    /// Held sideways with a cutout, the upright size leaves the cutout out once, at the top.
+    func test_otherOrientation_sidewaysWithCutoutGivesTheExactUprightSize() {
+        XCTAssertEqual(otherSize(CGSize(width: 750, height: 402), landscapeInsets, landscape: true), CGSize(width: 402, height: 812))
+    }
+
+    /// In the safe area display option the cutout follows the same rule, and the system bars carry over turned on their side.
+    func test_otherOrientation_safeAreaAppliesTheCutoutRule() {
+        XCTAssertEqual(otherSize(CGSize(width: 402, height: 778), portraitInsets, landscape: false), CGSize(width: 716, height: 402))
+        XCTAssertEqual(otherSize(CGSize(width: 750, height: 382), landscapeInsets, landscape: true), CGSize(width: 382, height: 812))
+    }
+
+    /// Without a cutout the size is turned on its side, upright or sideways, phone or iPad.
+    func test_otherOrientation_withoutCutoutIsTheSizeOnItsSide() {
+        let statusBar = UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0)
+        let iPad = UIEdgeInsets(top: 24, left: 0, bottom: 20, right: 0)
+
+        XCTAssertEqual(otherSize(CGSize(width: 375, height: 667), statusBar, landscape: false), CGSize(width: 667, height: 375))
+        XCTAssertEqual(otherSize(CGSize(width: 667, height: 375), .zero, landscape: true), CGSize(width: 375, height: 667))
+        XCTAssertEqual(otherSize(CGSize(width: 834, height: 1210), iPad, landscape: false), CGSize(width: 1210, height: 834))
+    }
+
     // MARK: - resolution
 
     /**
