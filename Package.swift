@@ -25,7 +25,7 @@ let package = Package(
             targets: ["CountlySessionReplay"]),
         .library(
             name: "CountlySessionReplaySwiftUI",
-            targets: ["CountlySessionReplaySwiftUI"]),
+            targets: ["CountlySessionReplaySwiftUI"])
     ],
         
     targets: 
@@ -91,7 +91,7 @@ let package = Package(
             linkerSettings:
             [
                 .linkedFramework("UIKit", .when(platforms: [.iOS])),
-                .linkedFramework("WebKit", .when(platforms: [.iOS])),
+                .linkedFramework("WebKit", .when(platforms: [.iOS]))
             ]),
         .target(
             name: "CountlySessionReplaySwiftUI",
