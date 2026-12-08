@@ -20,6 +20,10 @@ NS_ASSUME_NONNULL_BEGIN
  * This is a one-way switch. Disabled by default.
  */
 - (void)enableSessionReplay;
+
+/**
+ * Whether @c enableSessionReplay was called.
+ */
 - (BOOL)getEnableSessionReplay;
 
 /**
@@ -28,6 +32,10 @@ NS_ASSUME_NONNULL_BEGIN
  * the views marked with @c maskView: are hidden. This is a one-way switch. Disabled by default.
  */
 - (void)enableTextMasking;
+
+/**
+ * Whether @c enableTextMasking was called.
+ */
 - (BOOL)getEnableTextMasking;
 #endif
 

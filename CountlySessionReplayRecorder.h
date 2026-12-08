@@ -42,7 +42,9 @@ extern NSString* const kCountlySRRecorderVersion;
 + (CGSize)screenSize;
 
 + (void)setView:(UIView *)view masked:(BOOL)masked;
+/// Marks a view so that it and the views inside it are recorded as an empty box, or removes the mark.
 + (void)setView:(UIView *)view blocked:(BOOL)blocked;
+/// Whether the text of a view is hidden in recordings: it or one of its superviews is masked or blocked.
 + (BOOL)isViewMasked:(nullable UIView *)view;
 
 @end

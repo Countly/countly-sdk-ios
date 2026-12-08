@@ -126,6 +126,7 @@ static NSString* CountlySRPixels(CGFloat value)
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
+/// The classes of these names that the app has, so a framework the app does not link costs nothing.
 - (NSArray<Class> *)existingClasses:(NSArray<NSString *> *)names
 {
     NSMutableArray<Class>* classes = NSMutableArray.new;
@@ -139,11 +140,13 @@ static NSString* CountlySRPixels(CGFloat value)
     return classes.copy;
 }
 
+/// Keeps where the keyboard is, to draw it as a box.
 - (void)keyboardWillChangeFrame:(NSNotification *)notification
 {
     _keyboardFrame = [notification.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
 }
 
+/// Forgets the keyboard once it is hidden.
 - (void)keyboardDidHide:(NSNotification *)notification
 {
     _keyboardFrame = CGRectZero;
@@ -310,6 +313,7 @@ static NSString* CountlySRPixels(CGFloat value)
     return 0;
 }
 
+/// The node ID of a view or a stand-in object, given once and kept for as long as the object lives.
 - (NSNumber *)nodeIDForObject:(id)object
 {
     NSNumber* nodeID = [_ids objectForKey:object];
@@ -322,6 +326,7 @@ static NSString* CountlySRPixels(CGFloat value)
     return nodeID;
 }
 
+/// Reads the windows of the active scenes, the lowest first, and then the keyboard into a scene.
 - (void)readWindowsInto:(NSMutableArray<NSArray *> *)scene
 {
     NSMutableArray<UIWindow *>* windows = NSMutableArray.new;
@@ -421,16 +426,19 @@ static NSString* CountlySRPixels(CGFloat value)
     return [NSStringFromClass(view.class) hasSuffix:@"CGDrawingView"];
 }
 
+/// The text with every visible character replaced by an asterisk, keeping spaces and line breaks.
 - (NSString *)maskedText:(NSString *)text
 {
     return [_visibleCharacters stringByReplacingMatchesInString:text options:0 range:NSMakeRange(0, text.length) withTemplate:@"*"];
 }
 
+/// The text cut to the longest text a node carries.
 - (NSString *)cutText:(NSString *)text
 {
     return text.length > kCountlySRMaxText ? [text substringToIndex:kCountlySRMaxText] : text;
 }
 
+/// Reads a view as a node when it draws something or has to hold the nodes below it, then reads the views inside it.
 - (void)visit:(UIView *)view parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
 {
     if (scene.count >= kCountlySRMaxNodes || view.isHidden || view.alpha < 0.01)
@@ -727,6 +735,7 @@ static NSString* CountlySRPixels(CGFloat value)
     [scene addObject:@[[self nodeIDForObject:key], @(parentID), @(CLYSRKindSurface), @(lround(selected * width + 2)), @2, @(lround(width - 4)), @(lround(control.bounds.size.height - 4)), style, NSNull.null, @0]];
 }
 
+/// The CSS weight of a font.
 - (NSString *)weightOfFont:(UIFont *)font
 {
     NSDictionary* fontTraits = [font.fontDescriptor objectForKey:UIFontDescriptorTraitsAttribute];
@@ -759,6 +768,7 @@ static NSString* CountlySRPixels(CGFloat value)
     return @"system-ui";
 }
 
+/// The CSS name of a text alignment.
 - (NSString *)alignmentName:(NSTextAlignment)alignment
 {
     switch (alignment)

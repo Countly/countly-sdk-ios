@@ -43,6 +43,7 @@ static const NSTimeInterval kCountlySRKeyframeInterval = 8.0;
 static const long long kCountlySRPointerIntervalMs = 50;
 // a study recording that reached its maximum duration starts again when the user was active this recently
 static const long long kCountlySRRecentActivityMs = 60000;
+// the longest trigger key the server accepts in a recording's meta
 static const NSUInteger kCountlySRMaxTriggerKeyLength = 256;
 static const NSUInteger kCountlySRMaxLabelLength = 64;
 static const NSUInteger kCountlySRMaxSelectorLength = 128;
@@ -161,6 +162,7 @@ static long long CountlySRNow(void)
     return [name rangeOfString:expression options:NSRegularExpressionSearch].location != NSNotFound;
 }
 
+/// Whether a segmentation value meets a trigger condition: a plain value to equal, or operators ($eq, $ne, $lt, $lte, $gt, $gte) that all have to hold.
 + (BOOL)value:(id)value matchesCondition:(id)condition
 {
     if (![condition isKindOfClass:NSDictionary.class])
@@ -354,6 +356,7 @@ static long long CountlySRNow(void)
     CountlyRunOnMainThread(^{ [self applyCaptureState]; });
 }
 
+/// The name of the screen shown now: the current view's name, else the top view controller's title or class name.
 - (NSString *)currentViewName
 {
     NSString* name = CountlyViewTrackingInternal.sharedInstance.currentViewName;
@@ -385,6 +388,7 @@ static long long CountlySRNow(void)
     return nil;
 }
 
+/// Starts or stops recording, and starts a study recording, to match the consent, the behavior settings, the developer's stop and the app state. Main thread only.
 - (void)applyCaptureState
 {
     if (!_isEnabledByDeveloper || !CountlyCommon.sharedInstance.hasStarted)
@@ -420,6 +424,7 @@ static long long CountlySRNow(void)
         [self startStudyRecording:study];
 }
 
+/// Starts reading the screen: a new recorder, the stream on requests, the touch hook, the first chunk and the timers.
 - (void)startCapture
 {
     CLY_LOG_D(@"%s recording the screen starts, bufferWanted: [%@], study: [%@]", __FUNCTION__, _isBufferWanted ? @"YES" : @"NO", _settings[kCountlySRSettingStudy] ? @"YES" : @"NO");
@@ -479,6 +484,7 @@ static long long CountlySRNow(void)
 
 #pragma mark - App state
 
+/// Sends the open recordings and stops reading the screen while the app is in the background.
 - (void)applicationDidEnterBackground:(NSNotification *)notification
 {
     if (!_isCapturing)
@@ -496,11 +502,13 @@ static long long CountlySRNow(void)
     _studyRecording = nil;
 }
 
+/// Starts recording again when the app comes back, when it is allowed to.
 - (void)applicationDidBecomeActive:(NSNotification *)notification
 {
     [self applyCaptureState];
 }
 
+/// Sends the open recordings before the app ends.
 - (void)applicationWillTerminate:(NSNotification *)notification
 {
     [self closeOpenRecordings];
@@ -508,12 +516,14 @@ static long long CountlySRNow(void)
 
 #pragma mark - Chunks
 
+/// The screen a recording is drawn on: its size in points and its scale.
 - (NSDictionary *)screen
 {
     CGSize size = [CountlySessionReplayRecorder screenSize];
     return @{@"w": @(lround(size.width)), @"h": @(lround(size.height)), @"dpr": @(UIScreen.mainScreen.scale)};
 }
 
+/// Adds an entry to one of the overlay tracks of the current chunk.
 - (void)addOverlayEntry:(NSArray *)entry toTrack:(NSString *)track
 {
     [(NSMutableArray *)_currentChunk[track] addObject:entry];
@@ -542,6 +552,7 @@ static long long CountlySRNow(void)
     [self addOverlayEntry:@[@(now), _lastLocation] toTrack:@"location"];
 }
 
+/// Reads what changed on the screen since the last read, and the screen size and view name when they change.
 - (void)onCaptureTimer:(NSTimer *)timer
 {
     if (!_isCapturing || !_currentChunk)
@@ -567,6 +578,7 @@ static long long CountlySRNow(void)
         [(NSMutableArray *)_currentChunk[@"frames"] addObject:frame];
 }
 
+/// Closes the current chunk at every keyframe interval.
 - (void)onSealTimer:(NSTimer *)timer
 {
     [self seal];
@@ -605,6 +617,7 @@ static long long CountlySRNow(void)
     [self onChunk:chunk];
 }
 
+/// Hands a closed chunk to what wants it: the buffer, the triggered recordings still recording, and the study recording, which sends it at once and may end with it.
 - (void)onChunk:(NSDictionary *)chunk
 {
     long long chunkEnd = [chunk[@"t1"] longLongValue];
@@ -665,6 +678,7 @@ static long long CountlySRNow(void)
 
 #pragma mark - Recordings
 
+/// Records the recording start event of a recording, placed at the time the recording starts.
 - (void)recordStartOfRecording:(NSDictionary *)recording
 {
     NSMutableDictionary* segmentation = @{
@@ -689,6 +703,7 @@ static long long CountlySRNow(void)
     [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventRecordingStart segmentation:segmentation count:1 sum:0 duration:0 ID:CountlyCommon.sharedInstance.randomEventID timestamp:[recording[@"t0"] longLongValue] / 1000.0];
 }
 
+/// Starts a study recording from the current chunk on.
 - (void)startStudyRecording:(NSDictionary *)study
 {
     _studyRecording = @{
@@ -705,6 +720,7 @@ static long long CountlySRNow(void)
     [self recordStartOfRecording:_studyRecording];
 }
 
+/// Counts one triggered recording against the daily limit. NO when the limit is already reached.
 - (BOOL)takeDailyRecording
 {
     NSDateFormatter* formatter = NSDateFormatter.new;
@@ -811,6 +827,7 @@ static long long CountlySRNow(void)
     }];
 }
 
+/// Packs one chunk of a recording with its envelope and meta, and queues it for upload.
 - (void)sendChunk:(NSDictionary *)chunk recording:(NSDictionary *)recording sequence:(NSInteger)sequence isFinal:(BOOL)isFinal
 {
     NSDictionary* recorder = @{@"name": kCountlySRRecorderName, @"version": kCountlySRRecorderVersion};
@@ -926,6 +943,7 @@ static long long CountlySRNow(void)
 
 #pragma mark - Touches
 
+/// Swaps UIWindow's @c sendEvent: for one that also shows touches to session replay, once per process.
 - (void)swizzleTouchEvents
 {
     static BOOL alreadySwizzled;
@@ -941,6 +959,7 @@ static long long CountlySRNow(void)
     CLY_LOG_D(@"%s UIWindow event method swizzled for session replay", __FUNCTION__);
 }
 
+/// Follows the first finger of a touch event for the pointer track and records taps; a touch also restarts a study recording that ended idle. Main thread only.
 - (void)handleTouchEvent:(UIEvent *)event inWindow:(UIWindow *)window
 {
     if (event.type != UIEventTypeTouches)
@@ -1002,12 +1021,14 @@ static long long CountlySRNow(void)
     }
 }
 
+/// Where a touch is on the screen, in points.
 - (CGPoint)screenPointOfTouch:(UITouch *)touch inWindow:(UIWindow *)window
 {
     CGPoint inWindow = [touch locationInView:window];
     return CGPointMake(inWindow.x + window.frame.origin.x, inWindow.y + window.frame.origin.y);
 }
 
+/// Adds a touch position to the pointer track.
 - (void)addPointer:(CGPoint)point kind:(CLYSRPointerKind)kind at:(long long)timestamp
 {
     [self addOverlayEntry:@[@(timestamp), @(lround(point.x)), @(lround(point.y)), @(kind)] toTrack:@"pointer"];
@@ -1025,6 +1046,7 @@ static long long CountlySRNow(void)
     return view;
 }
 
+/// A short path of class names to a view, up to three levels, that stops at a view with an accessibility identifier.
 - (NSString *)selectorOfView:(UIView *)view
 {
     NSMutableArray<NSString *>* parts = NSMutableArray.new;
@@ -1133,6 +1155,7 @@ static long long CountlySRNow(void)
 
 @implementation UIWindow (CountlySessionReplay)
 
+/// Passes the event on to the window, then shows it to session replay. Swapped with @c sendEvent: the first time recording starts.
 - (void)Countly_sendEvent:(UIEvent *)event
 {
     [self Countly_sendEvent:event];

@@ -77,6 +77,7 @@
 
 /// The day session replay last made a triggered recording on and how many it made that day, for its daily limit
 - (NSDictionary *)retrieveSessionReplayDay;
+/// Keeps the day and the count of triggered recordings that @c retrieveSessionReplayDay returns.
 - (void)storeSessionReplayDay:(NSDictionary *)day;
 
 - (NSDictionary *)retrieveHealthCheckTrackerState;

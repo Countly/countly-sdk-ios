@@ -133,6 +133,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
 
 #pragma mark - Storage
 
+/// Loads the chunks waiting on disk from an earlier run, oldest first, leaving their data on disk.
 - (void)restoreJobs
 {
     if (!_directory)
@@ -169,6 +170,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
         CLY_LOG_D(@"%s recording chunks kept from an earlier run will be sent, count: [%lu]", __FUNCTION__, (unsigned long)_jobs.count);
 }
 
+/// Reads one waiting chunk from disk. nil when the file can not be read or is not a chunk.
 - (NSMutableDictionary *)readJobFile:(NSURL *)file
 {
     NSData* data = [NSData dataWithContentsOfURL:file];
@@ -185,6 +187,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     return isValid ? [job mutableCopy] : nil;
 }
 
+/// Writes a waiting chunk to disk and drops its data from memory once it is written.
 - (void)persistJob:(NSMutableDictionary *)job
 {
     if (!_directory)
@@ -200,6 +203,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     }
 }
 
+/// The data of a waiting chunk, from memory or from its file.
 - (NSData *)chunkOfJob:(NSDictionary *)job
 {
     if (job[kCountlySRJobChunk])
@@ -209,6 +213,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     return file ? [self readJobFile:file][kCountlySRJobChunk] : nil;
 }
 
+/// Removes a waiting chunk and its file.
 - (void)forgetJobAtIndex:(NSUInteger)index
 {
     if (index >= _jobs.count)
@@ -222,6 +227,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     self.pendingCount = _jobs.count;
 }
 
+/// Removes every waiting chunk of a recording.
 - (void)forgetRecording:(NSString *)recordingID
 {
     for (NSInteger index = (NSInteger)_jobs.count - 1; index >= 0; index--)
@@ -233,6 +239,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
 
 #pragma mark - Sending
 
+/// Tries the first waiting chunk again after a delay, unless the queue was emptied meanwhile.
 - (void)retryAfter:(NSTimeInterval)delay
 {
     NSUInteger generation = _generation;
@@ -246,6 +253,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     });
 }
 
+/// Sends the first waiting chunk, unless one is being sent. Upload queue only.
 - (void)sendNext
 {
     if (_isSending || !_jobs.count)

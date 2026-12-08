@@ -587,6 +587,7 @@ static dispatch_once_t onceToken;
     }
 }
 
+/// Keeps the session replay consent and lets session replay start or stop recording for it.
 - (void)setConsentForSessionReplay:(BOOL)consentForSessionReplay
 {
     _consentForSessionReplay = consentForSessionReplay;
