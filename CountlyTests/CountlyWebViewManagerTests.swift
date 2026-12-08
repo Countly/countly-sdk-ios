@@ -924,6 +924,51 @@ class CountlyWebViewManagerTests: XCTestCase {
                        CGRect(x: 10 + insets.left, y: 20 + topClearance, width: 300, height: 200))
     }
 
+    /// The safe area a web view made by the manager reports, and that of a plain view at the same frame, inside a controller with the given insets.
+    private func safeAreas(frame: CGRect, bounds: CGSize, insets: UIEdgeInsets) -> (webView: UIEdgeInsets, plainView: UIEdgeInsets) {
+        let controller = UIViewController()
+        let window = UIWindow(frame: CGRect(origin: .zero, size: bounds))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        controller.additionalSafeAreaInsets = insets
+
+        let webView: WKWebView = CountlyWebViewManager().makeWebView(withFrame: frame, configuration: WKWebViewConfiguration())
+        let plainView = UIView(frame: frame)
+        controller.view.addSubview(webView)
+        controller.view.addSubview(plainView)
+        controller.view.layoutIfNeeded()
+
+        return (webView.safeAreaInsets, plainView.safeAreaInsets)
+    }
+
+    /// Upright, a web view placed from the top of the screen reports no safe area, so a page reading env(safe-area-inset-*) does not leave the cutout out a second time.
+    func testWebView_reportsNoSafeAreaUpright() {
+        let insets = UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
+        let areas = safeAreas(frame: CGRect(x: 0, y: 0, width: 402, height: 812), bounds: CGSize(width: 402, height: 874), insets: insets)
+
+        XCTAssertGreaterThanOrEqual(areas.plainView.top, 62, "a plain view at the same frame must be under the inset, or the case proves nothing")
+        XCTAssertEqual(areas.webView, .zero)
+    }
+
+    /// Placed below the cutout and over the home indicator, the web view still reports no safe area, so the page does not move its content up off the bottom inset.
+    func testWebView_reportsNoSafeAreaOverTheHomeIndicator() {
+        let insets = UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
+        let areas = safeAreas(frame: CGRect(x: 0, y: 62, width: 402, height: 812), bounds: CGSize(width: 402, height: 874), insets: insets)
+
+        XCTAssertGreaterThanOrEqual(areas.plainView.bottom, 34, "a plain view at the same frame must be over the inset, or the case proves nothing")
+        XCTAssertEqual(areas.webView, .zero)
+    }
+
+    /// Held sideways, the web view reports no side insets either.
+    func testWebView_reportsNoSafeAreaSideways() {
+        let insets = UIEdgeInsets(top: 0, left: 62, bottom: 21, right: 62)
+        let areas = safeAreas(frame: CGRect(x: 0, y: 0, width: 874, height: 402), bounds: CGSize(width: 874, height: 402), insets: insets)
+
+        XCTAssertGreaterThanOrEqual(areas.plainView.left, 62, "a plain view at the same frame must be beside the inset, or the case proves nothing")
+        XCTAssertEqual(areas.webView, .zero)
+    }
+
     // MARK: - Rotation
 
     /// A manager holding a presented web view, without a network load.

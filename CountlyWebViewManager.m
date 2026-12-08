@@ -38,6 +38,18 @@ static const NSTimeInterval kCLYDefaultLoadTimeout = 60.0;
 // per-navigation stall timer shrinks under reload-on-stall).
 static const NSTimeInterval kCLYContentShownDeadline = 60.0;
 
+/// A web view that reports no safe area to the page it shows.
+///
+/// The SDK leaves the screen's cutout, and in the safe area display option its system bars, out of the size it reports to the server, and places the web view clear of them. A page reading env(safe-area-inset-*) would leave them out a second time, by insets that depend on where the web view sat when the page read them.
+@interface CLYContentWebView : WKWebView
+@end
+
+@implementation CLYContentWebView
+- (UIEdgeInsets)safeAreaInsets {
+    return UIEdgeInsetsZero;
+}
+@end
+
 // TODO: improve logging, check edge cases
 @interface CountlyWebViewManager ()
 
@@ -177,7 +189,7 @@ static const NSTimeInterval kCLYContentShownDeadline = 60.0;
     configuration.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
     configuration.userContentController = contentController;
 
-    WKWebView *webView = [[WKWebView alloc] initWithFrame:frame configuration:configuration];
+    WKWebView *webView = [self makeWebViewWithFrame:frame configuration:configuration];
     if (@available(iOS 11.0, *)) {
         webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     }
@@ -211,6 +223,11 @@ static const NSTimeInterval kCLYContentShownDeadline = 60.0;
     self.backgroundView.webView = webView;
     self.backgroundView.baseWebViewFrame = frame;
     self.backgroundView.dismissButton = dismissButton;
+}
+
+/// Creates the web view that shows a content or a feedback widget page, one that reports no safe area to the page.
+- (WKWebView *)makeWebViewWithFrame:(CGRect)frame configuration:(WKWebViewConfiguration *)configuration {
+    return [[CLYContentWebView alloc] initWithFrame:frame configuration:configuration];
 }
 
 // An interface size change (rotation, split view). The page is the authority on the new geometry.
