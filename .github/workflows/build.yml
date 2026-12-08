@@ -96,6 +96,8 @@ jobs:
   # The libraries of the Swift package, Countly, CountlySessionReplay and CountlySessionReplaySwiftUI, built the way an
   # app takes them, for every platform. The Xcode project the build above uses does not cover them.
   package:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: macos-26
     steps:
       - name: Checkout SDK code
