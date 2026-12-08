@@ -774,6 +774,104 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: recorder.packChunk([frame])))
     }
 
+    /// A label with a text, placed in a window.
+    private func addLabel(_ text: String, frame: CGRect, to window: UIWindow) -> UILabel {
+        let label = UILabel(frame: frame)
+        label.text = text
+        window.addSubview(label)
+        return label
+    }
+
+    /// A marker laid over a part of a window.
+    private func addMarker(_ mode: CountlySessionReplayMarkerMode, frame: CGRect, to window: UIWindow) -> CountlySessionReplayMarkerView {
+        let marker = CountlySessionReplayMarkerView(frame: frame)
+        marker.mode = mode
+        window.addSubview(marker)
+        return marker
+    }
+
+    func test_marker_blocksWhatItCoversAndMasksOnlyWhatOverlapsIt() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let covered = addLabel("Card holder", frame: CGRect(x: 20, y: 110, width: 150, height: 20), to: window)
+        let overlapping = addLabel("Secret label", frame: CGRect(x: 20, y: 300, width: 200, height: 20), to: window)
+        let open = addLabel("Open label", frame: CGRect(x: 20, y: 500, width: 200, height: 20), to: window)
+        let block = addMarker(.block, frame: CGRect(x: 10, y: 100, width: 300, height: 100), to: window)
+        _ = addMarker(.mask, frame: CGRect(x: 0, y: 290, width: 100, height: 40), to: window)
+        window.isHidden = false
+
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [window]
+        let frame = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
+
+        XCTAssertNil(node(frame, id: recorder.nodeID(forObject: covered).intValue), "what a block covers is not read")
+        let blockNode = try XCTUnwrap(node(frame, id: recorder.nodeID(forObject: block).intValue))
+        XCTAssertEqual(blockNode[2] as? Int, 6)
+        XCTAssertEqual(blockNode[1] as? Int, 0, "a block is drawn over the screen")
+        XCTAssertEqual(Array(blockNode[3...6]) as? [Int], [10, 100, 300, 100])
+        XCTAssertEqual(node(frame, id: recorder.nodeID(for: overlapping))?[8] as? String, "****** *****")
+        XCTAssertEqual(node(frame, id: recorder.nodeID(for: open))?[8] as? String, "Open label", "a marker does not mask the whole window")
+        XCTAssertTrue(recorder.isViewUnderMarker(overlapping))
+        XCTAssertFalse(recorder.isViewUnderMarker(open))
+    }
+
+    func test_marker_doesNothingWhileItIsNotActive() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let label = addLabel("Card holder", frame: CGRect(x: 20, y: 110, width: 150, height: 20), to: window)
+        let marker = addMarker(.block, frame: CGRect(x: 10, y: 100, width: 300, height: 100), to: window)
+        marker.isActive = false
+        window.isHidden = false
+
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [window]
+        let frame = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
+
+        XCTAssertEqual(node(frame, id: recorder.nodeID(for: label))?[8] as? String, "Card holder")
+        XCTAssertEqual(nodes(frame, kind: 6).count, 0)
+    }
+
+    func test_marker_notLaidOutYetMasksEveryTextOfTheFrame() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let label = addLabel("Card holder", frame: CGRect(x: 20, y: 500, width: 150, height: 20), to: window)
+        _ = addMarker(.block, frame: .zero, to: window)
+        window.isHidden = false
+
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [window]
+        let frame = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
+
+        XCTAssertEqual(node(frame, id: recorder.nodeID(for: label))?[8] as? String, "**** ******")
+    }
+
+    func test_marker_swiftUIModifiersBlockAndMaskWhatTheyAreOn() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let host = UIHostingController(rootView: SwiftUIMarkerFixture())
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.frame = window.bounds
+
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [window]
+        var frame: [Any] = []
+        TestUtils.waitUntil("SwiftUI has laid out the markers", timeout: 5) {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            CATransaction.flush()
+            frame = recorder.captureFrame(true, timestamp: 1000) ?? []
+            return nodes(frame, kind: 6).count == 1
+        }
+
+        let block = try XCTUnwrap(nodes(frame, kind: 6).first)
+        XCTAssertEqual(Array(block[5...6]) as? [Int], [200, 80], "the blocked card is one box")
+        let allNodes = frame[4] as? [[Any]] ?? []
+        XCTAssertFalse(allNodes.contains { ($0[7] as? [String])?[3] == "12px" }, "nothing inside the block is read")
+
+        let data = try JSONSerialization.data(withJSONObject: recorder.packChunk([frame]))
+        let json = String(decoding: data, as: UTF8.self)
+        XCTAssertFalse(json.contains("Secret label"))
+        XCTAssertTrue(json.contains("****** *****"), "the masked label is placeholders")
+        XCTAssertTrue(json.contains("Open label"))
+    }
+
     func test_recorder_packsAChunkWithItsStylesOnce() throws {
         let screen = makeScreen()
         let recorder = CountlySessionReplayRecorder()
@@ -820,10 +918,43 @@ private final class FakeCanvasView: UIView {
     override class var layerClass: AnyClass { RBDrawingLayer.self }
 }
 
+/// A UIKit label in SwiftUI.
+private struct LabelRepresentable: UIViewRepresentable {
+    let text: String
+
+    /// Makes the label.
+    func makeUIView(context: Context) -> UILabel {
+        let label = UILabel()
+        label.text = text
+        return label
+    }
+
+    /// Keeps the label as it is.
+    func updateUIView(_ label: UILabel, context: Context) {}
+}
+
+/// A SwiftUI screen with a blocked card, a masked label and a label left as it is.
+private struct SwiftUIMarkerFixture: View {
+    /// The screen.
+    var body: some View {
+        VStack(spacing: 20) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12).fill(Color.blue)
+                Text("Card holder")
+            }
+            .frame(width: 200, height: 80)
+            .countlyBlock()
+            LabelRepresentable(text: "Secret label").frame(width: 200, height: 30).countlyMask()
+            LabelRepresentable(text: "Open label").frame(width: 200, height: 30)
+        }
+    }
+}
+
 /// A SwiftUI screen with the content the recorder has to read: texts, a picture, a shape, a gradient, a field and a canvas.
 private struct SwiftUIFixture: View {
     @State private var name = "typed"
 
+    /// The screen.
     var body: some View {
         VStack(spacing: 8) {
             Text("Payment due").font(.title)

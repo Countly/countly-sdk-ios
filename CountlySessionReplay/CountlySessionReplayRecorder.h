@@ -32,6 +32,9 @@ extern NSString* const kCountlySRRecorderVersion;
 /// The frames of one chunk as its data: the styles they use, once, and the frames pointing into them.
 - (NSDictionary *)packChunk:(NSArray<NSArray *> *)frames;
 
+/// Whether a view lies, in the last read frame, where a marker masks or blocks the screen. Main thread only.
+- (BOOL)isViewUnderMarker:(nullable UIView *)view;
+
 /// The node of the view in the last read scene, or of its nearest ancestor that is in it. 0 when none is.
 - (NSInteger)nodeIDForView:(nullable UIView *)view;
 

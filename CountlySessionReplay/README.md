@@ -15,11 +15,13 @@ same without it.
 
 ## Installation
 
-Swift Package Manager: add the `countly-sdk-ios` package and both of its libraries to your app target:
+Swift Package Manager: add the `countly-sdk-ios` package and its libraries to your app target:
 
 ```swift
 .product(name: "Countly", package: "countly-sdk-ios"),
 .product(name: "CountlySessionReplay", package: "countly-sdk-ios"),
+// only for the SwiftUI modifiers
+.product(name: "CountlySessionReplaySwiftUI", package: "countly-sdk-ios"),
 ```
 
 CocoaPods: the `Countly/SessionReplay` subspec, from the repository, since new versions are no longer published to the
@@ -61,6 +63,25 @@ let replay = CountlySessionReplay.sharedInstance()
 replay.maskView(cardNumberLabel)   // its text becomes placeholders
 replay.blockView(avatarImageView)  // the view and everything in it becomes an empty box
 ```
+
+For content that is not one view, lay a `CountlySessionReplayMarkerView` over it: it masks, or with
+`mode = .block` blocks, the part of the screen it covers, takes no touches and is hidden from accessibility.
+
+### SwiftUI
+
+SwiftUI texts are never recorded as what they say, only as boxes where they are; shapes, backgrounds, pictures and
+fields are recorded as in UIKit. To hide more, add the `CountlySessionReplaySwiftUI` library (Swift Package Manager
+only) and mark the views:
+
+```swift
+import CountlySessionReplaySwiftUI
+
+Text(card.number).countlyMask()          // texts there become placeholders
+AvatarView(user: user).countlyBlock()    // an empty box, nothing in it is recorded
+Text(balance).countlyMask(isPrivate)     // follows the app's state
+```
+
+Put the modifier on a `drawingGroup()` or a `Canvas` itself, not on something inside it.
 
 Send the last seconds of the screen when your own code decides it:
 

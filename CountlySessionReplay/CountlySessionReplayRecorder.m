@@ -6,6 +6,7 @@
 
 #import "CountlyCommon.h"
 #import "CountlySessionReplayRecorder.h"
+#import "CountlySessionReplayMarkerView+Recorder.h"
 
 #if (TARGET_OS_IOS)
 
@@ -24,6 +25,14 @@ typedef NS_ENUM(NSInteger, CLYSRKind)
     CLYSRKindBlocked = 6,
     CLYSRKindFrame = 7,
     CLYSRKindScroll = 8,
+};
+
+// what the markers do to something read at a place on the screen
+typedef NS_ENUM(NSInteger, CLYSRMarkerEffect)
+{
+    CLYSRMarkerEffectNone = 0,
+    CLYSRMarkerEffectMask,
+    CLYSRMarkerEffectBlock,
 };
 
 // what SwiftUI drew into a layer of its own, which can not be read, only where it is
@@ -134,6 +143,13 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSMutableDictionary<Class, NSNumber *> *_hostingClasses;
     // above zero while what a SwiftUI hosting view holds is read
     NSUInteger _hostingDepth;
+    // the window being read, and the places on the screen the markers in effect mask or block
+    __weak UIWindow *_readWindow;
+    NSArray<NSValue *> *_maskRects;
+    NSArray<NSValue *> *_blockRects;
+    NSArray<NSValue *> *_visibleBlockRects;
+    NSArray<CountlySessionReplayMarkerView *> *_blockMarkers;
+    BOOL _hasMarkerNotLaidOut;
 }
 
 - (instancetype)init
@@ -395,6 +411,7 @@ static NSString* CountlySRShadow(CALayer *layer)
 
     CGSize screen = [CountlySessionReplayRecorder screenSize];
     CGRect screenRect = CGRectMake(0, 0, screen.width, screen.height);
+    [self collectMarkersInWindows:windows];
     for (UIWindow* window in windows)
     {
         // the system's own windows hold the keyboard, which is recorded as a box below
@@ -402,7 +419,19 @@ static NSString* CountlySRShadow(CALayer *layer)
         if ([className hasPrefix:@"UIRemoteKeyboard"] || [className hasPrefix:@"UITextEffects"])
             continue;
 
+        _readWindow = window;
         [self visit:window parent:0 offset:CGPointZero clip:screenRect masked:NO scene:scene];
+    }
+
+    _readWindow = nil;
+    for (NSUInteger index = 0; index < _visibleBlockRects.count && scene.count < kCountlySRMaxNodes; index++)
+    {
+        CGRect block = CGRectIntersection(_visibleBlockRects[index].CGRectValue, screenRect);
+        if (CGRectIsEmpty(block))
+            continue;
+
+        NSArray* style = @[@"", @"", @"", @"", @"", @"", @"", @"", @"1", @"", @""];
+        [scene addObject:@[[self nodeIDForObject:_blockMarkers[index]], @0, @(CLYSRKindBlocked), @(lround(block.origin.x)), @(lround(block.origin.y)), @(lround(block.size.width)), @(lround(block.size.height)), style, NSNull.null, @0]];
     }
 
     CGRect keyboard = CGRectIntersection(_keyboardFrame, screenRect);
@@ -539,6 +568,117 @@ static NSString* CountlySRShadow(CALayer *layer)
     return [CountlySessionReplayRecorder text:text cutTo:kCountlySRMaxText];
 }
 
+/// Finds the markers in effect in the windows read now: the places on the screen whose texts they mask and the ones
+/// they block. A marker that has no size yet, before its first layout, masks every text of the frame instead.
+- (void)collectMarkersInWindows:(NSArray<UIWindow *> *)windows
+{
+    NSMutableArray<NSValue *>* maskRects = NSMutableArray.new;
+    NSMutableArray<NSValue *>* blockRects = NSMutableArray.new;
+    NSMutableArray<NSValue *>* visibleBlockRects = NSMutableArray.new;
+    NSMutableArray<CountlySessionReplayMarkerView *>* blockMarkers = NSMutableArray.new;
+    _hasMarkerNotLaidOut = NO;
+
+    for (CountlySessionReplayMarkerView* marker in CountlySessionReplayMarkerView.markersInWindows)
+    {
+        UIWindow* window = marker.window;
+        if (!marker.isActive || marker.isHidden || !window || ![windows containsObject:window])
+            continue;
+
+        CGRect inWindow = [marker convertRect:marker.bounds toView:nil];
+        if (CGRectIsEmpty(inWindow))
+        {
+            _hasMarkerNotLaidOut = YES;
+            continue;
+        }
+
+        CGRect onScreen = CGRectOffset(inWindow, window.frame.origin.x, window.frame.origin.y);
+        if (marker.mode == CountlySessionReplayMarkerModeBlock)
+        {
+            [blockRects addObject:[NSValue valueWithCGRect:onScreen]];
+            [visibleBlockRects addObject:[NSValue valueWithCGRect:[self visibleRectOfView:marker onScreenIn:window]]];
+            [blockMarkers addObject:marker];
+        }
+        else
+        {
+            [maskRects addObject:[NSValue valueWithCGRect:onScreen]];
+        }
+    }
+
+    _maskRects = maskRects.copy;
+    _blockRects = blockRects.copy;
+    _visibleBlockRects = visibleBlockRects.copy;
+    _blockMarkers = blockMarkers.copy;
+}
+
+/// The part of a view the views above it that clip leave visible, on the screen.
+- (CGRect)visibleRectOfView:(UIView *)view onScreenIn:(UIWindow *)window
+{
+    CGRect visible = [view convertRect:view.bounds toView:nil];
+    for (UIView* ancestor = view.superview; ancestor; ancestor = ancestor.superview)
+    {
+        if (ancestor.clipsToBounds)
+            visible = CGRectIntersection(visible, [ancestor convertRect:ancestor.bounds toView:nil]);
+    }
+
+    return CGRectOffset(visible, window.frame.origin.x, window.frame.origin.y);
+}
+
+/// What the markers do to something read at this place on the screen: what lies within a blocked place is not read,
+/// and what overlaps a masked or a blocked place has its texts masked.
+- (CLYSRMarkerEffect)markerEffectOnRect:(CGRect)onScreen
+{
+    for (NSValue* block in _blockRects)
+    {
+        // a pixel of play, since content and its overlay are placed with fractions of a point
+        if (CGRectContainsRect(CGRectInset(block.CGRectValue, -1, -1), onScreen))
+            return CLYSRMarkerEffectBlock;
+    }
+
+    for (NSValue* block in _blockRects)
+    {
+        if (CGRectIntersectsRect(block.CGRectValue, onScreen))
+            return CLYSRMarkerEffectMask;
+    }
+
+    for (NSValue* mask in _maskRects)
+    {
+        if (CGRectIntersectsRect(mask.CGRectValue, onScreen))
+            return CLYSRMarkerEffectMask;
+    }
+
+    return CLYSRMarkerEffectNone;
+}
+
+/// What the markers do to a view of the window being read.
+- (CLYSRMarkerEffect)markerEffectOnView:(UIView *)view
+{
+    if (!_maskRects.count && !_blockRects.count)
+        return CLYSRMarkerEffectNone;
+
+    CGRect inWindow = [view convertRect:view.bounds toView:nil];
+    return [self markerEffectOnRect:CGRectOffset(inWindow, _readWindow.frame.origin.x, _readWindow.frame.origin.y)];
+}
+
+/// What the markers do to a layer of the window being read.
+- (CLYSRMarkerEffect)markerEffectOnLayer:(CALayer *)layer
+{
+    if (!_maskRects.count && !_blockRects.count)
+        return CLYSRMarkerEffectNone;
+
+    CGRect inWindow = [layer convertRect:layer.bounds toLayer:_readWindow.layer];
+    return [self markerEffectOnRect:CGRectOffset(inWindow, _readWindow.frame.origin.x, _readWindow.frame.origin.y)];
+}
+
+- (BOOL)isViewUnderMarker:(UIView *)view
+{
+    UIWindow* window = view.window;
+    if (!window || (!_maskRects.count && !_blockRects.count))
+        return NO;
+
+    CGRect inWindow = [view convertRect:view.bounds toView:nil];
+    return [self markerEffectOnRect:CGRectOffset(inWindow, window.frame.origin.x, window.frame.origin.y)] != CLYSRMarkerEffectNone;
+}
+
 /// Reads a view as a node when it draws something or has to hold the nodes below it, then reads the views inside it.
 - (void)visit:(UIView *)view parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
 {
@@ -560,9 +700,15 @@ static NSString* CountlySRShadow(CALayer *layer)
     if (!CGRectIntersectsRect(CGRectInset(clip, -kCountlySRCullBand, -kCountlySRCullBand), frame))
         return;
 
+    CLYSRMarkerEffect markerEffect = [self markerEffectOnView:view];
+    if (markerEffect == CLYSRMarkerEffectBlock)
+        return;
+
     CGRect bounds = view.bounds;
     UITraitCollection* traits = view.traitCollection;
-    masked = masked || self.maskAllText || objc_getAssociatedObject(view, &kCountlySRMaskedKey) != nil;
+    masked = masked || self.maskAllText || _hasMarkerNotLaidOut || objc_getAssociatedObject(view, &kCountlySRMaskedKey) != nil;
+    // a marker masks only what overlaps it, so its effect is not passed on to the views inside
+    BOOL masksText = masked || markerEffect == CLYSRMarkerEffectMask;
 
     CLYSRKind kind = CLYSRKindSurface;
     NSInteger flags = 0;
@@ -608,9 +754,9 @@ static NSString* CountlySRShadow(CALayer *layer)
         }
         else if (field.placeholder.length)
         {
-            text = masked ? [self maskedText:[self cutText:field.placeholder]] : [self cutText:field.placeholder];
+            text = masksText ? [self maskedText:[self cutText:field.placeholder]] : [self cutText:field.placeholder];
             textColor = UIColor.placeholderTextColor;
-            if (masked)
+            if (masksText)
                 flags |= CLYSRFlagMasked;
         }
     }
@@ -636,7 +782,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         {
             kind = CLYSRKindText;
             text = [self cutText:textView.text];
-            if (masked)
+            if (masksText)
             {
                 text = [self maskedText:text];
                 flags |= CLYSRFlagMasked;
@@ -669,7 +815,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         textColor = label.textColor;
         alignment = label.textAlignment;
         text = [self cutText:label.text];
-        if (masked)
+        if (masksText)
         {
             text = [self maskedText:text];
             flags |= CLYSRFlagMasked;
@@ -849,6 +995,9 @@ static NSString* CountlySRShadow(CALayer *layer)
         return;
 
     if (!CGRectIntersectsRect(CGRectInset(clip, -kCountlySRCullBand, -kCountlySRCullBand), frame))
+        return;
+
+    if ([self markerEffectOnLayer:layer] == CLYSRMarkerEffectBlock)
         return;
 
     CGRect bounds = layer.bounds;

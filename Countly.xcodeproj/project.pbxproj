@@ -56,6 +56,10 @@
 		A02B0A3907751719BD5FA70E /* CountlySessionReplayInternal.m in Sources */ = {isa = PBXBuildFile; fileRef = 88C40A65D3178C12043ED377 /* CountlySessionReplayInternal.m */; };
 		385611EBA143605C3D3D02B9 /* CountlySessionReplayRecorder.m in Sources */ = {isa = PBXBuildFile; fileRef = 23AE685F661713541A6E09E4 /* CountlySessionReplayRecorder.m */; };
 		149FCD5845F46369B7951E8B /* CountlySessionReplayUploader.m in Sources */ = {isa = PBXBuildFile; fileRef = 628F9E0331BD5A167E4DC257 /* CountlySessionReplayUploader.m */; };
+		B8D14F6D3ED82D1166A88F7A /* CountlySessionReplaySwiftUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCAEA1C6A800E5F1A45A3D82 /* CountlySessionReplaySwiftUI.swift */; };
+		4DAC8B09E089F9CB42C0BCA5 /* CountlySessionReplayMarkerView.m in Sources */ = {isa = PBXBuildFile; fileRef = ED3306AF5DACE5ACD9A9A4EE /* CountlySessionReplayMarkerView.m */; };
+		2DAB4D416C1C5B604982C69A /* CountlySessionReplayMarkerView+Recorder.h in Headers */ = {isa = PBXBuildFile; fileRef = 940ADDE0EE420222965A0628 /* CountlySessionReplayMarkerView+Recorder.h */; };
+		69ED25574DB06DA94136CE12 /* CountlySessionReplayMarkerView.h in Headers */ = {isa = PBXBuildFile; fileRef = D58B269486A0ECA8997D4EF4 /* CountlySessionReplayMarkerView.h */; };
 		75709989FE0584970BD01352 /* CountlySessionReplayHooks.h in Headers */ = {isa = PBXBuildFile; fileRef = E67C51198590732B523D8A8D /* CountlySessionReplayHooks.h */; };
 		8929EF07C86DAD651A27B3B7 /* CountlySessionReplayHooks.m in Sources */ = {isa = PBXBuildFile; fileRef = 4B03F242B9EF67D2894B97CF /* CountlySessionReplayHooks.m */; };
 		39911B672B457DBB00AC053C /* Resettable.h in Headers */ = {isa = PBXBuildFile; fileRef = 39911B662B457DB500AC053C /* Resettable.h */; settings = {ATTRIBUTES = (Public, ); }; };
@@ -204,6 +208,10 @@
 		88C40A65D3178C12043ED377 /* CountlySessionReplayInternal.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = CountlySessionReplayInternal.m; path = CountlySessionReplay/CountlySessionReplayInternal.m; sourceTree = "<group>"; };
 		23AE685F661713541A6E09E4 /* CountlySessionReplayRecorder.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = CountlySessionReplayRecorder.m; path = CountlySessionReplay/CountlySessionReplayRecorder.m; sourceTree = "<group>"; };
 		628F9E0331BD5A167E4DC257 /* CountlySessionReplayUploader.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = CountlySessionReplayUploader.m; path = CountlySessionReplay/CountlySessionReplayUploader.m; sourceTree = "<group>"; };
+		FCAEA1C6A800E5F1A45A3D82 /* CountlySessionReplaySwiftUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CountlySessionReplaySwiftUI.swift"; path = "CountlySessionReplaySwiftUI/CountlySessionReplaySwiftUI.swift"; sourceTree = "<group>"; };
+		ED3306AF5DACE5ACD9A9A4EE /* CountlySessionReplayMarkerView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = "CountlySessionReplayMarkerView.m"; path = "CountlySessionReplay/CountlySessionReplayMarkerView.m"; sourceTree = "<group>"; };
+		940ADDE0EE420222965A0628 /* CountlySessionReplayMarkerView+Recorder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = "CountlySessionReplayMarkerView+Recorder.h"; path = "CountlySessionReplay/CountlySessionReplayMarkerView+Recorder.h"; sourceTree = "<group>"; };
+		D58B269486A0ECA8997D4EF4 /* CountlySessionReplayMarkerView.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = "CountlySessionReplayMarkerView.h"; path = "CountlySessionReplay/include/CountlySessionReplayMarkerView.h"; sourceTree = "<group>"; };
 		E67C51198590732B523D8A8D /* CountlySessionReplayHooks.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = CountlySessionReplayHooks.h; sourceTree = "<group>"; };
 		4B03F242B9EF67D2894B97CF /* CountlySessionReplayHooks.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CountlySessionReplayHooks.m; sourceTree = "<group>"; };
 		39911B662B457DB500AC053C /* Resettable.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Resettable.h; sourceTree = "<group>"; };
@@ -389,6 +397,10 @@
 				23AE685F661713541A6E09E4 /* CountlySessionReplayRecorder.m */,
 				64B338303F5529C01C276503 /* CountlySessionReplayUploader.h */,
 				628F9E0331BD5A167E4DC257 /* CountlySessionReplayUploader.m */,
+				FCAEA1C6A800E5F1A45A3D82 /* CountlySessionReplaySwiftUI.swift */,
+				ED3306AF5DACE5ACD9A9A4EE /* CountlySessionReplayMarkerView.m */,
+				940ADDE0EE420222965A0628 /* CountlySessionReplayMarkerView+Recorder.h */,
+				D58B269486A0ECA8997D4EF4 /* CountlySessionReplayMarkerView.h */,
 				E67C51198590732B523D8A8D /* CountlySessionReplayHooks.h */,
 				4B03F242B9EF67D2894B97CF /* CountlySessionReplayHooks.m */,
 				3903429B2C8051B400238C96 /* CountlyExperimentalConfig.h */,
@@ -531,6 +543,8 @@
 				44762DEB798D01B7ABAD6C31 /* CountlySessionReplayInternal.h in Headers */,
 				2D96302F6789A7E45FAC87B8 /* CountlySessionReplayRecorder.h in Headers */,
 				0F70DF54B6F2711C0FC78514 /* CountlySessionReplayUploader.h in Headers */,
+				2DAB4D416C1C5B604982C69A /* CountlySessionReplayMarkerView+Recorder.h in Headers */,
+				69ED25574DB06DA94136CE12 /* CountlySessionReplayMarkerView.h in Headers */,
 				75709989FE0584970BD01352 /* CountlySessionReplayHooks.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -650,6 +664,7 @@
 				AB10000011112222333344A1 /* CountlyScreenMetricsTests.swift in Sources */,
 				AB10000011112222333344B1 /* CountlyThemeTests.swift in Sources */,
 				09A0EEBDB500CCAB59BB9DBE /* CountlySessionReplayTests.swift in Sources */,
+				B8D14F6D3ED82D1166A88F7A /* CountlySessionReplaySwiftUI.swift in Sources */,
 				AB10000011112222333355C1 /* CountlyPlatformTests.swift in Sources */,
 				AB10000011112222333356C1 /* TestAppActivation.swift in Sources */,
 				AB10000011112222333357C1 /* TestPlatform.swift in Sources */,
@@ -720,6 +735,7 @@
 				A02B0A3907751719BD5FA70E /* CountlySessionReplayInternal.m in Sources */,
 				385611EBA143605C3D3D02B9 /* CountlySessionReplayRecorder.m in Sources */,
 				149FCD5845F46369B7951E8B /* CountlySessionReplayUploader.m in Sources */,
+				4DAC8B09E089F9CB42C0BCA5 /* CountlySessionReplayMarkerView.m in Sources */,
 				8929EF07C86DAD651A27B3B7 /* CountlySessionReplayHooks.m in Sources */,
 				3B20A9D12245228700E3D7AE /* CountlyConfig.m in Sources */,
 				1A9027FE2AB197B50044EBCF /* CountlyExperimentInformation.m in Sources */,

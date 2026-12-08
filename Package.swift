@@ -23,6 +23,9 @@ let package = Package(
         .library(
             name: "CountlySessionReplay",
             targets: ["CountlySessionReplay"]),
+        .library(
+            name: "CountlySessionReplaySwiftUI",
+            targets: ["CountlySessionReplaySwiftUI"]),
     ],
         
     targets: 
@@ -45,6 +48,7 @@ let package = Package(
                 "SECURITY.md",
                 "CountlyTests/",
                 "CountlySessionReplay/",
+                "CountlySessionReplaySwiftUI/",
                 "api/"
             ],
 
@@ -88,6 +92,10 @@ let package = Package(
                 .linkedFramework("UIKit", .when(platforms: [.iOS])),
                 .linkedFramework("WebKit", .when(platforms: [.iOS])),
             ]),
+        .target(
+            name: "CountlySessionReplaySwiftUI",
+            dependencies: ["CountlySessionReplay"],
+            path: "CountlySessionReplaySwiftUI"),
         .testTarget(
             name: "CountlyTests",
             dependencies: ["Countly"]

@@ -1128,7 +1128,7 @@ static long long CountlySRNow(void)
 /// The visible label of a control, never what a user typed, and nothing where the recording hides text.
 - (NSString *)labelOfView:(UIView *)view
 {
-    if ([_settings[kCountlySRSettingMaskAllText] boolValue] || [CountlySessionReplayRecorder isViewMasked:view])
+    if ([_settings[kCountlySRSettingMaskAllText] boolValue] || [CountlySessionReplayRecorder isViewMasked:view] || [_recorder isViewUnderMarker:view])
         return nil;
 
     if ([view isKindOfClass:UITextField.class] || [view isKindOfClass:UITextView.class])
