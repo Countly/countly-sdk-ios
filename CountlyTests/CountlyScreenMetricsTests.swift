@@ -151,25 +151,31 @@ class CountlyScreenMetricsTests: CountlyBaseTestCase {
     private func pageInsets(view: UIEdgeInsets, window: UIEdgeInsets, _ option: WebViewDisplayOption) -> UIEdgeInsets {
         CountlyContentBuilderInternal.sharedInstance().webViewDisplayOption = option
         defer { CountlyContentBuilderInternal.sharedInstance().webViewDisplayOption = IMMERSIVE }
-        return CountlyCommon.sharedInstance().contentPageSafeAreaInsets(forViewInsets: view, windowSafeAreaInsets: window)
+        let common = CountlyCommon.sharedInstance()
+        return common.contentPageSafeAreaInsets(forViewInsets: view, windowSafeAreaInsets: window)
     }
 
-    /// Without a cutout, an immersive page stays under a status bar the app keeps visible, so the page is told of it and keeps its content clear.
+    /// Without a cutout, an immersive page stays under a status bar the app keeps visible,
+    /// so the page is told of it and keeps its content clear.
     func test_pageSafeArea_keepsAVisibleStatusBarOnAPhoneWithoutCutout() {
         let statusBar = UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0)
-        XCTAssertEqual(pageInsets(view: statusBar, window: statusBar, IMMERSIVE), UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0))
+        XCTAssertEqual(pageInsets(view: statusBar, window: statusBar, IMMERSIVE), statusBar)
     }
 
     /// On an iPad with its status bar visible, the page is told of the status bar and not of the home indicator.
     func test_pageSafeArea_keepsTheStatusBarAndDropsTheHomeIndicatorOnAnIPad() {
         let insets = UIEdgeInsets(top: 24, left: 0, bottom: 20, right: 0)
-        XCTAssertEqual(pageInsets(view: insets, window: insets, IMMERSIVE), UIEdgeInsets(top: 24, left: 0, bottom: 0, right: 0))
+        let statusBarOnly = UIEdgeInsets(top: 24, left: 0, bottom: 0, right: 0)
+        XCTAssertEqual(pageInsets(view: insets, window: insets, IMMERSIVE), statusBarOnly)
     }
 
-    /// With a cutout the SDK moves the page below it, so the page is told of no inset at all, wherever its web view sits.
+    /// With a cutout the SDK moves the page below it, so the page is told of no inset at all,
+    /// wherever its web view sits.
     func test_pageSafeArea_isZeroBelowACutout() {
-        XCTAssertEqual(pageInsets(view: UIEdgeInsets(top: 62, left: 0, bottom: 0, right: 0), window: portraitInsets, IMMERSIVE), .zero)
-        XCTAssertEqual(pageInsets(view: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 0), window: portraitInsets, IMMERSIVE), .zero)
+        let underCutout = UIEdgeInsets(top: 62, left: 0, bottom: 0, right: 0)
+        let overHomeIndicator = UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 0)
+        XCTAssertEqual(pageInsets(view: underCutout, window: portraitInsets, IMMERSIVE), .zero)
+        XCTAssertEqual(pageInsets(view: overHomeIndicator, window: portraitInsets, IMMERSIVE), .zero)
     }
 
     /// In the safe area display option the SDK moves the page below the status bar, so the page is told of no inset.
@@ -192,18 +198,23 @@ class CountlyScreenMetricsTests: CountlyBaseTestCase {
 
     /// Upright with a cutout, the sideways size leaves the cutout out on both sides, not once.
     func test_otherOrientation_uprightWithCutoutGivesTheExactSidewaysSize() {
-        XCTAssertEqual(otherSize(CGSize(width: 402, height: 812), portraitInsets, landscape: false), CGSize(width: 750, height: 402))
+        let upright = CGSize(width: 402, height: 812)
+        XCTAssertEqual(otherSize(upright, portraitInsets, landscape: false), CGSize(width: 750, height: 402))
     }
 
     /// Held sideways with a cutout, the upright size leaves the cutout out once, at the top.
     func test_otherOrientation_sidewaysWithCutoutGivesTheExactUprightSize() {
-        XCTAssertEqual(otherSize(CGSize(width: 750, height: 402), landscapeInsets, landscape: true), CGSize(width: 402, height: 812))
+        let sideways = CGSize(width: 750, height: 402)
+        XCTAssertEqual(otherSize(sideways, landscapeInsets, landscape: true), CGSize(width: 402, height: 812))
     }
 
-    /// In the safe area display option the cutout follows the same rule, and the system bars carry over turned on their side.
+    /// In the safe area display option the cutout follows the same rule,
+    /// and the system bars carry over turned on their side.
     func test_otherOrientation_safeAreaAppliesTheCutoutRule() {
-        XCTAssertEqual(otherSize(CGSize(width: 402, height: 778), portraitInsets, landscape: false), CGSize(width: 716, height: 402))
-        XCTAssertEqual(otherSize(CGSize(width: 750, height: 382), landscapeInsets, landscape: true), CGSize(width: 382, height: 812))
+        let upright = CGSize(width: 402, height: 778)
+        let sideways = CGSize(width: 750, height: 382)
+        XCTAssertEqual(otherSize(upright, portraitInsets, landscape: false), CGSize(width: 716, height: 402))
+        XCTAssertEqual(otherSize(sideways, landscapeInsets, landscape: true), CGSize(width: 382, height: 812))
     }
 
     /// Without a cutout the size is turned on its side, upright or sideways, phone or iPad.
@@ -211,9 +222,11 @@ class CountlyScreenMetricsTests: CountlyBaseTestCase {
         let statusBar = UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0)
         let iPad = UIEdgeInsets(top: 24, left: 0, bottom: 20, right: 0)
 
-        XCTAssertEqual(otherSize(CGSize(width: 375, height: 667), statusBar, landscape: false), CGSize(width: 667, height: 375))
-        XCTAssertEqual(otherSize(CGSize(width: 667, height: 375), .zero, landscape: true), CGSize(width: 375, height: 667))
-        XCTAssertEqual(otherSize(CGSize(width: 834, height: 1210), iPad, landscape: false), CGSize(width: 1210, height: 834))
+        let phone = CGSize(width: 375, height: 667)
+        let iPadSize = CGSize(width: 834, height: 1210)
+        XCTAssertEqual(otherSize(phone, statusBar, landscape: false), CGSize(width: 667, height: 375))
+        XCTAssertEqual(otherSize(CGSize(width: 667, height: 375), .zero, landscape: true), phone)
+        XCTAssertEqual(otherSize(iPadSize, iPad, landscape: false), CGSize(width: 1210, height: 834))
     }
 
     // MARK: - resolution
