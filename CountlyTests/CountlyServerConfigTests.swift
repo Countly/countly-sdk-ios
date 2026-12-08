@@ -19,6 +19,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     /// notification observers from polluting subsequent tests.
     var localCountlyInstances: [Countly] = []
 
+    /// How long a content round may take: three requests a second apart, which a stalled runner can stretch far apart.
+    let contentRoundTimeout: TimeInterval = 30
+
     override func setUp() {
         TestUtils.cleanup()
         localCountlyInstances = []
@@ -237,7 +240,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
 
         // The re-fetched response must actually be applied to the SDK. This proves the cached config is
         // valid and the re-fetch path works end-to-end (not just that a request was sent).
-        TestUtils.sleep(2, { builder.validateAgainst() })
+        TestUtils.waitUntil("the fetched settings to be stored") { !retrieveServerConfig().isEmpty }
+        builder.validateAgainst()
     }
 
 
@@ -781,23 +785,22 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         ]
         
         Countly.sharedInstance().recordEvent(longKey, segmentation: segmentation)
-        
-        TestUtils.sleep(2) {
-            let eq = TestUtils.getCurrentEQ()!
-            let event = eq[0]
 
-            // Verify key is truncated to 5 chars
-            XCTAssertEqual(event.key, "veryL")
-            
-            // Verify only 2 segmentation values
-            let segmentationCount = event.segmentation.count
-            XCTAssertEqual(2, segmentationCount)
-            
-            // Verify value is truncated
-            if let segmentation = event.segmentation,
-               let longValue = segmentation["key3"] as? String {
-                XCTAssertEqual(10, longValue.count)
-            }
+        TestUtils.waitUntil("the event to be recorded") { !(TestUtils.getCurrentEQ()?.isEmpty ?? true) }
+        let eq = TestUtils.getCurrentEQ()!
+        let event = eq[0]
+
+        // Verify key is truncated to 5 chars
+        XCTAssertEqual(event.key, "veryL")
+
+        // Verify only 2 segmentation values
+        let segmentationCount = event.segmentation.count
+        XCTAssertEqual(2, segmentationCount)
+
+        // Verify value is truncated
+        if let segmentation = event.segmentation,
+           let longValue = segmentation["key3"] as? String {
+            XCTAssertEqual(10, longValue.count)
         }
         
         validateCounts(tracker, hc: 1, fc: 0, rc: 0, cc: 0, sc: 1)
@@ -920,8 +923,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         
         let countly = createLocalCountly()
         countly.start(with: countlyConfig)
-        
-        TestUtils.sleep(2, {builder.validateAgainst()})
+
+        TestUtils.waitUntil("the settings to be stored") { !retrieveServerConfig().isEmpty }
+        builder.validateAgainst()
         
     }
     
@@ -1257,12 +1261,13 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         // View events are reserved and should bypass the filter
         Countly.sharedInstance().views().startView("test_view")
 
-        TestUtils.sleep(1) {
-            // View event should still be recorded (internal events bypass custom event filters)
-            let eq = TestUtils.getCurrentEQ()
-            let hasView = eq?.contains(where: { $0.key == "[CLY]_view" }) ?? false
-            XCTAssertTrue(hasView, "View events should bypass event blacklist")
+        TestUtils.waitUntil("the view event to be recorded") {
+            TestUtils.getCurrentEQ()?.contains(where: { $0.key == "[CLY]_view" }) ?? false
         }
+        // View event should still be recorded (internal events bypass custom event filters)
+        let eq = TestUtils.getCurrentEQ()
+        let hasView = eq?.contains(where: { $0.key == "[CLY]_view" }) ?? false
+        XCTAssertTrue(hasView, "View events should bypass event blacklist")
 
         // Custom blocked event should be blocked
         Countly.sharedInstance().recordEvent("test_blocked")
@@ -1452,15 +1457,16 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         Countly.user().set("allowed_prop", value: "value3")
         Countly.user().save()
 
-        TestUtils.sleep(1) {
-            let rq = TestUtils.getCurrentRQ()!
-            let userDetailsRequest = rq.first { $0.contains("user_details") }
-            XCTAssertNotNil(userDetailsRequest)
-            if let requestStr = userDetailsRequest {
-                XCTAssertTrue(requestStr.contains("allowed_prop"))
-                XCTAssertFalse(requestStr.contains("blocked_prop"))
-                XCTAssertFalse(requestStr.contains("another_blocked"))
-            }
+        TestUtils.waitUntil("the user details request to be queued") {
+            TestUtils.getCurrentRQ()?.contains { $0.contains("user_details") } ?? false
+        }
+        let rq = TestUtils.getCurrentRQ()!
+        let userDetailsRequest = rq.first { $0.contains("user_details") }
+        XCTAssertNotNil(userDetailsRequest)
+        if let requestStr = userDetailsRequest {
+            XCTAssertTrue(requestStr.contains("allowed_prop"))
+            XCTAssertFalse(requestStr.contains("blocked_prop"))
+            XCTAssertFalse(requestStr.contains("another_blocked"))
         }
     }
 
@@ -1476,14 +1482,15 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         Countly.user().set("not_allowed", value: "value2")
         Countly.user().save()
 
-        TestUtils.sleep(1) {
-            let rq = TestUtils.getCurrentRQ()!
-            let userDetailsRequest = rq.first { $0.contains("user_details") }
-            XCTAssertNotNil(userDetailsRequest)
-            if let requestStr = userDetailsRequest {
-                XCTAssertTrue(requestStr.contains("allowed_prop"))
-                XCTAssertFalse(requestStr.contains("not_allowed"))
-            }
+        TestUtils.waitUntil("the user details request to be queued") {
+            TestUtils.getCurrentRQ()?.contains { $0.contains("user_details") } ?? false
+        }
+        let rq = TestUtils.getCurrentRQ()!
+        let userDetailsRequest = rq.first { $0.contains("user_details") }
+        XCTAssertNotNil(userDetailsRequest)
+        if let requestStr = userDetailsRequest {
+            XCTAssertTrue(requestStr.contains("allowed_prop"))
+            XCTAssertFalse(requestStr.contains("not_allowed"))
         }
     }
 
@@ -1501,14 +1508,15 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         ] as NSDictionary
         Countly.user().save()
 
-        TestUtils.sleep(1) {
-            let rq = TestUtils.getCurrentRQ()!
-            let userDetailsRequest = rq.first { $0.contains("user_details") }
-            XCTAssertNotNil(userDetailsRequest)
-            if let requestStr = userDetailsRequest {
-                XCTAssertTrue(requestStr.contains("allowed_custom"))
-                XCTAssertFalse(requestStr.contains("blocked_custom"))
-            }
+        TestUtils.waitUntil("the user details request to be queued") {
+            TestUtils.getCurrentRQ()?.contains { $0.contains("user_details") } ?? false
+        }
+        let rq = TestUtils.getCurrentRQ()!
+        let userDetailsRequest = rq.first { $0.contains("user_details") }
+        XCTAssertNotNil(userDetailsRequest)
+        if let requestStr = userDetailsRequest {
+            XCTAssertTrue(requestStr.contains("allowed_custom"))
+            XCTAssertFalse(requestStr.contains("blocked_custom"))
         }
     }
 
@@ -1530,19 +1538,20 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         Countly.user().set("prop5", value: "value5")
         Countly.user().save()
 
-        TestUtils.sleep(1) {
-            let rq = TestUtils.getCurrentRQ()!
-            let userDetailsRequest = rq.first { $0.contains("user_details") }
-            XCTAssertNotNil(userDetailsRequest)
-            if let requestStr = userDetailsRequest,
-               let range = requestStr.range(of: "user_details="),
-               let decoded = requestStr[range.upperBound...].removingPercentEncoding,
-               let data = decoded.data(using: .utf8),
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let custom = json["custom"] as? [String: Any] {
-                // Should have at most 3 properties
-                XCTAssertLessThanOrEqual(custom.count, 3)
-            }
+        TestUtils.waitUntil("the user details request to be queued") {
+            TestUtils.getCurrentRQ()?.contains { $0.contains("user_details") } ?? false
+        }
+        let rq = TestUtils.getCurrentRQ()!
+        let userDetailsRequest = rq.first { $0.contains("user_details") }
+        XCTAssertNotNil(userDetailsRequest)
+        if let requestStr = userDetailsRequest,
+           let range = requestStr.range(of: "user_details="),
+           let decoded = requestStr[range.upperBound...].removingPercentEncoding,
+           let data = decoded.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let custom = json["custom"] as? [String: Any] {
+            // Should have at most 3 properties
+            XCTAssertLessThanOrEqual(custom.count, 3)
         }
     }
 
@@ -2165,6 +2174,21 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     }
 
     #if os(iOS) || os(visionOS)
+    /// Enters the content zone and waits for the content fetch entering it makes, then returns the content requests so far.
+    private func enterContentZoneAndWaitForItsFetch(_ tracker: CountTracker) -> Int {
+        let before = tracker.counts[3]
+        Countly.sharedInstance().content().enterContentZone()
+        TestUtils.waitUntil("the content fetch entering the zone makes", timeout: contentRoundTimeout) { tracker.counts[3] > before }
+        return tracker.counts[3]
+    }
+
+    /// Waits until the content requests reach the expected count, then three retry intervals more, so a round that asks
+    /// more often than it should still shows before the count is checked.
+    private func waitForContentRequests(_ tracker: CountTracker, toReach expected: Int) {
+        TestUtils.waitUntil("\(expected) content requests", timeout: contentRoundTimeout) { tracker.counts[3] >= expected }
+        TestUtils.sleep(3) {}
+    }
+
     /**
      * Tests that the behavior settings request asks for the content triggers with jt=1, and that the answer's content
      * triggers are stored with the settings.
@@ -2186,13 +2210,11 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      */
     func test_contentTriggers_listedEvent_sendsTheQueueThenAsksForContent() {
         let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100), contentTriggers: ["e": ["purchase"]]), drainQueue: true)
-        Countly.sharedInstance().content().enterContentZone()
-        TestUtils.sleep(1) {}
-        let contentRequests = tracker.counts[3]
+        let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().recordEvent("browse")
         Countly.sharedInstance().recordEvent("purchase")
-        TestUtils.sleep(5) {}
+        waitForContentRequests(tracker, toReach: contentRequests + 3)
 
         XCTAssertEqual(contentRequests + 3, tracker.counts[3])
         XCTAssertTrue(tracker.sentRequests.contains { $0.contains("browse") && $0.contains("purchase") })
@@ -2217,9 +2239,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      */
     func test_contentTriggers_emptyAnswer_journeyTriggerEventsIgnored() {
         let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().journeyTriggerEvents(["purchase"]).eventQueueSize(100), contentTriggers: [:]), drainQueue: true)
-        Countly.sharedInstance().content().enterContentZone()
-        TestUtils.sleep(1) {}
-        let contentRequests = tracker.counts[3]
+        let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().recordEvent("purchase")
         TestUtils.sleep(3) {}
@@ -2236,7 +2256,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         let tracker = setupTestAllFeatures(ServerConfigBuilder().journeyTriggerEvents(["purchase"]).eventQueueSize(100).buildJson(), drainQueue: true)
 
         Countly.sharedInstance().recordEvent("purchase")
-        TestUtils.sleep(5) {}
+        waitForContentRequests(tracker, toReach: 3)
 
         XCTAssertEqual(3, tracker.counts[3])
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
@@ -2247,12 +2267,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      */
     func test_contentTriggers_sameTriggerInsideItsGap_startsNoSecondRound() {
         let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100), contentTriggers: ["e": ["purchase"]]), drainQueue: true)
-        Countly.sharedInstance().content().enterContentZone()
-        TestUtils.sleep(1) {}
-        let contentRequests = tracker.counts[3]
+        let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().recordEvent("purchase")
-        TestUtils.sleep(5) {}
+        waitForContentRequests(tracker, toReach: contentRequests + 3)
         XCTAssertEqual(contentRequests + 3, tracker.counts[3])
 
         Countly.sharedInstance().recordEvent("purchase")
@@ -2266,16 +2284,14 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      */
     func test_contentTriggers_viewStartAndEnd_eachStartsARound() {
         let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100), contentTriggers: ["v": ["Checkout"]]), drainQueue: true)
-        Countly.sharedInstance().content().enterContentZone()
-        TestUtils.sleep(1) {}
-        let contentRequests = tracker.counts[3]
+        let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().views().startView("Checkout")
-        TestUtils.sleep(5) {}
+        waitForContentRequests(tracker, toReach: contentRequests + 3)
         XCTAssertEqual(contentRequests + 3, tracker.counts[3])
 
         Countly.sharedInstance().views().stopView(withName: "Checkout")
-        TestUtils.sleep(5) {}
+        waitForContentRequests(tracker, toReach: contentRequests + 6)
         XCTAssertEqual(contentRequests + 6, tracker.counts[3])
     }
 
@@ -2285,7 +2301,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     func test_ecz_firstStart_firstAnswerEntersTheZone() {
         let tracker = setupTestAllFeatures(ServerConfigBuilder().contentZone(true).buildJson())
 
-        TestUtils.sleep(2) {}
+        TestUtils.waitUntil("the zone to ask for content", timeout: 30) { tracker.counts[3] >= 1 }
         XCTAssertGreaterThanOrEqual(tracker.counts[3], 1)
     }
     #endif
@@ -2302,9 +2318,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         XCTAssertFalse(tracker.scRequests.first?.contains("jt=1") ?? true)
         XCTAssertFalse(CountlyServerConfig.sharedInstance()!.hasContentTriggers())
 
-        Countly.sharedInstance().content().enterContentZone()
-        TestUtils.sleep(1) {}
-        let contentRequests = tracker.counts[3]
+        let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().recordEvent("purchase")
         TestUtils.sleep(3) {}
@@ -2375,16 +2389,17 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
 
         // Seeded values before the fetch lands are the developer's: ast true, avt false, acr false.
         // After the mocked fetch they must flip to the server values.
-        TestUtils.sleep(2) {
-            XCTAssertEqual(false, CountlyServerConfig.sharedInstance()?.automaticSessionTrackingEnabled())
-            XCTAssertEqual(true, CountlyServerConfig.sharedInstance()?.automaticViewTrackingEnabled())
-            XCTAssertEqual(true, CountlyServerConfig.sharedInstance()?.automaticCrashReportingEnabled())
-
-            XCTAssertTrue(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive,
-                          "automatic view tracking should start reactively on a runtime avt enable")
-            XCTAssertNotNil(NSGetUncaughtExceptionHandler(),
-                            "crash handler should install reactively on a runtime acr enable")
+        TestUtils.waitUntil("automatic view tracking and the crash handler to start") {
+            CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive && NSGetUncaughtExceptionHandler() != nil
         }
+        XCTAssertEqual(false, CountlyServerConfig.sharedInstance()?.automaticSessionTrackingEnabled())
+        XCTAssertEqual(true, CountlyServerConfig.sharedInstance()?.automaticViewTrackingEnabled())
+        XCTAssertEqual(true, CountlyServerConfig.sharedInstance()?.automaticCrashReportingEnabled())
+
+        XCTAssertTrue(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive,
+                      "automatic view tracking should start reactively on a runtime avt enable")
+        XCTAssertNotNil(NSGetUncaughtExceptionHandler(),
+                        "crash handler should install reactively on a runtime acr enable")
     }
 
     /**

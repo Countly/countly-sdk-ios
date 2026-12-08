@@ -22,6 +22,27 @@ class CountlyWebViewManagerTests: XCTestCase {
 
     var manager: CountlyWebViewManager!
 
+    /// A script message as a page posts it, built without WebKit, so the handler is tested without a web content
+    /// process that a loaded runner may leave unresponsive.
+    private final class ScriptMessage: WKScriptMessage {
+        private let messageName: String
+        private let messageBody: Any
+
+        init(name: String, body: Any) {
+            messageName = name
+            messageBody = body
+            super.init()
+        }
+
+        override var name: String { messageName }
+        override var body: Any { messageBody }
+    }
+
+    /// Hands the manager a script message, as WebKit does when the page posts one.
+    private func deliver(_ name: String, _ body: [String: Any]) {
+        manager.userContentController(WKUserContentController(), didReceive: ScriptMessage(name: name, body: body))
+    }
+
     override func setUp() {
         super.setUp()
         manager = CountlyWebViewManager()
@@ -397,15 +418,10 @@ class CountlyWebViewManagerTests: XCTestCase {
 
         let webView = WKWebView(frame: .zero, configuration: config)
 
-        let js = """
-        window.webkit.messageHandlers.resourceVerifyResult.postMessage({
-            results: [
-                {tag: "SCRIPT", url: "https://example.com/app.js", status: 200},
-                {tag: "LINK", url: "https://example.com/style.css", status: 200}
-            ]
-        });
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        deliver("resourceVerifyResult", ["results": [
+            ["tag": "SCRIPT", "url": "https://example.com/app.js", "status": 200],
+            ["tag": "LINK", "url": "https://example.com/style.css", "status": 200]
+        ]])
 
         waitForExpectations(timeout: TestUtils.asyncTimeout)
         XCTAssertTrue(manager.hasAppeared)
@@ -434,15 +450,10 @@ class CountlyWebViewManagerTests: XCTestCase {
         let dismissExpectation = expectation(description: "Dismiss block called")
         manager.dismissBlock = { dismissExpectation.fulfill() }
 
-        let js = """
-        window.webkit.messageHandlers.resourceVerifyResult.postMessage({
-            results: [
-                {tag: "SCRIPT", url: "https://example.com/app.js", status: 200},
-                {tag: "LINK", url: "https://example.com/style.css", status: 500}
-            ]
-        });
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        deliver("resourceVerifyResult", ["results": [
+            ["tag": "SCRIPT", "url": "https://example.com/app.js", "status": 200],
+            ["tag": "LINK", "url": "https://example.com/style.css", "status": 500]
+        ]])
 
         waitForExpectations(timeout: TestUtils.asyncTimeout)
         XCTAssertTrue(manager.webViewClosed)
@@ -474,12 +485,9 @@ class CountlyWebViewManagerTests: XCTestCase {
         var dismissCalled = false
         manager.dismissBlock = { dismissCalled = true }
 
-        let js = """
-        window.webkit.messageHandlers.resourceVerifyResult.postMessage({
-            results: [{tag: "SCRIPT", url: "https://example.com/missing.js", status: 404}]
-        });
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        deliver("resourceVerifyResult", ["results": [
+            ["tag": "SCRIPT", "url": "https://example.com/missing.js", "status": 404]
+        ]])
 
         let settle = expectation(description: "settle")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { settle.fulfill() }
@@ -508,12 +516,7 @@ class CountlyWebViewManagerTests: XCTestCase {
 
         let webView = WKWebView(frame: .zero, configuration: config)
 
-        let js = """
-        window.webkit.messageHandlers.resourceVerifyResult.postMessage({
-            results: []
-        });
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        deliver("resourceVerifyResult", ["results": [Any]()])
 
         waitForExpectations(timeout: TestUtils.asyncTimeout)
         XCTAssertTrue(manager.hasAppeared)
@@ -542,12 +545,9 @@ class CountlyWebViewManagerTests: XCTestCase {
         bgView.webView = webView
         manager.backgroundView = bgView
 
-        let js = """
-        window.webkit.messageHandlers.resourceVerifyResult.postMessage({
-            results: [{tag: "SCRIPT", url: "https://example.com/vendor.js", status: 0}]
-        });
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        deliver("resourceVerifyResult", ["results": [
+            ["tag": "SCRIPT", "url": "https://example.com/vendor.js", "status": 0]
+        ]])
 
         let settle = expectation(description: "settle")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { settle.fulfill() }
@@ -580,15 +580,7 @@ class CountlyWebViewManagerTests: XCTestCase {
         var dismissCalled = false
         manager.dismissBlock = { dismissCalled = true }
 
-        // Deliver the message from a genuinely loaded page: evaluateJavaScript on a web view
-        // that never loaded a document delivers the postMessage only intermittently (no stable
-        // JS context), which made this test flaky. An inline script in loaded HTML is reliable.
-        let html = """
-        <html><body><script>
-        window.webkit.messageHandlers.resourceLoadError.postMessage({tag:"SCRIPT", url:"https://example.com/broken.js"});
-        </script></body></html>
-        """
-        webView.loadHTMLString(html, baseURL: URL(string: "https://example.com"))
+        deliver("resourceLoadError", ["tag": "SCRIPT", "url": "https://example.com/broken.js"])
 
         // Wait on the retry count: pendingReloadBlock clears itself after 0.6s, before the predicate is polled.
         let scheduled = XCTNSPredicateExpectation(predicate: NSPredicate(block: { [weak manager] _, _ in
@@ -623,10 +615,7 @@ class CountlyWebViewManagerTests: XCTestCase {
         let dismissExpectation = expectation(description: "Dismiss block called")
         manager.dismissBlock = { dismissExpectation.fulfill() }
 
-        let js = """
-        window.webkit.messageHandlers.resourceLoadError.postMessage({tag: "SCRIPT", url: "https://example.com/broken.js"});
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        deliver("resourceLoadError", ["tag": "SCRIPT", "url": "https://example.com/broken.js"])
 
         waitForExpectations(timeout: TestUtils.asyncTimeout)
         XCTAssertTrue(manager.webViewClosed)
@@ -657,13 +646,7 @@ class CountlyWebViewManagerTests: XCTestCase {
         let dismissExpectation = expectation(description: "Dismiss block called")
         manager.dismissBlock = { dismissExpectation.fulfill() }
 
-        let js = """
-        window.webkit.messageHandlers.resourceLoadError.postMessage({
-            tag: "SCRIPT",
-            url: "https://example.com/broken.js"
-        });
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        deliver("resourceLoadError", ["tag": "SCRIPT", "url": "https://example.com/broken.js"])
 
         waitForExpectations(timeout: TestUtils.asyncTimeout)
         XCTAssertTrue(manager.webViewClosed)
@@ -822,12 +805,9 @@ class CountlyWebViewManagerTests: XCTestCase {
 
         let webView = WKWebView(frame: .zero, configuration: config)
 
-        let js = """
-        window.webkit.messageHandlers.resourceVerifyResult.postMessage({
-            results: [{tag: "SCRIPT", url: "https://example.com/app.js", status: 200}]
-        });
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        deliver("resourceVerifyResult", ["results": [
+            ["tag": "SCRIPT", "url": "https://example.com/app.js", "status": 200]
+        ]])
 
         let exp = expectation(description: "wait for JS")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
@@ -861,14 +841,9 @@ class CountlyWebViewManagerTests: XCTestCase {
         let dismissExpectation = expectation(description: "Dismiss block called")
         manager.dismissBlock = { dismissExpectation.fulfill() }
 
-        let js = """
-        window.webkit.messageHandlers.resourceVerifyResult.postMessage({
-            results: [
-                {tag: "SCRIPT", url: "https://example.com/missing.js", status: 404}
-            ]
-        });
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        deliver("resourceVerifyResult", ["results": [
+            ["tag": "SCRIPT", "url": "https://example.com/missing.js", "status": 404]
+        ]])
 
         waitForExpectations(timeout: TestUtils.asyncTimeout)
         XCTAssertTrue(manager.webViewClosed)
@@ -895,14 +870,9 @@ class CountlyWebViewManagerTests: XCTestCase {
 
         let webView = WKWebView(frame: .zero, configuration: config)
 
-        let js = """
-        window.webkit.messageHandlers.resourceVerifyResult.postMessage({
-            results: [
-                {tag: "SCRIPT", url: "https://example.com/redirect.js", status: 399}
-            ]
-        });
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
+        deliver("resourceVerifyResult", ["results": [
+            ["tag": "SCRIPT", "url": "https://example.com/redirect.js", "status": 399]
+        ]])
 
         waitForExpectations(timeout: TestUtils.asyncTimeout)
         XCTAssertTrue(manager.hasAppeared)

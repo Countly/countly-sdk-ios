@@ -21,11 +21,17 @@ class TestUtils {
         config.requiresConsent = false
         config.manualSessionHandling = true
         Countly.sharedInstance().start(with: config)
-        sleep(1) {
-            // All cleanup logic now handled inside Countly.halt(true)
-            Countly.sharedInstance().halt(true)
-            sleep(1) {}
-        }
+        drainMainQueue()
+        Countly.sharedInstance().halt(true)
+        drainMainQueue()
+    }
+
+    /// Runs the main run loop until every block queued on the main queue before this call has run, so work the SDK
+    /// handed to the main queue lands here and not in the test that runs next.
+    static func drainMainQueue() {
+        var drained = false
+        DispatchQueue.main.async { drained = true }
+        waitUntil("the main queue to run the blocks queued before this call") { drained }
     }
 
     static func getCurrentRQ() -> [String]? {

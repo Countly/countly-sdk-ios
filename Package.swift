@@ -49,7 +49,8 @@ let package = Package(
                 "CountlyTests/",
                 "CountlySessionReplay/",
                 "CountlySessionReplaySwiftUI/",
-                "api/"
+                "api/",
+                "Benchmarks/"
             ],
 
             resources:

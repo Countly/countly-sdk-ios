@@ -515,9 +515,11 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
 
         common.updateLogGatheringState(true, levels: "e", batch: minBatchSize, lgid: "gather_backlog")
         clearBuffer()
-        capture(minBatchSize * 3, level: "e")
+        // all held before the first delivery reads the buffer, which a slow device can start between two lines
+        withGatheringLock { capture(minBatchSize * 3, level: "e") }
 
-        TestUtils.waitUntil("every held line to reach the server") { server.harnessMessages.count >= self.minBatchSize * 3 }
+        // three round trips of the queue, which take longer than the default wait on a loaded device
+        TestUtils.waitUntil("every held line to reach the server", timeout: 30) { server.harnessMessages.count >= self.minBatchSize * 3 }
 
         let batches = server.batches.filter { ($0["i"] as? String) == "gather_backlog" }
         XCTAssertEqual(3, batches.count, "one batch per round trip of the queue")
@@ -1275,7 +1277,8 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
 
         common.captureSdkLogLine("request started &sdk_logs={\"i\":\"x\"}", level: CChar(Character("d").asciiValue!))
 
-        XCTAssertEqual(0, bufferedLines.count)
+        // every level is gathered here, so a line the SDK logs on another thread meanwhile may be held beside it
+        XCTAssertFalse(bufferedLines.contains { ($0["m"] as? String)?.contains("sdk_logs=") ?? false })
     }
 }
 

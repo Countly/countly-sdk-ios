@@ -1,0 +1,607 @@
+# What the SDK costs the apps it ships in, measured on every pull request into master against its base branch. The
+# jobs take about an hour, so pull requests into staging do not run them.
+#
+# Size: the release framework built for iPhones (arm64) with its debug symbols stripped, and its code, C strings, data,
+# classes and methods. Exact counts: growth past SIZE_ALLOWANCE percent fails the job unless the pull request carries
+# the performance-approved label, read when the job runs, so re-running it after adding the label is enough.
+# Work and call cost: the Benchmarks package's tests, built against the base SDK and against the head SDK and run
+# interleaved on one simulator (base, head, then head, base, for ROUNDS rounds), so both see the same simulator and the
+# same minute. Work counts (queue writes to storage, the bytes they rewrite, requests queued and sent, per scenario) are
+# exact and must match in every round: any increase fails like size. Call cost (time per call, and the CPU instructions
+# per call where the machine counts them) is reported only. The base build takes the head's benchmarks and the base
+# branch's SDK; when they do not build (a new benchmark for an API the base lacks), the head runs alone.
+# App impact: a one-screen app built without the SDK and with it, launched in turns on one simulator and measured to its
+# first frame, also with 1000 requests stored from a long time offline. Report only, on pull requests that change the
+# launch app or its scripts, and on master pushes for the history.
+# Hygiene: the same tests under Thread Sanitizer, twice for each side. A report that every head run prints and no base
+# run does fails like the others.
+# History: every push to master measures the head alone and adds it to the chart on the gh-pages branch. Pull requests
+# run the same step without pushing, so a broken history step shows before the merge.
+# The reports go to the job summaries and to one comment on the pull request, in the order every Countly SDK uses.
+# .github/scripts/perf_report.py, which compares the results, is the same in every SDK repository.
+name: Performance
+
+on:
+  pull_request:
+    branches:
+      - master
+  push:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # a newer push to a pull request replaces its run; master runs queue, so every merge reaches the history
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  XCODE: "26.2"
+  SIZE_ALLOWANCE: 2
+  ROUNDS: 8
+  BENCH_ITERATIONS: 10
+  LAUNCH_ROUNDS: 30
+  HISTORY_ROUNDS: 3
+
+jobs:
+  changes:
+    name: Changed files
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      app-impact: ${{ steps.files.outputs.app-impact }}
+    steps:
+      - name: Check out the SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # The first parent of the merge commit is the base, so this lists what the pull request changes.
+      - name: Find what the pull request changes
+        id: files
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -qE '^(Benchmarks/LaunchApp/|Benchmarks/Tests/CountlyBenchmarks/ServerAnswers\.swift$|\.github/scripts/(launch_app\.sh|launch_rounds\.sh|benchmark_results\.py|perf_report\.py)$|\.github/workflows/performance\.yml$)'; then
+            echo "app-impact=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app-impact=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  size:
+    name: Size
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+    steps:
+      - name: Check out the SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Xcode
+        run: sudo xcode-select -switch "/Applications/Xcode_${XCODE}.app"
+
+      # By target, as the build workflow does: the Countly scheme turns on Thread Sanitizer, which device builds refuse.
+      - name: Build the head framework
+        run: |
+          xcodebuild -project Countly.xcodeproj -target Countly -configuration Release -sdk iphoneos ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO SYMROOT="$RUNNER_TEMP/size-head" OBJROOT="$RUNNER_TEMP/size-head/obj" \
+            CODE_SIGNING_ALLOWED=NO build -quiet
+
+      # The first parent of the pull request's merge commit is the base branch it merges into.
+      - name: Build the base framework
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          xcodebuild -project "$RUNNER_TEMP/base/Countly.xcodeproj" -target Countly -configuration Release -sdk iphoneos \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO SYMROOT="$RUNNER_TEMP/size-base" OBJROOT="$RUNNER_TEMP/size-base/obj" \
+            CODE_SIGNING_ALLOWED=NO build -quiet
+
+      - name: Measure both
+        run: |
+          python3 .github/scripts/size_results.py --out "$RUNNER_TEMP/size-head.json" \
+            sdk="$RUNNER_TEMP/size-head/Release-iphoneos/Countly.framework/Countly"
+          python3 .github/scripts/size_results.py --out "$RUNNER_TEMP/size-base.json" \
+            sdk="$RUNNER_TEMP/size-base/Release-iphoneos/Countly.framework/Countly"
+
+      - name: Report
+        id: report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          status=0
+          python3 .github/scripts/perf_report.py --base "$RUNNER_TEMP/size-base.json" --head "$RUNNER_TEMP/size-head.json" \
+            --title "Size of the release framework (iOS arm64, stripped)" --allowance "$SIZE_ALLOWANCE" --gate \
+            > "$RUNNER_TEMP/size.md" || status=$?
+          cat "$RUNNER_TEMP/size.md" >> "$GITHUB_STEP_SUMMARY"
+          delimiter="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+          { echo "report<<$delimiter"; cat "$RUNNER_TEMP/size.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          verdict="Within the ${SIZE_ALLOWANCE}% allowance"
+          if [ "$status" -eq 1 ]; then
+            verdict="$(grep -c 'over the' "$RUNNER_TEMP/size.md") failed: grew past the ${SIZE_ALLOWANCE}% allowance"
+          fi
+          mkdir -p "$RUNNER_TEMP/ci-report-size"
+          { printf 'Size\n%s\n' "$verdict"; tail -n +3 "$RUNNER_TEMP/size.md"; } > "$RUNNER_TEMP/ci-report-size/report.md"
+          bash .github/scripts/perf_gate.sh Size "$status"
+
+      - name: Upload the CI report fragment
+        if: ${{ !cancelled() && steps.report.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report-size
+          path: ${{ runner.temp }}/ci-report-size
+          if-no-files-found: ignore
+
+      - name: Fail on growth past the allowance
+        if: steps.report.outputs.failed == 'true'
+        run: exit 1
+
+  benchmarks:
+    name: Work and call cost
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      work: ${{ steps.report.outputs.work }}
+      timing: ${{ steps.report.outputs.timing }}
+    steps:
+      - name: Check out the SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Xcode
+        run: sudo xcode-select -switch "/Applications/Xcode_${XCODE}.app"
+
+      - name: Create the simulator
+        id: simulator
+        run: echo "udid=$(python3 .github/scripts/simulator.py performance)" >> "$GITHUB_OUTPUT"
+
+      - name: Build the head benchmarks
+        working-directory: Benchmarks
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          xcodebuild build-for-testing -scheme CountlyBenchmarks-Package -configuration Release -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/bench-head" -quiet
+
+      # The head's benchmarks with the base branch's SDK, the first parent of the merge commit, so only the SDK differs.
+      - name: Build the base benchmarks
+        id: base
+        working-directory: Benchmarks
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          if COUNTLY_SDK_PATH="$RUNNER_TEMP/base" xcodebuild build-for-testing -scheme CountlyBenchmarks-Package \
+            -configuration Release -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/bench-base" -quiet; then
+            echo "build=$RUNNER_TEMP/bench-base" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Work and call cost::The head's benchmarks do not build against the base SDK, so the head runs alone."
+            echo "build=-" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run base and head interleaved
+        env:
+          BASE_BUILD: ${{ steps.base.outputs.build }}
+          BASE_SDK: ${{ runner.temp }}/base
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: bash .github/scripts/benchmark_rounds.sh "$BASE_BUILD" "$RUNNER_TEMP/bench-head" "$UDID" "$RUNNER_TEMP/rounds" "$ROUNDS"
+
+      - name: Report
+        id: report
+        env:
+          BASE_BUILD: ${{ steps.base.outputs.build }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          tmp=$RUNNER_TEMP
+          python3 .github/scripts/benchmark_results.py "$tmp/rounds/head" "$tmp/head"
+          work_status=0
+          if [ "$BASE_BUILD" = "-" ]; then
+            python3 .github/scripts/perf_report.py --head "$tmp/head-work.json" --title "Work per scenario (head alone)" > "$tmp/work.md"
+            python3 .github/scripts/perf_report.py --head "$tmp/head-timing.json" \
+              --title "Call cost on the simulator (head alone: its benchmarks do not build against the base SDK)" > "$tmp/timing.md"
+          else
+            python3 .github/scripts/benchmark_results.py "$tmp/rounds/base" "$tmp/base"
+            python3 .github/scripts/perf_report.py --base "$tmp/base-work.json" --head "$tmp/head-work.json" \
+              --title "Work per scenario (exact, any increase fails)" --allowance 0 --gate > "$tmp/work.md" || work_status=$?
+            python3 .github/scripts/perf_report.py --base "$tmp/base-timing.json" --head "$tmp/head-timing.json" \
+              --title "Call cost on the simulator (report only, $ROUNDS rounds)" > "$tmp/timing.md"
+          fi
+          if [ "$work_status" -gt 1 ]; then exit "$work_status"; fi
+          unstable=$(cat "$tmp/head-unstable.txt" "$tmp/base-unstable.txt" 2>/dev/null || true)
+          changed=$(grep -E '^\| ' "$tmp/work.md" | tail -n +3 | grep -vc '| same |$' || true)
+          fold=false
+          if [ "$BASE_BUILD" != "-" ] && [ "$changed" -eq 0 ]; then fold=true; fi
+          {
+            sed -n '/^| /q;p' "$tmp/work.md"
+            printf 'Bytes are those of the request text, each run of digits counted as one byte, so timestamps and durations do not move them.\n\n'
+            if [ "$fold" = true ]; then printf '<details><summary>Every count</summary>\n\n'; fi
+            sed -n '/^| /,$p' "$tmp/work.md"
+            if [ "$fold" = true ]; then printf '\n</details>\n'; fi
+            if [ -n "$unstable" ]; then
+              printf '\nThese counts varied between rounds, so they are left out:\n\n%s\n' "$(sed 's/^/- /' <<< "$unstable")"
+            fi
+          } > "$tmp/work-section.md"
+          if ! grep -q '\.instructions"' "$tmp/head-timing.json"; then
+            printf '\nThis runner does not count CPU instructions, so only time is reported.\n' >> "$tmp/timing.md"
+          fi
+          cat "$tmp/work-section.md" "$tmp/timing.md" >> "$GITHUB_STEP_SUMMARY"
+          for name in work timing; do
+            file="$tmp/$name.md"
+            if [ "$name" = work ]; then file="$tmp/work-section.md"; fi
+            delimiter="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+            { echo "$name<<$delimiter"; cat "$file"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          done
+          verdict="Every count the same as the base's"
+          if [ "$work_status" -eq 1 ]; then
+            verdict="$(grep -c 'over the' "$tmp/work.md") failed: counts above the base's"
+          elif [ "$changed" -gt 0 ]; then
+            verdict="$changed counts changed, none above the base's"
+          fi
+          mkdir -p "$tmp/ci-report-work" "$tmp/ci-report-timing"
+          { printf 'Work\n%s\n' "$verdict"; tail -n +3 "$tmp/work-section.md"; } > "$tmp/ci-report-work/report.md"
+          slower=$(grep -c '| slower |$' "$tmp/timing.md" || true)
+          { printf 'Call cost\n%s clearly slower, report only\n' "$slower"; tail -n +3 "$tmp/timing.md"; } > "$tmp/ci-report-timing/report.md"
+          python3 -c 'import json, sys; json.dump(json.load(open(sys.argv[1])) + json.load(open(sys.argv[2])), open(sys.argv[3], "w"))' \
+            "$tmp/head-work.json" "$tmp/head-timing.json" "$tmp/head-all.json"
+          python3 .github/scripts/perf_report.py --head "$tmp/head-all.json" --title "History" --history "$tmp/history.json" > /dev/null
+          bash .github/scripts/perf_gate.sh Work "$work_status"
+
+      - name: Upload the work fragment
+        if: ${{ !cancelled() && steps.report.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report-work
+          path: ${{ runner.temp }}/ci-report-work
+          if-no-files-found: ignore
+
+      - name: Upload the call cost fragment
+        if: ${{ !cancelled() && steps.report.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report-timing
+          path: ${{ runner.temp }}/ci-report-timing
+          if-no-files-found: ignore
+
+      - name: Upload the benchmark rounds
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-rounds
+          path: ${{ runner.temp }}/rounds
+          if-no-files-found: warn
+
+      # The history step without the push: proves on the pull request that the master push can store its results.
+      - name: Prepare the gh-pages branch
+        run: |
+          if ! git fetch --depth=1 origin gh-pages:gh-pages; then
+            empty_tree=$(git hash-object -t tree /dev/null)
+            git branch gh-pages "$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit-tree "$empty_tree" -m 'Benchmark history')"
+          fi
+
+      - name: Store the history (dry run)
+        uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
+        with:
+          name: Countly iOS SDK
+          tool: customSmallerIsBetter
+          output-file-path: ${{ runner.temp }}/history.json
+          auto-push: false
+          skip-fetch-gh-pages: true
+          fail-on-alert: false
+          comment-on-alert: false
+
+      - name: Fail on a count above the base's
+        if: steps.report.outputs.failed == 'true'
+        run: exit 1
+
+  app-impact:
+    name: App impact
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.app-impact == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+    steps:
+      - name: Check out the SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Xcode
+        run: sudo xcode-select -switch "/Applications/Xcode_${XCODE}.app"
+
+      - name: Create the simulator
+        id: simulator
+        run: echo "udid=$(python3 .github/scripts/simulator.py app-impact)" >> "$GITHUB_OUTPUT"
+
+      - name: Build the app without the SDK, with it, and with it and a full queue
+        run: |
+          bash .github/scripts/launch_app.sh - ly.count.launchbenchmark.none "$RUNNER_TEMP/apps/none.app" "$RUNNER_TEMP/sdk-none"
+          bash .github/scripts/launch_app.sh . ly.count.launchbenchmark.head "$RUNNER_TEMP/apps/head.app" "$RUNNER_TEMP/sdk-head"
+          bash .github/scripts/launch_app.sh . ly.count.launchbenchmark.fullqueue "$RUNNER_TEMP/apps/fullqueue.app" "$RUNNER_TEMP/sdk-head" full-queue
+
+      - name: Launch them in turns
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          bash .github/scripts/launch_rounds.sh "$UDID" "$RUNNER_TEMP/launch" "$LAUNCH_ROUNDS" none="$RUNNER_TEMP/apps/none.app" \
+            head="$RUNNER_TEMP/apps/head.app" fullqueue="$RUNNER_TEMP/apps/fullqueue.app"
+
+      - name: Report
+        id: report
+        run: |
+          tmp=$RUNNER_TEMP
+          for build in none head fullqueue; do
+            python3 .github/scripts/benchmark_results.py "$tmp/launch/$build" "$tmp/launch-$build"
+          done
+          # Without the SDK there is no queue, so the same launches stand for both scenarios on that side.
+          python3 - "$tmp" <<'PY'
+          import json, os, sys
+          tmp = sys.argv[1]
+          def load(build):
+              return json.load(open(f"{tmp}/launch-{build}-timing.json"))
+          def binary(build):
+              size = os.path.getsize(f"{tmp}/apps/{build}.app/LaunchApp")
+              return {"metric": "app.binary_bytes", "unit": "bytes", "better": "lower", "value": size}
+          none = load("none")
+          renamed = [dict(e, metric=e["metric"].replace("coldStart.", "coldStartWithFullQueue.", 1)) for e in none]
+          json.dump(none + renamed + [binary("none")], open(f"{tmp}/without.json", "w"), indent=2)
+          json.dump(load("head") + load("fullqueue") + [binary("head")], open(f"{tmp}/with.json", "w"), indent=2)
+          PY
+          python3 .github/scripts/perf_report.py --base "$tmp/without.json" --head "$tmp/with.json" \
+            --base-label "Without the SDK" --head-label "With the SDK" \
+            --title "What the SDK costs an app on the simulator ($LAUNCH_ROUNDS launches)" > "$tmp/impact-tables.md"
+          {
+            sed -n '/^| /q;p' "$tmp/impact-tables.md"
+            printf 'The app starts the SDK with every feature that runs without showing anything: automatic sessions, crash reporting, push registration, automatic view tracking, remote config, the content zone, the feedback widget list, location, attribution, app start time and foreground and background time. Its executable is stripped, as an archive ships it.\n\n'
+            sed -n '/^| /,$p' "$tmp/impact-tables.md"
+          } > "$tmp/impact.md"
+          cat "$tmp/impact.md" >> "$GITHUB_STEP_SUMMARY"
+          delimiter="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+          { echo "report<<$delimiter"; cat "$tmp/impact.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          mkdir -p "$tmp/ci-report-app-impact"
+          { printf 'App impact\nMeasured on the simulator, report only\n'; tail -n +3 "$tmp/impact.md"; } > "$tmp/ci-report-app-impact/report.md"
+
+      - name: Upload the CI report fragment
+        if: ${{ !cancelled() && steps.report.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report-app-impact
+          path: ${{ runner.temp }}/ci-report-app-impact
+          if-no-files-found: ignore
+
+      - name: Upload the launches
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launches
+          path: ${{ runner.temp }}/launch
+          if-no-files-found: warn
+
+  hygiene:
+    name: Hygiene
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+    env:
+      BENCH_CONFIGURATION: Debug
+      BENCH_ITERATIONS: 2
+      SANITIZER: Thread
+      # every report is printed and the run goes on, so one run shows them all
+      TEST_RUNNER_TSAN_OPTIONS: halt_on_error=0
+    steps:
+      - name: Check out the SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Xcode
+        run: sudo xcode-select -switch "/Applications/Xcode_${XCODE}.app"
+
+      - name: Create the simulator
+        id: simulator
+        run: echo "udid=$(python3 .github/scripts/simulator.py hygiene)" >> "$GITHUB_OUTPUT"
+
+      - name: Build the head and base benchmarks with Thread Sanitizer
+        id: base
+        working-directory: Benchmarks
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          xcodebuild build-for-testing -scheme CountlyBenchmarks-Package -configuration Debug -destination "id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/tsan-head" -enableThreadSanitizer YES -quiet
+          git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
+          if COUNTLY_SDK_PATH="$RUNNER_TEMP/base" xcodebuild build-for-testing -scheme CountlyBenchmarks-Package \
+            -configuration Debug -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/tsan-base" -enableThreadSanitizer YES -quiet; then
+            echo "build=$RUNNER_TEMP/tsan-base" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Hygiene::The head's benchmarks do not build against the base SDK, so the head runs alone."
+            echo "build=-" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run base and head twice each
+        env:
+          BASE_BUILD: ${{ steps.base.outputs.build }}
+          BASE_SDK: ${{ runner.temp }}/base
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: bash .github/scripts/benchmark_rounds.sh "$BASE_BUILD" "$RUNNER_TEMP/tsan-head" "$UDID" "$RUNNER_TEMP/tsan" 2
+
+      - name: Report
+        id: report
+        env:
+          BASE_BUILD: ${{ steps.base.outputs.build }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          tmp=$RUNNER_TEMP
+          status=0
+          if [ "$BASE_BUILD" = "-" ]; then
+            python3 .github/scripts/thread_safety.py --head "$tmp"/tsan/head/*.log > "$tmp/threads.md" || status=$?
+          else
+            python3 .github/scripts/thread_safety.py --base "$tmp"/tsan/base/*.log --head "$tmp"/tsan/head/*.log > "$tmp/threads.md" || status=$?
+          fi
+          { printf '### Hygiene\n\n'; cat "$tmp/threads.md"; } > "$tmp/hygiene.md"
+          cat "$tmp/hygiene.md" >> "$GITHUB_STEP_SUMMARY"
+          delimiter="EOF_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+          { echo "report<<$delimiter"; cat "$tmp/hygiene.md"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          verdict="No Thread Sanitizer report the base does not have"
+          if [ "$status" -eq 1 ]; then
+            verdict="$(grep -c '\*\*new\*\*' "$tmp/threads.md") failed: Thread Sanitizer reports the base does not have"
+          fi
+          mkdir -p "$tmp/ci-report-hygiene"
+          { printf 'Hygiene\n%s\n' "$verdict"; tail -n +3 "$tmp/hygiene.md"; } > "$tmp/ci-report-hygiene/report.md"
+          bash .github/scripts/perf_gate.sh Hygiene "$status"
+
+      - name: Upload the CI report fragment
+        if: ${{ !cancelled() && steps.report.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report-hygiene
+          path: ${{ runner.temp }}/ci-report-hygiene
+          if-no-files-found: ignore
+
+      - name: Upload the runs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: thread-sanitizer-runs
+          path: ${{ runner.temp }}/tsan
+          if-no-files-found: warn
+
+      - name: Fail on a new report
+        if: steps.report.outputs.failed == 'true'
+        run: exit 1
+
+  history:
+    name: History
+    if: github.event_name == 'push'
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the SDK
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Xcode
+        run: sudo xcode-select -switch "/Applications/Xcode_${XCODE}.app"
+
+      - name: Create the simulator
+        id: simulator
+        run: echo "udid=$(python3 .github/scripts/simulator.py history)" >> "$GITHUB_OUTPUT"
+
+      - name: Build the framework, the benchmarks and the launch app
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          xcodebuild -project Countly.xcodeproj -target Countly -configuration Release -sdk iphoneos ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO SYMROOT="$RUNNER_TEMP/size" OBJROOT="$RUNNER_TEMP/size/obj" CODE_SIGNING_ALLOWED=NO build -quiet
+          (cd Benchmarks && xcodebuild build-for-testing -scheme CountlyBenchmarks-Package -configuration Release \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/bench" -quiet)
+          bash .github/scripts/launch_app.sh . ly.count.launchbenchmark.head "$RUNNER_TEMP/apps/head.app" "$RUNNER_TEMP/sdk-head"
+          bash .github/scripts/launch_app.sh . ly.count.launchbenchmark.fullqueue "$RUNNER_TEMP/apps/fullqueue.app" "$RUNNER_TEMP/sdk-head" full-queue
+
+      - name: Run the benchmarks and the launches
+        env:
+          UDID: ${{ steps.simulator.outputs.udid }}
+        run: |
+          bash .github/scripts/benchmark_rounds.sh - "$RUNNER_TEMP/bench" "$UDID" "$RUNNER_TEMP/rounds" "$HISTORY_ROUNDS"
+          bash .github/scripts/launch_rounds.sh "$UDID" "$RUNNER_TEMP/launch" 10 head="$RUNNER_TEMP/apps/head.app" \
+            fullqueue="$RUNNER_TEMP/apps/fullqueue.app"
+
+      - name: Collect the results
+        run: |
+          tmp=$RUNNER_TEMP
+          python3 .github/scripts/size_results.py --out "$tmp/size.json" sdk="$tmp/size/Release-iphoneos/Countly.framework/Countly"
+          python3 .github/scripts/benchmark_results.py "$tmp/rounds/head" "$tmp/bench"
+          python3 .github/scripts/benchmark_results.py "$tmp/launch/head" "$tmp/launch"
+          python3 .github/scripts/benchmark_results.py "$tmp/launch/fullqueue" "$tmp/fullqueue"
+          python3 -c 'import json, sys; json.dump(sum((json.load(open(f)) for f in sys.argv[2:]), []), open(sys.argv[1], "w"))' \
+            "$tmp/all.json" "$tmp/size.json" "$tmp/bench-work.json" "$tmp/bench-timing.json" "$tmp/launch-timing.json" \
+            "$tmp/fullqueue-timing.json"
+          python3 .github/scripts/perf_report.py --head "$tmp/all.json" --title "Performance of master" \
+            --history "$tmp/history.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare the gh-pages branch
+        run: |
+          if ! git fetch --depth=1 origin gh-pages:gh-pages; then
+            empty_tree=$(git hash-object -t tree /dev/null)
+            git branch gh-pages "$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit-tree "$empty_tree" -m 'Benchmark history')"
+          fi
+
+      - name: Store the history
+        uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
+        with:
+          name: Countly iOS SDK
+          tool: customSmallerIsBetter
+          output-file-path: ${{ runner.temp }}/history.json
+          github-token: ${{ github.token }}
+          auto-push: true
+          skip-fetch-gh-pages: true
+          fail-on-alert: false
+          comment-on-alert: false
+
+  comment:
+    name: Comment the performance report
+    needs: [size, benchmarks, app-impact, hygiene]
+    # A fork's or Dependabot's pull request only gets a read-only token, so its report stays in the job summaries.
+    if: >-
+      always() && github.event_name == 'pull_request' &&
+      (needs.size.outputs.report != '' || needs.benchmarks.outputs.work != '' ||
+       needs.app-impact.outputs.report != '' || needs.hygiene.outputs.report != '') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post or update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SIZE: ${{ needs.size.outputs.report }}
+          WORK: ${{ needs.benchmarks.outputs.work }}
+          TIMING: ${{ needs.benchmarks.outputs.timing }}
+          IMPACT: ${{ needs.app-impact.outputs.report }}
+          HYGIENE: ${{ needs.hygiene.outputs.report }}
+        run: |
+          body=$(printf '<!-- countly-performance -->\n%s\n\n%s\n\n%s\n\n%s\n\n%s\n' \
+            "${SIZE:-Size: not measured in this run.}" "${WORK:-Work: not measured in this run.}" \
+            "${TIMING:-Call cost: not measured in this run.}" "${IMPACT:-App impact: measured on master pushes and on pull requests that change the launch app.}" \
+            "${HYGIENE:-Hygiene: not checked in this run.}")
+          id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq \
+            '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- countly-performance -->"))) | .id' | tail -n 1)
+          if [ -n "$id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$id" -f "body=$body" > /dev/null
+          else
+            gh api --method POST "repos/$REPO/issues/$PR/comments" -f "body=$body" > /dev/null
+          fi
