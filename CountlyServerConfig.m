@@ -735,6 +735,12 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
 
     [self revertSettingsMissingFrom:dictionary];
 
+#if (TARGET_OS_IOS)
+    // session replay also follows the tracking switch, so it reads the settings once all of them are applied
+    if (CountlyCommon.sharedInstance.hasFinishedInit)
+        [CountlySessionReplayInternal.sharedInstance ensureCapture];
+#endif
+
     // Update the config dictionary with cleaned values
     serverConfig[kRConfig] = dictionary;
 
@@ -776,8 +782,7 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     };
 }
 
-/// Keeps the session replay settings of the behavior settings, dropping a value of the wrong type, and lets session
-/// replay start or stop recording for them.
+/// Keeps the session replay settings of the behavior settings, dropping a value of the wrong type.
 - (void)readSessionReplaySettings:(NSMutableDictionary *)dictionary
 {
     NSMutableDictionary *settings = NSMutableDictionary.new;
@@ -798,12 +803,7 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         }
     }];
 
-    BOOL hasChanged = ![settings isEqualToDictionary:self.sessionReplaySettings ?: @{}];
     self.sessionReplaySettings = settings.copy;
-#if (TARGET_OS_IOS)
-    if (hasChanged && CountlyCommon.sharedInstance.hasFinishedInit)
-        [CountlySessionReplayInternal.sharedInstance ensureCapture];
-#endif
 }
 
 - (void)notifySdkConfigChange:(CountlyConfig *)config

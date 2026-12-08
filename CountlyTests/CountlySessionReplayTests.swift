@@ -233,6 +233,11 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         return config
     }
 
+    /// Applies behavior settings as a fetched answer does.
+    private func applyBehaviorSettings(_ behaviorSettings: [String: Any], config: CountlyConfig) {
+        CountlyServerConfig.sharedInstance().populate(NSMutableDictionary(dictionary: ["v": 2, "t": 2, "c": behaviorSettings]), config: config)
+    }
+
     /// The tap events in the event queue.
     private func actionEvents() -> [CountlyEvent] {
         return (TestUtils.getCurrentEQ() ?? []).filter { $0.key == "[CLY]_action" }
@@ -258,6 +263,17 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         CountlySessionReplayInternal.sharedInstance().recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 1)
         XCTAssertEqual(actionEvents().count, 1)
         XCTAssertEqual(actionEvents().first?.segmentation?["type"] as? String, "click")
+    }
+
+    func test_settings_trackingTurnedOffByTheServerStopsRecording() {
+        let config = startRecording([:])
+        XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the buffer records")
+
+        applyBehaviorSettings(["tracking": false], config: config)
+        XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
+
+        applyBehaviorSettings([:], config: config)
+        XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "records again once tracking is back")
     }
 
     // MARK: - Reading the screen
