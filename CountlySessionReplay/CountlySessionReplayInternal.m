@@ -377,8 +377,14 @@ static long long CountlySRNow(void)
             return;
         }
 
-        // what was not sent before the consent was withdrawn is dropped
+        // nothing recorded before the consent was withdrawn is sent: neither what is kept in memory nor the chunks
+        // waiting to be sent, also the ones still being packed, which reach the uploader first
         [self stopCapture];
+        CountlySessionReplayUploader* uploader = self->_uploader;
+        dispatch_async(self->_packQueue, ^
+        {
+            [uploader removeWaitingChunks];
+        });
     });
 }
 

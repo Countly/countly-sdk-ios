@@ -38,6 +38,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     BOOL _isSending;
     BOOL _isStopped;
     NSUInteger _generation;
+    NSURLSessionTask *_sendingTask;
 }
 
 - (instancetype)initWithDirectory:(NSURL *)directory
@@ -119,22 +120,41 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     });
 }
 
+- (void)removeWaitingChunks
+{
+    dispatch_async(_queue, ^
+    {
+        [self forgetEveryJob];
+    });
+}
+
 - (void)stopRemovingChunks:(BOOL)removeChunks
 {
     dispatch_async(_queue, ^
     {
         self->_isStopped = YES;
-        self->_generation++;
-        self->_isSending = NO;
-        if (!removeChunks)
+        if (removeChunks)
         {
-            [self->_jobs removeAllObjects];
+            [self forgetEveryJob];
             return;
         }
 
-        while (self->_jobs.count)
-            [self forgetJobAtIndex:0];
+        self->_generation++;
+        self->_isSending = NO;
+        [self->_jobs removeAllObjects];
     });
+}
+
+/// Deletes every waiting chunk and its file, and cancels the one being sent, whose answer is then ignored. Upload queue
+/// only.
+- (void)forgetEveryJob
+{
+    _generation++;
+    _isSending = NO;
+    [_sendingTask cancel];
+    _sendingTask = nil;
+    while (_jobs.count)
+        [self forgetJobAtIndex:0];
 }
 
 #pragma mark - Storage
@@ -330,6 +350,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
             if (generation != self->_generation)
                 return;
 
+            self->_sendingTask = nil;
             if (delay > 0)
             {
                 CLY_LOG_D(@"%s recording chunk will be sent again, sequence: [%@], statusCode: [%ld], retryInSeconds: [%.0f]", __FUNCTION__, sequence, (long)status, delay);
@@ -355,6 +376,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
         });
     }];
     // IMMEDIATE REQUEST to find them better in search
+    _sendingTask = task;
     [task resume];
 }
 

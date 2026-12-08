@@ -343,6 +343,20 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         return try XCTUnwrap(uploader.value(forKey: "directory") as? URL)
     }
 
+    func test_consent_withdrawnDeletesTheChunksWaitingToBeSent() throws {
+        startRecording(["networking": false])
+        let uploader = try XCTUnwrap(CountlySessionReplayInternal.sharedInstance().value(forKey: "uploader") as? CountlySessionReplayUploader)
+        let directory = try uploaderDirectory()
+        addChunk(uploader, sequence: 0)
+        XCTAssertTrue(TestUtils.waitUntil("the chunk is on disk") { chunkFiles(directory).count == 1 })
+
+        Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.sessionReplay)
+        XCTAssertTrue(TestUtils.waitUntil("the chunk is deleted") { chunkFiles(directory).isEmpty })
+
+        addChunk(uploader, sequence: 1)
+        XCTAssertTrue(TestUtils.waitUntil("a later chunk is kept") { chunkFiles(directory).count == 1 }, "the uploader still takes chunks")
+    }
+
     func test_triggeredRecording_queuesItsChunksInOrderTheLastOneFinal() throws {
         startRecording(["networking": false, "rec_a": 0])
         let replay = CountlySessionReplayInternal.sharedInstance()
