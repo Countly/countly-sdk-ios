@@ -14,9 +14,6 @@ NS_ASSUME_NONNULL_BEGIN
 /// holds up events. Waiting chunks are kept on disk and sent after a restart.
 @interface CountlySessionReplayUploader : NSObject
 
-/// How many chunks wait to be sent.
-@property (atomic, readonly) NSUInteger pendingCount;
-
 /// @param directory where waiting chunks are kept, nil keeps them in memory only
 - (instancetype)initWithDirectory:(nullable NSURL *)directory;
 

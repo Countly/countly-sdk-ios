@@ -30,10 +30,6 @@ static const NSTimeInterval kCountlySRRetryNetworkError = 30;
 static const NSTimeInterval kCountlySRRetryDefault = 60;
 static const NSTimeInterval kCountlySRRetryMax = 3600;
 
-@interface CountlySessionReplayUploader ()
-@property (atomic) NSUInteger pendingCount;
-@end
-
 @implementation CountlySessionReplayUploader
 {
     NSURL *_directory;
@@ -119,7 +115,6 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
 
         [self persistJob:job];
         [self->_jobs addObject:job];
-        self.pendingCount = self->_jobs.count;
         [self sendNext];
     });
 }
@@ -176,7 +171,6 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
         return byTime != NSOrderedSame ? byTime : [first[kCountlySRJobSequence] compare:second[kCountlySRJobSequence]];
     }];
 
-    self.pendingCount = _jobs.count;
     if (_jobs.count)
         CLY_LOG_D(@"%s recording chunks kept from an earlier run will be sent, count: [%lu]", __FUNCTION__, (unsigned long)_jobs.count);
 }
@@ -235,7 +229,6 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
         [NSFileManager.defaultManager removeItemAtURL:file error:nil];
 
     [_jobs removeObjectAtIndex:index];
-    self.pendingCount = _jobs.count;
 }
 
 /// Removes every waiting chunk of a recording.

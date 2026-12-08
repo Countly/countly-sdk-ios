@@ -35,9 +35,6 @@ extern NSString* const kCountlySRRecorderVersion;
 /// The node of the view in the last read scene, or of its nearest ancestor that is in it. 0 when none is.
 - (NSInteger)nodeIDForView:(nullable UIView *)view;
 
-/// Forgets the last read scene, so the next frame has to be a keyframe.
-- (void)reset;
-
 /// The size of the screen the windows are placed on, in points.
 + (CGSize)screenSize;
 

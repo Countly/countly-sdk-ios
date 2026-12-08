@@ -192,12 +192,6 @@ static NSString* CountlySRPixels(CGFloat value)
 
 #pragma mark - Reading the screen
 
-- (void)reset
-{
-    _lastScene = nil;
-    _lastOrder = nil;
-}
-
 - (NSArray *)captureFrame:(BOOL)keyframe timestamp:(long long)timestamp
 {
     CFTimeInterval started = CACurrentMediaTime();
