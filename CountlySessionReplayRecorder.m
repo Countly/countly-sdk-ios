@@ -180,6 +180,16 @@ static NSString* CountlySRPixels(CGFloat value)
     return [CountlyCommon screenBounds].size;
 }
 
++ (NSString *)text:(NSString *)text cutTo:(NSUInteger)limit
+{
+    if (text.length <= limit)
+        return text;
+
+    // a lone half of a surrogate pair would make the whole chunk impossible to serialize
+    NSRange boundary = [text rangeOfComposedCharacterSequenceAtIndex:limit];
+    return [text substringToIndex:boundary.location];
+}
+
 #pragma mark - Reading the screen
 
 - (void)reset
@@ -435,7 +445,7 @@ static NSString* CountlySRPixels(CGFloat value)
 /// The text cut to the longest text a node carries.
 - (NSString *)cutText:(NSString *)text
 {
-    return text.length > kCountlySRMaxText ? [text substringToIndex:kCountlySRMaxText] : text;
+    return [CountlySessionReplayRecorder text:text cutTo:kCountlySRMaxText];
 }
 
 /// Reads a view as a node when it draws something or has to hold the nodes below it, then reads the views inside it.

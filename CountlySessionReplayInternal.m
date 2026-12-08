@@ -768,8 +768,14 @@ static long long CountlySRNow(void)
 
     long long now = CountlySRNow();
     NSMutableDictionary* trigger = @{@"type": type, @"ts": @(now)}.mutableCopy;
+    if (key.length > kCountlySRMaxTriggerKeyLength)
+    {
+        CLY_LOG_W(@"%s the trigger key exceeds the recording's limit and will be truncated, trigger: [%@], keyLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, type, (unsigned long)key.length, (unsigned long)kCountlySRMaxTriggerKeyLength);
+        key = [CountlySessionReplayRecorder text:key cutTo:kCountlySRMaxTriggerKeyLength];
+    }
+
     if (key.length)
-        trigger[@"key"] = key.length > kCountlySRMaxTriggerKeyLength ? [key substringToIndex:kCountlySRMaxTriggerKeyLength] : key;
+        trigger[@"key"] = key;
 
     NSMutableDictionary* recording = @{
         @"rid": [CountlySessionReplayInternal randomIDWithPrefix:@"r"],
@@ -1065,7 +1071,7 @@ static long long CountlySRNow(void)
     }
 
     NSString* selector = [parts componentsJoinedByString:@" > "];
-    return selector.length > kCountlySRMaxSelectorLength ? [selector substringToIndex:kCountlySRMaxSelectorLength] : selector;
+    return [CountlySessionReplayRecorder text:selector cutTo:kCountlySRMaxSelectorLength];
 }
 
 /// The visible label of a control, never what a user typed, and nothing where the recording hides text.
@@ -1088,7 +1094,7 @@ static long long CountlySRNow(void)
     if (!label.length)
         return nil;
 
-    return label.length > kCountlySRMaxLabelLength ? [label substringToIndex:kCountlySRMaxLabelLength] : label;
+    return [CountlySessionReplayRecorder text:label cutTo:kCountlySRMaxLabelLength];
 }
 
 /// Records a tap as an event while a study that collects interactions is recording.

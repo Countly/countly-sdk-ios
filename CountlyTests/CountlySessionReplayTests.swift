@@ -556,6 +556,27 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         XCTAssertEqual(node(frame, id: recorder.nodeID(for: picture))?[2] as? Int, 4, "a large drawn area is a picture box")
     }
 
+    func test_textCut_neverSplitsACharacterMadeOfSeveralUnits() {
+        XCTAssertEqual(CountlySessionReplayRecorder.text("ab\u{1F600}c", cutTo: 3), "ab")
+        XCTAssertEqual(CountlySessionReplayRecorder.text("ab\u{1F600}c", cutTo: 4), "ab\u{1F600}")
+        XCTAssertEqual(CountlySessionReplayRecorder.text("abc", cutTo: 3), "abc")
+    }
+
+    func test_recorder_aLongTextCutAtAnEmojiStillMakesAChunk() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let label = UILabel(frame: CGRect(x: 0, y: 0, width: 390, height: 400))
+        label.text = String(repeating: "a", count: 299) + "\u{1F600}" + "tail"
+        window.addSubview(label)
+        window.isHidden = false
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [window]
+
+        let frame = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
+        let labelNode = try XCTUnwrap(node(frame, id: recorder.nodeID(for: label)))
+        XCTAssertEqual(labelNode[8] as? String, String(repeating: "a", count: 299))
+        XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: recorder.packChunk([frame])))
+    }
+
     func test_recorder_packsAChunkWithItsStylesOnce() throws {
         let screen = makeScreen()
         let recorder = CountlySessionReplayRecorder()

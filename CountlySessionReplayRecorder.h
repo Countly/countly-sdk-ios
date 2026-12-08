@@ -41,6 +41,10 @@ extern NSString* const kCountlySRRecorderVersion;
 /// The size of the screen the windows are placed on, in points.
 + (CGSize)screenSize;
 
+/// The text cut to at most the given length, never inside a character made of several code units, such as an emoji.
++ (NSString *)text:(NSString *)text cutTo:(NSUInteger)limit;
+
+/// Marks a view so that its text, and the text of the views inside it, is masked in recordings, or removes the mark.
 + (void)setView:(UIView *)view masked:(BOOL)masked;
 /// Marks a view so that it and the views inside it are recorded as an empty box, or removes the mark.
 + (void)setView:(UIView *)view blocked:(BOOL)blocked;
