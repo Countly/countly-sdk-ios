@@ -15,6 +15,14 @@ import XCTest
 /// as a scene of nodes placed relative to their parents.
 final class CountlySessionReplayTests: CountlyBaseTestCase {
 
+    override func tearDownWithError() throws {
+        try super.tearDownWithError()
+        // every configuration shares one session replay config, and turning it on has no public way back
+        let shared = CountlyConfig().sessionReplay()
+        shared.setValue(false, forKey: "sessionReplayEnabled")
+        shared.setValue(false, forKey: "textMaskingEnabled")
+    }
+
     // MARK: - Settings
 
     func test_settings_defaultsWithoutBehaviorSettings() {
