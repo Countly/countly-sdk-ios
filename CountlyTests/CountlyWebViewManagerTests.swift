@@ -18,6 +18,27 @@ private final class ResizePromptSpy: PassThroughBackgroundView {
     override func updateWindowSize() { promptCount += 1 }
 }
 
+/// A window reporting the safe area of a device with the given insets, so a case placed for a cutout
+/// runs alike on a phone with one and on one without.
+private final class InsetWindow: UIWindow {
+    private let insets: UIEdgeInsets
+
+    /// A window of the given frame that reports `insets` as its safe area.
+    init(frame: CGRect, insets: UIEdgeInsets) {
+        self.insets = insets
+        super.init(frame: frame)
+    }
+
+    /// Not used: the tests build the window in code.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override var safeAreaInsets: UIEdgeInsets {
+        insets
+    }
+}
+
 class CountlyWebViewManagerTests: XCTestCase {
 
     var manager: CountlyWebViewManager!
@@ -929,7 +950,7 @@ class CountlyWebViewManagerTests: XCTestCase {
     private func safeAreas(frame: CGRect, bounds: CGSize,
                            insets: UIEdgeInsets) -> (webView: UIEdgeInsets, plainView: UIEdgeInsets) {
         let controller = UIViewController()
-        let window = UIWindow(frame: CGRect(origin: .zero, size: bounds))
+        let window = InsetWindow(frame: CGRect(origin: .zero, size: bounds), insets: insets)
         window.rootViewController = controller
         window.isHidden = false
         defer { window.isHidden = true }
