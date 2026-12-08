@@ -26,6 +26,15 @@ typedef NS_ENUM(NSInteger, CLYSRKind)
     CLYSRKindScroll = 8,
 };
 
+// what SwiftUI drew into a layer of its own, which can not be read, only where it is
+typedef NS_ENUM(NSInteger, CLYSRDrawnContent)
+{
+    CLYSRDrawnContentNone = 0,
+    CLYSRDrawnContentText,
+    CLYSRDrawnContentImage,
+    CLYSRDrawnContentCanvas,
+};
+
 typedef NS_OPTIONS(NSInteger, CLYSRFlag)
 {
     CLYSRFlagMasked = 2,
@@ -79,6 +88,28 @@ static NSString* CountlySRPixels(CGFloat value)
     return [NSString stringWithFormat:@"%gpx", round(value * 100) / 100];
 }
 
+/// A layer's border as the player reads it, or an empty string when it has none.
+static NSString* CountlySRBorder(CALayer *layer)
+{
+    if (layer.borderWidth <= 0 || !layer.borderColor)
+        return @"";
+
+    return [NSString stringWithFormat:@"%@ solid %@", CountlySRPixels(layer.borderWidth), CountlySRColor([UIColor colorWithCGColor:layer.borderColor], nil, 1)];
+}
+
+/// A layer's shadow as the player reads it, or an empty string when it has none.
+static NSString* CountlySRShadow(CALayer *layer)
+{
+    if (layer.shadowOpacity <= 0 || !layer.shadowColor)
+        return @"";
+
+    NSString* shadowColor = CountlySRColor([UIColor colorWithCGColor:layer.shadowColor], nil, layer.shadowOpacity);
+    if (!shadowColor.length)
+        return @"";
+
+    return [NSString stringWithFormat:@"%@ %@ %@ %@", CountlySRPixels(layer.shadowOffset.width), CountlySRPixels(layer.shadowOffset.height), CountlySRPixels(layer.shadowRadius), shadowColor];
+}
+
 @interface CountlySessionReplayRecorder ()
 @property (nonatomic) double captureMs;
 /// The windows to read instead of the app's own, for a caller that has no scene.
@@ -99,6 +130,10 @@ static NSString* CountlySRPixels(CGFloat value)
     CGRect _keyboardFrame;
     // above zero while the views of a control drawn from pictures are read
     NSUInteger _pictureControlDepth;
+    NSMutableDictionary<Class, NSNumber *> *_drawnContents;
+    NSMutableDictionary<Class, NSNumber *> *_hostingClasses;
+    // above zero while what a SwiftUI hosting view holds is read
+    NSUInteger _hostingDepth;
 }
 
 - (instancetype)init
@@ -108,6 +143,8 @@ static NSString* CountlySRPixels(CGFloat value)
         _ids = [NSMapTable weakToStrongObjectsMapTable];
         _nextID = 1;
         _specialKinds = NSMutableDictionary.new;
+        _drawnContents = NSMutableDictionary.new;
+        _hostingClasses = NSMutableDictionary.new;
         _mediaViewClasses = [self existingClasses:@[@"MKMapView", @"SCNView", @"SKView", @"ARSCNView", @"ARSKView", @"GLKView", @"MTKView", @"PKCanvasView"]];
         _mediaLayerClasses = [self existingClasses:@[@"CAMetalLayer", @"CAEAGLLayer", @"AVPlayerLayer", @"AVCaptureVideoPreviewLayer", @"AVSampleBufferDisplayLayer"]];
         _visibleCharacters = [NSRegularExpression regularExpressionWithPattern:@"\\S" options:0 error:nil];
@@ -424,10 +461,70 @@ static NSString* CountlySRPixels(CGFloat value)
     return [type isEqualToString:UITextContentTypePassword] || [type isEqualToString:UITextContentTypeNewPassword] || [type isEqualToString:UITextContentTypeOneTimeCode];
 }
 
-/// Whether a view is one SwiftUI draws its content into, found by its class name since the class is not public.
-- (BOOL)isDrawnContentView:(UIView *)view
+/// What SwiftUI drew into a layer: a text, a picture or a canvas, found by the end of the layer's class name since the
+/// classes are not public. A layer of a view SwiftUI draws into, before iOS 26, is one of these too.
+- (CLYSRDrawnContent)drawnContentOfLayer:(CALayer *)layer
 {
-    return [NSStringFromClass(view.class) hasSuffix:@"CGDrawingView"];
+    Class layerClass = layer.class;
+    NSNumber* known = _drawnContents[layerClass];
+    if (known != nil)
+        return known.integerValue;
+
+    NSString* name = NSStringFromClass(layerClass);
+    CLYSRDrawnContent content = CLYSRDrawnContentNone;
+    if ([name hasSuffix:@"CGDrawingLayer"])
+        content = CLYSRDrawnContentText;
+    else if ([name hasSuffix:@"ImageLayer"])
+        content = CLYSRDrawnContentImage;
+    else if ([name hasSuffix:@"RBDrawingLayer"] || [name hasSuffix:@"RenderBoxLayer"])
+        content = CLYSRDrawnContentCanvas;
+
+    _drawnContents[(id<NSCopying>)layerClass] = @(content);
+    return content;
+}
+
+/// The kind of a node SwiftUI drew content into, and its look: a light box in the place of a text, a picture box, or a
+/// media box for a canvas, a chart or a drawing group.
+- (CLYSRKind)kindOfDrawnContent:(CLYSRDrawnContent)content frame:(CGRect)frame background:(UIColor **)background radius:(CGFloat *)radius
+{
+    if (content == CLYSRDrawnContentText)
+    {
+        *background = [UIColor colorWithWhite:0.5 alpha:0.22];
+        *radius = MIN(frame.size.height / 2, 4);
+        return CLYSRKindSurface;
+    }
+
+    return content == CLYSRDrawnContentImage ? CLYSRKindImage : CLYSRKindMedia;
+}
+
+/// Whether a view hosts SwiftUI content, found by its class name since the class is not public.
+- (BOOL)isHostingView:(UIView *)view
+{
+    Class viewClass = view.class;
+    NSNumber* known = _hostingClasses[viewClass];
+    if (known == nil)
+    {
+        known = @([NSStringFromClass(viewClass) containsString:@"HostingView"]);
+        _hostingClasses[(id<NSCopying>)viewClass] = known;
+    }
+
+    return known.boolValue;
+}
+
+/// The color a gradient or a shape layer is filled with, its first color for a gradient, or an empty string for any
+/// other layer.
+- (NSString *)fillOfLayer:(CALayer *)layer
+{
+    if ([layer isKindOfClass:CAGradientLayer.class])
+    {
+        id first = ((CAGradientLayer *)layer).colors.firstObject;
+        return first ? CountlySRColor([UIColor colorWithCGColor:(__bridge CGColorRef)first], nil, 1) : @"";
+    }
+
+    if ([layer isKindOfClass:CAShapeLayer.class] && ((CAShapeLayer *)layer).fillColor)
+        return CountlySRColor([UIColor colorWithCGColor:((CAShapeLayer *)layer).fillColor], nil, 1);
+
+    return @"";
 }
 
 /// The text with every visible character replaced by an asterisk, keeping spaces and line breaks.
@@ -488,15 +585,10 @@ static NSString* CountlySRPixels(CGFloat value)
     {
         leaf = YES;
     }
-    else if ([self isDrawnContentView:view])
+    else if (_hostingDepth && [self drawnContentOfLayer:view.layer] != CLYSRDrawnContentNone)
     {
-        // SwiftUI draws its texts, symbols and shapes into views like this one: what is drawn can not be read, only
-        // where it is. It is a light box in the place of the text, or a picture box when it is large.
         leaf = YES;
-        BOOL isLarge = frame.size.width >= 80 && frame.size.height >= 80;
-        kind = isLarge ? CLYSRKindImage : CLYSRKindSurface;
-        background = isLarge ? nil : [UIColor colorWithWhite:0.5 alpha:0.22];
-        radius = isLarge ? 0 : MIN(frame.size.height / 2, 4);
+        kind = [self kindOfDrawnContent:[self drawnContentOfLayer:view.layer] frame:frame background:&background radius:&radius];
     }
     else if ([view isKindOfClass:UITextField.class])
     {
@@ -638,25 +730,18 @@ static NSString* CountlySRPixels(CGFloat value)
     if (!backgroundColor.length && view.layer.backgroundColor && !background)
         backgroundColor = CountlySRColor([UIColor colorWithCGColor:view.layer.backgroundColor], nil, 1);
 
-    CALayer* layer = view.layer;
-    BOOL hasBorder = layer.borderWidth > 0 && layer.borderColor;
-    BOOL hasShadow = layer.shadowOpacity > 0 && layer.shadowColor;
-    BOOL hasPaint = backgroundColor.length || hasBorder || hasShadow;
+    if (!backgroundColor.length && !background)
+        backgroundColor = [self fillOfLayer:view.layer];
+
+    NSString* border = CountlySRBorder(view.layer);
+    NSString* shadow = CountlySRShadow(view.layer);
+    BOOL hasPaint = backgroundColor.length || border.length || shadow.length;
     BOOL emitted = kind != CLYSRKindSurface || hasPaint || parentID == 0 || clips || view.alpha < 0.999;
 
     NSInteger nodeID = parentID;
     CGPoint childOffset = CGPointMake(offset.x + frame.origin.x - bounds.origin.x, offset.y + frame.origin.y - bounds.origin.y);
     if (emitted)
     {
-        NSString* border = hasBorder ? [NSString stringWithFormat:@"%@ solid %@", CountlySRPixels(layer.borderWidth), CountlySRColor([UIColor colorWithCGColor:layer.borderColor], nil, 1)] : @"";
-        NSString* shadow = @"";
-        if (hasShadow)
-        {
-            NSString* shadowColor = CountlySRColor([UIColor colorWithCGColor:layer.shadowColor], nil, layer.shadowOpacity);
-            if (shadowColor.length)
-                shadow = [NSString stringWithFormat:@"%@ %@ %@ %@", CountlySRPixels(layer.shadowOffset.width), CountlySRPixels(layer.shadowOffset.height), CountlySRPixels(layer.shadowRadius), shadowColor];
-        }
-
         NSArray* style =
         @[
             backgroundColor,
@@ -709,13 +794,108 @@ static NSString* CountlySRPixels(CGFloat value)
     if (isPictureControl)
         _pictureControlDepth++;
 
-    for (UIView* child in children ?: view.subviews)
+    BOOL isHosting = [self isHostingView:view];
+    if (isHosting)
+        _hostingDepth++;
+
+    // from iOS 26 SwiftUI draws into layers that have no view, so under a hosting view the layers are read, in the order
+    // they are drawn
+    if (_hostingDepth && !children)
     {
-        [self visit:child parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
+        [self visitSublayersOfLayer:view.layer parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
     }
+    else
+    {
+        for (UIView* child in children ?: view.subviews)
+            [self visit:child parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
+    }
+
+    if (isHosting)
+        _hostingDepth--;
 
     if (isPictureControl)
         _pictureControlDepth--;
+}
+
+/// Reads the layers inside a layer, in the order they are drawn: the layer of a view as that view, any other as a layer.
+- (void)visitSublayersOfLayer:(CALayer *)layer parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
+{
+    for (CALayer* sublayer in layer.sublayers)
+    {
+        id delegate = sublayer.delegate;
+        if ([delegate isKindOfClass:UIView.class])
+            [self visit:(UIView *)delegate parent:parentID offset:offset clip:clip masked:masked scene:scene];
+        else
+            [self visitLayer:sublayer parent:parentID offset:offset clip:clip masked:masked scene:scene];
+    }
+}
+
+/// Reads a layer SwiftUI drew into, which has no view, as a node when it draws something or has to hold the nodes
+/// below it, then the layers inside it. What it draws can not be read, only where it is and how it is painted.
+- (void)visitLayer:(CALayer *)layer parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
+{
+    if (scene.count >= kCountlySRMaxNodes || layer.isHidden || layer.opacity < 0.01)
+        return;
+
+    CGRect frame = layer.frame;
+    if (layer.animationKeys.count)
+    {
+        CALayer* shown = layer.presentationLayer;
+        if (shown)
+            frame = shown.frame;
+    }
+
+    if (frame.size.width <= 0 || frame.size.height <= 0)
+        return;
+
+    if (!CGRectIntersectsRect(CGRectInset(clip, -kCountlySRCullBand, -kCountlySRCullBand), frame))
+        return;
+
+    CGRect bounds = layer.bounds;
+    CLYSRKind kind = CLYSRKindSurface;
+    UIColor* background = layer.backgroundColor ? [UIColor colorWithCGColor:layer.backgroundColor] : nil;
+    CGFloat radius = layer.cornerRadius;
+    CLYSRDrawnContent content = [self drawnContentOfLayer:layer];
+    BOOL leaf = content != CLYSRDrawnContentNone;
+    if (leaf)
+        kind = [self kindOfDrawnContent:content frame:frame background:&background radius:&radius];
+
+    NSString* backgroundColor = CountlySRColor(background, nil, 1);
+    if (!backgroundColor.length && !leaf)
+        backgroundColor = [self fillOfLayer:layer];
+
+    NSString* border = CountlySRBorder(layer);
+    NSString* shadow = CountlySRShadow(layer);
+    BOOL clips = layer.masksToBounds;
+    BOOL hasPaint = backgroundColor.length || border.length || shadow.length;
+    BOOL emitted = kind != CLYSRKindSurface || hasPaint || clips || layer.opacity < 0.999;
+
+    NSInteger nodeID = parentID;
+    CGPoint childOffset = CGPointMake(offset.x + frame.origin.x - bounds.origin.x, offset.y + frame.origin.y - bounds.origin.y);
+    if (emitted)
+    {
+        NSArray* style = @[backgroundColor, @"", border, radius > 0 ? CountlySRPixels(radius) : @"", @"", @"", @"", @"",
+            layer.opacity >= 0.999 ? @"1" : [NSString stringWithFormat:@"%.2f", layer.opacity], shadow, @""];
+
+        nodeID = [self nodeIDForObject:layer].integerValue;
+        [scene addObject:@[@(nodeID), @(parentID), @(kind),
+            @(lround(offset.x + frame.origin.x)), @(lround(offset.y + frame.origin.y)), @(lround(frame.size.width)), @(lround(frame.size.height)),
+            style, NSNull.null, @(clips ? CLYSRFlagClip : 0)]];
+        childOffset = CGPointMake(-bounds.origin.x, -bounds.origin.y);
+    }
+
+    if (leaf)
+        return;
+
+    CGRect childClip = CGRectOffset(clip, bounds.origin.x - frame.origin.x, bounds.origin.y - frame.origin.y);
+    if (clips)
+    {
+        childClip = CGRectIntersection(childClip, bounds);
+        if (CGRectIsEmpty(childClip))
+            return;
+    }
+
+    [self visitSublayersOfLayer:layer parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
 }
 
 /// The chosen segment of a segmented control, as a light box under its label.

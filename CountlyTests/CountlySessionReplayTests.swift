@@ -7,6 +7,7 @@
 //  Please visit www.count.ly for more information.
 //
 
+import SwiftUI
 import XCTest
 @testable import Countly
 
@@ -642,17 +643,22 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         XCTAssertEqual((images[0][7] as? [String])?[0], "rgba(0, 0, 255, 0.35)")
     }
 
-    func test_recorder_swiftUIDrawnContentIsReadAsWhereItIsNeverWhatItIs() throws {
+    /// The light box a text SwiftUI drew is recorded as.
+    private let textSkeleton = "rgba(128, 128, 128, 0.22)"
+
+    func test_recorder_swiftUIDrawnViewsAreReadAsWhereTheyAreNeverWhatTheyAre() throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         let hosting = FakeUIHostingView(frame: window.bounds)
         window.addSubview(hosting)
-        let card = UIView(frame: CGRect(x: 20, y: 100, width: 350, height: 120))
+        let card = UIView(frame: CGRect(x: 20, y: 100, width: 350, height: 160))
         card.backgroundColor = .white
         hosting.addSubview(card)
-        let text = CGDrawingView(frame: CGRect(x: 16, y: 16, width: 200, height: 20))
+        let text = FakeTextView(frame: CGRect(x: 16, y: 16, width: 200, height: 20))
         card.addSubview(text)
-        let picture = CGDrawingView(frame: CGRect(x: 16, y: 50, width: 90, height: 90))
-        hosting.addSubview(picture)
+        let picture = FakeImageView(frame: CGRect(x: 16, y: 50, width: 90, height: 90))
+        card.addSubview(picture)
+        let canvas = FakeCanvasView(frame: CGRect(x: 120, y: 50, width: 90, height: 40))
+        card.addSubview(canvas)
         window.isHidden = false
 
         let recorder = CountlySessionReplayRecorder()
@@ -660,13 +666,91 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         let frame = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
 
         XCTAssertEqual(nodes(frame, kind: 6).count, 0, "a SwiftUI root is not one blocked box")
-        let textNode = try XCTUnwrap(node(frame, id: recorder.nodeID(for: text)))
+        let textNode = try XCTUnwrap(node(frame, id: recorder.nodeID(forObject: text).intValue))
         XCTAssertEqual(textNode[2] as? Int, 0)
         XCTAssertEqual(textNode[1] as? Int, recorder.nodeID(for: card))
         XCTAssertEqual(Array(textNode[3...6]) as? [Int], [16, 16, 200, 20])
-        XCTAssertEqual((textNode[7] as? [String])?[0], "rgba(128, 128, 128, 0.22)")
+        XCTAssertEqual((textNode[7] as? [String])?[0], textSkeleton)
         XCTAssertTrue(textNode[8] is NSNull, "no text is read")
-        XCTAssertEqual(node(frame, id: recorder.nodeID(for: picture))?[2] as? Int, 4, "a large drawn area is a picture box")
+        XCTAssertEqual(node(frame, id: recorder.nodeID(forObject: picture).intValue)?[2] as? Int, 4, "a picture is a picture box")
+        XCTAssertEqual(node(frame, id: recorder.nodeID(for: canvas))?[2] as? Int, 5, "a canvas is a media box")
+    }
+
+    func test_recorder_swiftUILayersWithoutViewsAreReadInTheOrderTheyAreDrawn() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let hosting = FakeUIHostingView(frame: window.bounds)
+        window.addSubview(hosting)
+
+        let background = CALayer()
+        background.frame = CGRect(x: 0, y: 100, width: 390, height: 300)
+        background.backgroundColor = UIColor.blue.cgColor
+        background.cornerRadius = 12
+        hosting.layer.addSublayer(background)
+        let text = CGDrawingLayer()
+        text.frame = CGRect(x: 16, y: 16, width: 120, height: 20)
+        background.addSublayer(text)
+        let gradient = CAGradientLayer()
+        gradient.frame = CGRect(x: 16, y: 50, width: 200, height: 20)
+        gradient.colors = [UIColor.red.cgColor, UIColor.yellow.cgColor]
+        background.addSublayer(gradient)
+        let picture = ImageLayer()
+        picture.frame = CGRect(x: 16, y: 80, width: 40, height: 40)
+        background.addSublayer(picture)
+        let field = UITextField(frame: CGRect(x: 16, y: 420, width: 300, height: 30))
+        field.text = "secret words"
+        hosting.addSubview(field)
+        window.isHidden = false
+
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [window]
+        let frame = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
+
+        let backgroundNode = try XCTUnwrap(node(frame, id: recorder.nodeID(forObject: background).intValue))
+        XCTAssertEqual(Array(backgroundNode[3...6]) as? [Int], [0, 100, 390, 300])
+        XCTAssertEqual((backgroundNode[7] as? [String])?[0], "rgb(0, 0, 255)")
+        XCTAssertEqual((backgroundNode[7] as? [String])?[3], "12px")
+        let textNode = try XCTUnwrap(node(frame, id: recorder.nodeID(forObject: text).intValue))
+        XCTAssertEqual(textNode[1] as? Int, recorder.nodeID(forObject: background).intValue, "placed in the layer it is drawn in")
+        XCTAssertEqual((textNode[7] as? [String])?[0], textSkeleton)
+        XCTAssertEqual((node(frame, id: recorder.nodeID(forObject: gradient).intValue)?[7] as? [String])?[0], "rgb(255, 0, 0)", "a gradient is its first color")
+        XCTAssertEqual(node(frame, id: recorder.nodeID(forObject: picture).intValue)?[2] as? Int, 4)
+
+        let fieldNode = try XCTUnwrap(node(frame, id: recorder.nodeID(for: field)))
+        XCTAssertEqual(fieldNode[8] as? String, "************", "a field among the layers is still never read")
+        let order = (frame[4] as? [[Any]] ?? []).compactMap { $0[0] as? Int }
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: recorder.nodeID(forObject: background).intValue)), try XCTUnwrap(order.firstIndex(of: recorder.nodeID(for: field))), "the layer drawn first comes first")
+    }
+
+    func test_recorder_aRealSwiftUIScreenIsReadWithoutItsTexts() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let host = UIHostingController(rootView: SwiftUIFixture())
+        window.rootViewController = host
+        window.isHidden = false
+        host.view.frame = window.bounds
+
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [window]
+        var frame: [Any] = []
+        TestUtils.waitUntil("SwiftUI has drawn the screen", timeout: 5) {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            CATransaction.flush()
+            frame = recorder.captureFrame(true, timestamp: 1000) ?? []
+            return nodes(frame, kind: 4).count >= 1 && nodes(frame, kind: 5).count >= 1
+        }
+
+        let allNodes = frame.count > 4 ? frame[4] as? [[Any]] ?? [] : []
+        let textBoxes = allNodes.filter { ($0[7] as? [String])?[0] == textSkeleton }
+        XCTAssertGreaterThanOrEqual(textBoxes.count, 2, "each SwiftUI text is a light box")
+        XCTAssertGreaterThanOrEqual(nodes(frame, kind: 4).count, 1, "the picture")
+        XCTAssertGreaterThanOrEqual(nodes(frame, kind: 5).count, 1, "the canvas")
+        XCTAssertTrue(allNodes.contains { ($0[7] as? [String])?[3] == "12px" }, "the rounded rectangle")
+        XCTAssertEqual(nodes(frame, kind: 3).first?[8] as? String, "*****", "the field shows one placeholder a character")
+
+        let data = try JSONSerialization.data(withJSONObject: recorder.packChunk([frame]))
+        let json = String(decoding: data, as: UTF8.self)
+        XCTAssertFalse(json.contains("typed"))
+        XCTAssertFalse(json.contains("Payment due"))
     }
 
     func test_textCut_neverSplitsACharacterMadeOfSeveralUnits() {
@@ -715,7 +799,46 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
     }
 }
 
-/// Stand-ins for the classes SwiftUI uses, which the recorder knows by name.
+/// Stand-ins for the classes SwiftUI uses, which the recorder knows by the end of their names.
 private final class FakeUIHostingView: UIView {}
-private final class CGDrawingView: UIView {}
+private final class CGDrawingLayer: CALayer {}
+private final class ImageLayer: CALayer {}
+private final class RBDrawingLayer: CALayer {}
+
+/// A view SwiftUI draws a text into, before iOS 26.
+private final class FakeTextView: UIView {
+    override class var layerClass: AnyClass { CGDrawingLayer.self }
+}
+
+/// A view SwiftUI draws a picture into, before iOS 26.
+private final class FakeImageView: UIView {
+    override class var layerClass: AnyClass { ImageLayer.self }
+}
+
+/// A view SwiftUI draws a canvas into, before iOS 26.
+private final class FakeCanvasView: UIView {
+    override class var layerClass: AnyClass { RBDrawingLayer.self }
+}
+
+/// A SwiftUI screen with the content the recorder has to read: texts, a picture, a shape, a gradient, a field and a canvas.
+private struct SwiftUIFixture: View {
+    @State private var name = "typed"
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Payment due").font(.title)
+            Text("Second line")
+            Image(uiImage: UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { context in
+                UIColor.purple.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+            }).resizable().frame(width: 40, height: 40)
+            RoundedRectangle(cornerRadius: 12).fill(Color.blue).frame(width: 120, height: 30)
+            LinearGradient(colors: [.red, .yellow], startPoint: .leading, endPoint: .trailing).frame(height: 20)
+            TextField("placeholder", text: $name)
+            Canvas { context, _ in context.fill(Path(CGRect(x: 0, y: 0, width: 10, height: 10)), with: .color(.green)) }
+                .frame(width: 40, height: 20)
+        }
+        .padding()
+    }
+}
 #endif
