@@ -20,6 +20,9 @@ let package = Package(
         .library(
             name: "Countly",
             targets: ["Countly"]),
+        .library(
+            name: "CountlySessionReplay",
+            targets: ["CountlySessionReplay"]),
     ],
         
     targets: 
@@ -41,6 +44,7 @@ let package = Package(
                 "CHANGELOG.md",
                 "SECURITY.md",
                 "CountlyTests/",
+                "CountlySessionReplay/",
                 "api/"
             ],
 
@@ -61,6 +65,28 @@ let package = Package(
                 .linkedFramework("CoreLocation"),
                 .linkedFramework("WebKit", .when(platforms: [.iOS, .visionOS])),
                 .linkedFramework("CoreTelephony", .when(platforms: [.iOS])),
+            ]),
+        .target(
+            name: "CountlySessionReplay",
+            dependencies: ["Countly"],
+            path: "CountlySessionReplay",
+
+            exclude:
+            [
+                "CHANGELOG.md",
+                "README.md"
+            ],
+
+            cSettings:
+            [
+                // the recorder uses the SDK's own internals, which ship with it at the same version
+                .headerSearchPath("..")
+            ],
+
+            linkerSettings:
+            [
+                .linkedFramework("UIKit", .when(platforms: [.iOS])),
+                .linkedFramework("WebKit", .when(platforms: [.iOS])),
             ]),
         .testTarget(
             name: "CountlyTests",
