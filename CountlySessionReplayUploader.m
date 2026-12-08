@@ -40,6 +40,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     dispatch_queue_t _queue;
     NSMutableArray<NSMutableDictionary *> *_jobs;
     BOOL _isSending;
+    BOOL _isStopped;
     NSUInteger _generation;
 }
 
@@ -102,6 +103,9 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
 
     dispatch_async(_queue, ^
     {
+        if (self->_isStopped)
+            return;
+
         while (self->_jobs.count >= kCountlySRMaxJobs)
         {
             // the oldest waiting chunk makes room, unless it is the one being sent
@@ -120,12 +124,19 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     });
 }
 
-- (void)removeAll
+- (void)stopRemovingChunks:(BOOL)removeChunks
 {
     dispatch_async(_queue, ^
     {
+        self->_isStopped = YES;
         self->_generation++;
         self->_isSending = NO;
+        if (!removeChunks)
+        {
+            [self->_jobs removeAllObjects];
+            return;
+        }
+
         while (self->_jobs.count)
             [self forgetJobAtIndex:0];
     });
@@ -256,7 +267,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
 /// Sends the first waiting chunk, unless one is being sent. Upload queue only.
 - (void)sendNext
 {
-    if (_isSending || !_jobs.count)
+    if (_isStopped || _isSending || !_jobs.count)
         return;
 
     _isSending = YES;

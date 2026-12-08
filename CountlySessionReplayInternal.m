@@ -299,9 +299,9 @@ static long long CountlySRNow(void)
     [center addObserver:self selector:@selector(applicationWillTerminate:) name:UIApplicationWillTerminateNotification object:nil];
 }
 
-- (void)resetInstance
+- (void)resetInstance:(BOOL)clearStorage
 {
-    CLY_LOG_I(@"%s resetting the session replay state", __FUNCTION__);
+    CLY_LOG_I(@"%s resetting the session replay state, clearStorage: [%@]", __FUNCTION__, clearStorage ? @"YES" : @"NO");
     [NSNotificationCenter.defaultCenter removeObserver:self];
     CountlyRunOnMainThread(^
     {
@@ -312,7 +312,7 @@ static long long CountlySRNow(void)
         self->_studyEndedIdle = NO;
         self->_settings = nil;
         self->_lastRecordingID = nil;
-        // chunks waiting on disk are sent by the next start
+        [self->_uploader stopRemovingChunks:clearStorage];
         self->_uploader = nil;
     });
 }

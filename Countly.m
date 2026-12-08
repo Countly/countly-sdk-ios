@@ -1691,7 +1691,7 @@ static dispatch_once_t onceToken;
 
 #if (TARGET_OS_IOS)
     // before the singletons it reads go
-    [CountlySessionReplayInternal.sharedInstance resetInstance];
+    [CountlySessionReplayInternal.sharedInstance resetInstance:clearStorage];
 #endif
     [CountlyConsentManager.sharedInstance resetInstance];
     [CountlyLocationManager.sharedInstance resetInstance];

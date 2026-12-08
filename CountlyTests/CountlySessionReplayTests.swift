@@ -289,6 +289,49 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         XCTAssertEqual((replay.value(forKey: "buffer") as? [Any])?.count, 1, "keeps what it reads from now on")
     }
 
+    // MARK: - Waiting chunks
+
+    /// The waiting chunks an uploader keeps in a directory.
+    private func chunkFiles(_ directory: URL) -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "srjob" }
+    }
+
+    /// Queues a small chunk of one recording.
+    private func addChunk(_ uploader: CountlySessionReplayUploader, sequence: Int) {
+        uploader.addChunk(Data([1, 2, 3]), deviceID: "device", recordingID: "r1", stream: "s1", sequence: sequence, isFinal: false, chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"])
+    }
+
+    func test_uploader_stoppedWithRemovalDeletesWaitingChunksAndTakesNoMore() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let uploader = CountlySessionReplayUploader(directory: directory)
+
+        addChunk(uploader, sequence: 0)
+        XCTAssertTrue(TestUtils.waitUntil("the chunk is on disk") { chunkFiles(directory).count == 1 })
+
+        uploader.stopRemovingChunks(true)
+        XCTAssertTrue(TestUtils.waitUntil("the chunk is deleted") { chunkFiles(directory).isEmpty })
+
+        addChunk(uploader, sequence: 1)
+        TestUtils.waitUntil("a chunk after the stop is not kept", timeout: 0.5) { !chunkFiles(directory).isEmpty }
+        XCTAssertTrue(chunkFiles(directory).isEmpty)
+    }
+
+    func test_uploader_stoppedWithoutRemovalKeepsWaitingChunksForTheNextStart() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let uploader = CountlySessionReplayUploader(directory: directory)
+
+        addChunk(uploader, sequence: 0)
+        XCTAssertTrue(TestUtils.waitUntil("the chunk is on disk") { chunkFiles(directory).count == 1 })
+
+        uploader.stopRemovingChunks(false)
+        addChunk(uploader, sequence: 1)
+        TestUtils.waitUntil("a chunk after the stop is not kept", timeout: 0.5) { chunkFiles(directory).count > 1 }
+        XCTAssertEqual(chunkFiles(directory).count, 1)
+    }
+
     // MARK: - Reading the screen
 
     private func node(_ frame: [Any], id: Int) -> [Any]? {

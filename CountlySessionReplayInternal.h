@@ -35,7 +35,9 @@ extern NSString* const kCountlySRSettingStudy;
 
 /// Reads the developer's choices when the SDK starts. Recording waits for the consent and the behavior settings.
 - (void)startWithConfig:(CountlySessionReplayConfig *)config;
-- (void)resetInstance;
+/// Stops recording and forgets the state of this run, for a halt. The chunks waiting to be sent are deleted when
+/// @c clearStorage is set, and kept on disk for the next start otherwise.
+- (void)resetInstance:(BOOL)clearStorage;
 
 /// Starts or stops recording to match the consent, the behavior settings and the app state. Can be called on any thread.
 - (void)ensureCapture;

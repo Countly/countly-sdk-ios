@@ -26,8 +26,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// @param meta the fields of the recording, the same for each of its chunks
 - (void)addChunk:(NSData *)chunk deviceID:(nullable NSString *)deviceID recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta;
 
-/// Drops every waiting chunk, also from disk.
-- (void)removeAll;
+/// Stops sending and takes no more chunks. With @c removeChunks the waiting chunks are deleted, also from disk; without
+/// it they stay on disk for the uploader of the next start.
+- (void)stopRemovingChunks:(BOOL)removeChunks;
 
 /// How long to wait before the next try, in seconds, for what the server answered. 0 means the chunk is done and
 /// a negative value that the recording is refused and its waiting chunks are dropped.
