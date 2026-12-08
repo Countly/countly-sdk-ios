@@ -276,6 +276,19 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "records again once tracking is back")
     }
 
+    func test_settings_strictMaskingDropsTheChunksKeptWithText() {
+        let config = startRecording([:])
+        let replay = CountlySessionReplayInternal.sharedInstance()
+        replay.seal()
+        XCTAssertEqual((replay.value(forKey: "buffer") as? [Any])?.count, 1)
+
+        applyBehaviorSettings(["rec_mask": "strict"], config: config)
+        XCTAssertEqual((replay.value(forKey: "buffer") as? [Any])?.count, 0)
+
+        replay.seal()
+        XCTAssertEqual((replay.value(forKey: "buffer") as? [Any])?.count, 1, "keeps what it reads from now on")
+    }
+
     // MARK: - Reading the screen
 
     private func node(_ frame: [Any], id: Int) -> [Any]? {

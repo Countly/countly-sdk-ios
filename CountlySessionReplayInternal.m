@@ -416,7 +416,11 @@ static long long CountlySRNow(void)
     if (!_isCapturing)
         [self startCapture];
 
-    _recorder.maskAllText = [_settings[kCountlySRSettingMaskAllText] boolValue];
+    BOOL maskAllText = [_settings[kCountlySRSettingMaskAllText] boolValue];
+    if (maskAllText && !_recorder.maskAllText)
+        [self dropFramesWithUnmaskedText];
+
+    _recorder.maskAllText = maskAllText;
     if (!_isBufferWanted)
         [_buffer removeAllObjects];
 
@@ -448,6 +452,21 @@ static long long CountlySRNow(void)
     [NSRunLoop.mainRunLoop addTimer:_sealTimer forMode:NSRunLoopCommonModes];
 }
 
+/// Masks every text from now on and drops the frames read before, which show it: the kept chunks, the chunks of the
+/// open triggered recordings and the current chunk, which starts again with a masked keyframe.
+- (void)dropFramesWithUnmaskedText
+{
+    CLY_LOG_D(@"%s every text is masked from now on, the frames read before are dropped, keptChunkCount: [%lu], openRecordingCount: [%lu]", __FUNCTION__, (unsigned long)_buffer.count, (unsigned long)_triggeredRecordings.count);
+
+    _recorder.maskAllText = YES;
+    [_buffer removeAllObjects];
+    for (NSMutableDictionary* recording in _triggeredRecordings)
+        [(NSMutableArray *)recording[@"chunks"] removeAllObjects];
+
+    [self beginChunk];
+}
+
+/// Stops reading the screen and drops what is kept in memory: the buffer, the open recordings and the current chunk.
 - (void)stopCapture
 {
     if (_isCapturing)
