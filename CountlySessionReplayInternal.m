@@ -1100,7 +1100,8 @@ static long long CountlySRNow(void)
 /// Records a tap as an event while a study that collects interactions is recording.
 - (void)recordTapAt:(CGPoint)point onView:(UIView *)view at:(long long)timestamp
 {
-    if (!_studyRecording || ![_studyRecording[@"studyAnswer"][@"ia"] boolValue])
+    id collectsInteractions = _studyRecording[@"studyAnswer"][@"ia"];
+    if (!_studyRecording || ![collectsInteractions isKindOfClass:NSNumber.class] || ![collectsInteractions boolValue])
         return;
 
     UIView* target = [self actionTargetOfView:view];

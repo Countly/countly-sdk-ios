@@ -233,6 +233,33 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         return config
     }
 
+    /// The tap events in the event queue.
+    private func actionEvents() -> [CountlyEvent] {
+        return (TestUtils.getCurrentEQ() ?? []).filter { $0.key == "[CLY]_action" }
+    }
+
+    /// A study answer that runs for another hour, with the given interaction flag.
+    private func studyAnswer(collectsInteractions: Any) -> [String: Any] {
+        let until = Int64(Date().timeIntervalSince1970 * 1000) + 3_600_000
+        return ["id": "study1", "until": until, "ia": collectsInteractions]
+    }
+
+    func test_study_anInteractionFlagOfAnotherTypeCollectsNoTapsAndNeverCrashes() {
+        startRecording(["rec_st": studyAnswer(collectsInteractions: NSNull())])
+        XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the study records")
+
+        CountlySessionReplayInternal.sharedInstance().recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 1)
+        XCTAssertTrue(actionEvents().isEmpty)
+    }
+
+    func test_study_collectsTapsWhenItAsksForThem() {
+        startRecording(["rec_st": studyAnswer(collectsInteractions: true)])
+
+        CountlySessionReplayInternal.sharedInstance().recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 1)
+        XCTAssertEqual(actionEvents().count, 1)
+        XCTAssertEqual(actionEvents().first?.segmentation?["type"] as? String, "click")
+    }
+
     // MARK: - Reading the screen
 
     private func node(_ frame: [Any], id: Int) -> [Any]? {
