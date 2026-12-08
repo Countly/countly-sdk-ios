@@ -899,6 +899,7 @@ static long long CountlySRNow(void)
 
     CountlySessionReplayUploader* uploader = _uploader;
     NSString* stream = _stream;
+    NSString* deviceID = CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary ? nil : CountlyDeviceInfo.sharedInstance.deviceID;
     dispatch_async(_packQueue, ^
     {
         NSData* packed = [[NSJSONSerialization dataWithJSONObject:envelope options:0 error:nil] cly_gzipCompressed];
@@ -908,7 +909,7 @@ static long long CountlySRNow(void)
             return;
         }
 
-        [uploader addChunk:packed recordingID:recording[@"rid"] stream:stream sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:meta];
+        [uploader addChunk:packed deviceID:deviceID recordingID:recording[@"rid"] stream:stream sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:meta];
     });
 }
 

@@ -80,7 +80,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     return -1;
 }
 
-- (void)addChunk:(NSData *)chunk recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta
+- (void)addChunk:(NSData *)chunk deviceID:(NSString *)deviceID recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta
 {
     NSData* metaData = [NSJSONSerialization dataWithJSONObject:meta options:0 error:nil];
     if (!chunk.length || !metaData)
@@ -97,8 +97,8 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     job[kCountlySRJobChunk] = chunk;
     job[kCountlySRJobCreated] = @((long long)(NSDate.date.timeIntervalSince1970 * 1000));
     // the chunk belongs to the user who was recorded, also when the device ID changes before it is sent
-    if (!CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary && CountlyDeviceInfo.sharedInstance.deviceID)
-        job[kCountlySRJobDeviceID] = CountlyDeviceInfo.sharedInstance.deviceID;
+    if (deviceID.length)
+        job[kCountlySRJobDeviceID] = deviceID;
 
     dispatch_async(_queue, ^
     {
