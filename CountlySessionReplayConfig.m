@@ -5,10 +5,10 @@
 // Please visit www.count.ly for more information.
 
 #import "CountlyCommon.h"
+#import "CountlySessionReplayConfig.h"
 
 @interface CountlySessionReplayConfig ()
 #if (TARGET_OS_IOS)
-@property (nonatomic) BOOL sessionReplayEnabled;
 @property (nonatomic) BOOL textMaskingEnabled;
 #endif
 @end
@@ -16,16 +16,6 @@
 @implementation CountlySessionReplayConfig
 
 #if (TARGET_OS_IOS)
-- (void)enableSessionReplay
-{
-    _sessionReplayEnabled = YES;
-}
-
-- (BOOL)getEnableSessionReplay
-{
-    return _sessionReplayEnabled;
-}
-
 - (void)enableTextMasking
 {
     _textMaskingEnabled = YES;

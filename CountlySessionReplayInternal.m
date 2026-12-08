@@ -9,7 +9,6 @@
 #import "CountlySessionReplayRecorder.h"
 #import "CountlySessionReplayUploader.h"
 
-NSString* const kCountlyReservedEventRecordingStart = @"[CLY]_recording_start";
 NSString* const kCountlyReservedEventAction = @"[CLY]_action";
 
 NSString* const kCountlySRSettingEnabled = @"enabled";
@@ -280,15 +279,47 @@ static long long CountlySRNow(void)
 
 #pragma mark - Start and stop
 
-- (void)startWithConfig:(CountlySessionReplayConfig *)config
+- (void)enableWithConfig:(CountlySessionReplayConfig *)config
 {
-    _isEnabledByDeveloper = config.getEnableSessionReplay;
-    _maskAllTextByDeveloper = config.getEnableTextMasking;
-    _isStopped = NO;
-    if (!_isEnabledByDeveloper)
-        return;
+    BOOL maskAllText = config.getEnableTextMasking;
+    CountlyRunOnMainThread(^
+    {
+        if (self->_isEnabledByDeveloper)
+        {
+            CLY_LOG_W(@"%s omitting the call, session replay is already enabled", __FUNCTION__);
+            return;
+        }
 
-    CLY_LOG_D(@"%s session replay is enabled, maskAllText: [%@]", __FUNCTION__, _maskAllTextByDeveloper ? @"YES" : @"NO");
+        self->_isEnabledByDeveloper = YES;
+        self->_maskAllTextByDeveloper = maskAllText;
+        self->_isStopped = NO;
+        CLY_LOG_D(@"%s session replay is enabled, maskAllText: [%@]", __FUNCTION__, maskAllText ? @"YES" : @"NO");
+        CountlySessionReplayHooksRegister(self);
+
+        // the SDK started before: prepare now what its start would have prepared
+        if (CountlyCommon.sharedInstance.hasStarted)
+        {
+            [self prepareForRecording];
+            [self applyCaptureState];
+        }
+    });
+}
+
+- (void)sdkDidStart
+{
+    CountlyRunOnMainThread(^
+    {
+        if (self->_isEnabledByDeveloper)
+            [self prepareForRecording];
+    });
+}
+
+/// Makes what recording needs while the SDK runs: the uploader, which also sends the chunks an earlier run left, and
+/// the app state observers. Main thread only.
+- (void)prepareForRecording
+{
+    if (_uploader)
+        return;
 
     NSURL* directory = [[CountlyPersistency.sharedInstance storageDirectoryURL] URLByAppendingPathComponent:@"CountlySessionReplay" isDirectory:YES];
     _uploader = [CountlySessionReplayUploader.alloc initWithDirectory:directory];
@@ -915,7 +946,7 @@ static long long CountlySRNow(void)
 
 #pragma mark - Triggers
 
-- (void)onEventRecorded:(NSString *)key segmentation:(NSDictionary *)segmentation
+- (void)eventRecorded:(NSString *)key segmentation:(NSDictionary *)segmentation
 {
     if (!_isEnabledByDeveloper || [key isEqualToString:kCountlyReservedEventRecordingStart] || [key isEqualToString:kCountlyReservedEventAction])
         return;
@@ -953,7 +984,7 @@ static long long CountlySRNow(void)
     });
 }
 
-- (void)onErrorRecorded:(BOOL)isFatal
+- (void)errorRecorded:(BOOL)isFatal
 {
     if (!_isEnabledByDeveloper)
         return;

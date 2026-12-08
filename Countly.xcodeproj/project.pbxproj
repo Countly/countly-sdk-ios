@@ -46,8 +46,8 @@
 		399117D22C69F73D00DC4C66 /* CountlyContentBuilderInternal.h in Headers */ = {isa = PBXBuildFile; fileRef = 399117CE2C69F73D00DC4C66 /* CountlyContentBuilderInternal.h */; };
 		399117D32C69F73D00DC4C66 /* CountlyContentBuilderInternal.m in Sources */ = {isa = PBXBuildFile; fileRef = 399117CF2C69F73D00DC4C66 /* CountlyContentBuilderInternal.m */; };
 		399117D42C69F73D00DC4C66 /* CountlyContentBuilder.h in Headers */ = {isa = PBXBuildFile; fileRef = 399117D02C69F73D00DC4C66 /* CountlyContentBuilder.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		0828210B18F52BEF3DAAA0EB /* CountlySessionReplay.h in Headers */ = {isa = PBXBuildFile; fileRef = 74A2CADA6173B0581B452601 /* CountlySessionReplay.h */; settings = {ATTRIBUTES = (Public, ); }; };
-		4463741FC0EEF1326BC77AB7 /* CountlySessionReplayConfig.h in Headers */ = {isa = PBXBuildFile; fileRef = 7347A55CE0E8D0210C894D03 /* CountlySessionReplayConfig.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		0828210B18F52BEF3DAAA0EB /* CountlySessionReplay.h in Headers */ = {isa = PBXBuildFile; fileRef = 74A2CADA6173B0581B452601 /* CountlySessionReplay.h */; };
+		4463741FC0EEF1326BC77AB7 /* CountlySessionReplayConfig.h in Headers */ = {isa = PBXBuildFile; fileRef = 7347A55CE0E8D0210C894D03 /* CountlySessionReplayConfig.h */; };
 		44762DEB798D01B7ABAD6C31 /* CountlySessionReplayInternal.h in Headers */ = {isa = PBXBuildFile; fileRef = B674A74E55D58EBAA0CAF246 /* CountlySessionReplayInternal.h */; };
 		2D96302F6789A7E45FAC87B8 /* CountlySessionReplayRecorder.h in Headers */ = {isa = PBXBuildFile; fileRef = AD68E16D75AABC436FFB3007 /* CountlySessionReplayRecorder.h */; };
 		0F70DF54B6F2711C0FC78514 /* CountlySessionReplayUploader.h in Headers */ = {isa = PBXBuildFile; fileRef = 64B338303F5529C01C276503 /* CountlySessionReplayUploader.h */; };
@@ -56,6 +56,8 @@
 		A02B0A3907751719BD5FA70E /* CountlySessionReplayInternal.m in Sources */ = {isa = PBXBuildFile; fileRef = 88C40A65D3178C12043ED377 /* CountlySessionReplayInternal.m */; };
 		385611EBA143605C3D3D02B9 /* CountlySessionReplayRecorder.m in Sources */ = {isa = PBXBuildFile; fileRef = 23AE685F661713541A6E09E4 /* CountlySessionReplayRecorder.m */; };
 		149FCD5845F46369B7951E8B /* CountlySessionReplayUploader.m in Sources */ = {isa = PBXBuildFile; fileRef = 628F9E0331BD5A167E4DC257 /* CountlySessionReplayUploader.m */; };
+		75709989FE0584970BD01352 /* CountlySessionReplayHooks.h in Headers */ = {isa = PBXBuildFile; fileRef = E67C51198590732B523D8A8D /* CountlySessionReplayHooks.h */; };
+		8929EF07C86DAD651A27B3B7 /* CountlySessionReplayHooks.m in Sources */ = {isa = PBXBuildFile; fileRef = 4B03F242B9EF67D2894B97CF /* CountlySessionReplayHooks.m */; };
 		39911B672B457DBB00AC053C /* Resettable.h in Headers */ = {isa = PBXBuildFile; fileRef = 39911B662B457DB500AC053C /* Resettable.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		39924ECE2BEBD0B700139F91 /* CountlyCrashesConfig.h in Headers */ = {isa = PBXBuildFile; fileRef = 39924ECD2BEBD0B700139F91 /* CountlyCrashesConfig.h */; settings = {ATTRIBUTES = (Public, ); }; };
 		39924ED02BEBD0D400139F91 /* CountlyCrashesConfig.m in Sources */ = {isa = PBXBuildFile; fileRef = 39924ECF2BEBD0D400139F91 /* CountlyCrashesConfig.m */; };
@@ -202,6 +204,8 @@
 		88C40A65D3178C12043ED377 /* CountlySessionReplayInternal.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CountlySessionReplayInternal.m; sourceTree = "<group>"; };
 		23AE685F661713541A6E09E4 /* CountlySessionReplayRecorder.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CountlySessionReplayRecorder.m; sourceTree = "<group>"; };
 		628F9E0331BD5A167E4DC257 /* CountlySessionReplayUploader.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CountlySessionReplayUploader.m; sourceTree = "<group>"; };
+		E67C51198590732B523D8A8D /* CountlySessionReplayHooks.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = CountlySessionReplayHooks.h; sourceTree = "<group>"; };
+		4B03F242B9EF67D2894B97CF /* CountlySessionReplayHooks.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CountlySessionReplayHooks.m; sourceTree = "<group>"; };
 		39911B662B457DB500AC053C /* Resettable.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Resettable.h; sourceTree = "<group>"; };
 		39924ECD2BEBD0B700139F91 /* CountlyCrashesConfig.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyCrashesConfig.h; sourceTree = "<group>"; };
 		39924ECF2BEBD0D400139F91 /* CountlyCrashesConfig.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyCrashesConfig.m; sourceTree = "<group>"; };
@@ -385,6 +389,8 @@
 				23AE685F661713541A6E09E4 /* CountlySessionReplayRecorder.m */,
 				64B338303F5529C01C276503 /* CountlySessionReplayUploader.h */,
 				628F9E0331BD5A167E4DC257 /* CountlySessionReplayUploader.m */,
+				E67C51198590732B523D8A8D /* CountlySessionReplayHooks.h */,
+				4B03F242B9EF67D2894B97CF /* CountlySessionReplayHooks.m */,
 				3903429B2C8051B400238C96 /* CountlyExperimentalConfig.h */,
 				3903429C2C8051C700238C96 /* CountlyExperimentalConfig.m */,
 				39924ED72BEBD22100139F91 /* CountlyCrashData.h */,
@@ -525,6 +531,7 @@
 				44762DEB798D01B7ABAD6C31 /* CountlySessionReplayInternal.h in Headers */,
 				2D96302F6789A7E45FAC87B8 /* CountlySessionReplayRecorder.h in Headers */,
 				0F70DF54B6F2711C0FC78514 /* CountlySessionReplayUploader.h in Headers */,
+				75709989FE0584970BD01352 /* CountlySessionReplayHooks.h in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -713,6 +720,7 @@
 				A02B0A3907751719BD5FA70E /* CountlySessionReplayInternal.m in Sources */,
 				385611EBA143605C3D3D02B9 /* CountlySessionReplayRecorder.m in Sources */,
 				149FCD5845F46369B7951E8B /* CountlySessionReplayUploader.m in Sources */,
+				8929EF07C86DAD651A27B3B7 /* CountlySessionReplayHooks.m in Sources */,
 				3B20A9D12245228700E3D7AE /* CountlyConfig.m in Sources */,
 				1A9027FE2AB197B50044EBCF /* CountlyExperimentInformation.m in Sources */,
 				39924ED62BEBD20F00139F91 /* CountlyCrashData.m in Sources */,

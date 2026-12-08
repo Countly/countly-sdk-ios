@@ -601,9 +601,7 @@ static dispatch_once_t onceToken;
         CLY_LOG_D(@"%s consent cancelled, feature: [%@], session replay will stop recording", __FUNCTION__, CLYConsentSessionReplay);
     }
 
-#if (TARGET_OS_IOS)
-    [CountlySessionReplayInternal.sharedInstance consentChanged:consentForSessionReplay];
-#endif
+    [CountlySessionReplayHooksCurrent() consentChanged:consentForSessionReplay];
 }
 
 - (void)setConsentForContent:(BOOL)consentForContent

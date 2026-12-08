@@ -9,6 +9,7 @@
 #import "CountlyWebViewManager.h"
 #import "CountlyWebViewManager+Tests.h"
 #import "PassThroughBackgroundView.h"
+#import "CountlySessionReplay.h"
 #import "CountlySessionReplayInternal.h"
 #import "CountlySessionReplayInternal+Tests.h"
 #import "CountlySessionReplayRecorder.h"

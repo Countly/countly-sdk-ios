@@ -6,10 +6,10 @@
 
 #import <Foundation/Foundation.h>
 #import "CountlySessionReplayConfig.h"
+#import "CountlySessionReplayHooks.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
-extern NSString* const kCountlyReservedEventRecordingStart;
 extern NSString* const kCountlyReservedEventAction;
 
 extern NSString* const kCountlySRSettingEnabled;
@@ -27,27 +27,15 @@ extern NSString* const kCountlySRSettingMaskAllText;
 extern NSString* const kCountlySRSettingStudy;
 
 /// Decides when the screen is recorded and what becomes a recording: the last seconds kept for a trigger, and the
-/// recordings of a Behaviour study the server put this user in.
-@interface CountlySessionReplayInternal : NSObject
+/// recordings of a Behaviour study the server put this user in. The SDK reaches it through the hooks it registers.
 #if (TARGET_OS_IOS)
-/// The session replay state of the SDK, there also before the SDK starts.
+@interface CountlySessionReplayInternal : NSObject <CountlySessionReplayHooks>
+/// The session replay state of the app, there also before the SDK starts.
 + (instancetype)sharedInstance;
 
-/// Reads the developer's choices when the SDK starts. Recording waits for the consent and the behavior settings.
-- (void)startWithConfig:(CountlySessionReplayConfig *)config;
-/// Stops recording and forgets the state of this run, for a halt. The chunks waiting to be sent are deleted when
-/// @c clearStorage is set, and kept on disk for the next start otherwise.
-- (void)resetInstance:(BOOL)clearStorage;
-
-/// Starts or stops recording to match the consent, the behavior settings and the app state. Can be called on any thread.
-- (void)ensureCapture;
-/// Starts recording when the session replay consent is given; stops it and drops what is kept in memory when the consent is withdrawn.
-- (void)consentChanged:(BOOL)given;
-
-/// Checks a recorded event or view against the recording triggers. Can be called on any thread.
-- (void)onEventRecorded:(NSString *)key segmentation:(nullable NSDictionary *)segmentation;
-/// Checks an error the app recorded against the recording triggers. Can be called on any thread.
-- (void)onErrorRecorded:(BOOL)isFatal;
+/// Turns Session Replay on with the developer's choices and registers it with the SDK, before or after the SDK starts.
+/// Recording waits for the consent and the behavior settings.
+- (void)enableWithConfig:(nullable CountlySessionReplayConfig *)config;
 
 /// Lets recording start again after @c stop.
 - (void)start;
@@ -66,7 +54,10 @@ extern NSString* const kCountlySRSettingStudy;
 + (BOOL)name:(NSString *)name matchesScopePattern:(NSString *)pattern;
 /// A random ID: the prefix followed by 24 hexadecimal digits, for streams and recordings.
 + (NSString *)randomIDWithPrefix:(NSString *)prefix;
-#endif
 @end
+#else
+@interface CountlySessionReplayInternal : NSObject
+@end
+#endif
 
 NS_ASSUME_NONNULL_END

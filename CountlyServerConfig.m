@@ -735,11 +735,9 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
 
     [self revertSettingsMissingFrom:dictionary];
 
-#if (TARGET_OS_IOS)
     // session replay also follows the tracking switch, so it reads the settings once all of them are applied
     if (CountlyCommon.sharedInstance.hasFinishedInit)
-        [CountlySessionReplayInternal.sharedInstance ensureCapture];
-#endif
+        [CountlySessionReplayHooksCurrent() ensureCapture];
 
     // Update the config dictionary with cleaned values
     serverConfig[kRConfig] = dictionary;

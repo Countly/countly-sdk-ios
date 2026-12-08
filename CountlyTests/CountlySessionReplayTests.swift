@@ -15,14 +15,6 @@ import XCTest
 /// as a scene of nodes placed relative to their parents.
 final class CountlySessionReplayTests: CountlyBaseTestCase {
 
-    override func tearDownWithError() throws {
-        try super.tearDownWithError()
-        // every configuration shares one session replay config, and turning it on has no public way back
-        let shared = CountlyConfig().sessionReplay()
-        shared.setValue(false, forKey: "sessionReplayEnabled")
-        shared.setValue(false, forKey: "textMaskingEnabled")
-    }
-
     // MARK: - Settings
 
     func test_settings_defaultsWithoutBehaviorSettings() {
@@ -208,12 +200,12 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
 
         XCTAssertTrue(CountlyConsentManager.sharedInstance().consentForSessionReplay)
         XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
-        XCTAssertNil(Countly.sharedInstance().sessionReplay().sendRecording(withReason: "test"))
+        XCTAssertNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
     }
 
     func test_interface_isThereBeforeStartAndIgnoresItsCalls() {
         let view = UIView()
-        let sessionReplay: CountlySessionReplay? = Countly.sharedInstance().sessionReplay()
+        let sessionReplay: CountlySessionReplay? = CountlySessionReplay.sharedInstance()
         XCTAssertNotNil(sessionReplay)
 
         sessionReplay?.maskView(view)
@@ -222,8 +214,22 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         XCTAssertNil(sessionReplay?.sendRecording(withReason: "before start"))
 
         startRecording([:])
-        Countly.sharedInstance().sessionReplay().maskView(view)
+        CountlySessionReplay.sharedInstance().maskView(view)
         XCTAssertTrue(CountlySessionReplayRecorder.isViewMasked(view))
+    }
+
+    func test_enable_afterTheSDKStartedRecordsAtOnce() {
+        let config = TestUtils.createBaseConfig()
+        config.requiresConsent = false
+        config.consents = [CLYConsent.sessionReplay]
+        Countly.sharedInstance().start(with: config)
+        XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
+
+        CountlySessionReplay.sharedInstance().enable(with: nil)
+        XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
+
+        CountlySessionReplay.sharedInstance().enable(with: nil)
+        XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "a second call changes nothing")
     }
 
     // MARK: - Recording with behavior settings
@@ -234,7 +240,7 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = false
         config.consents = [CLYConsent.sessionReplay]
-        config.sessionReplay().enableSessionReplay()
+        CountlySessionReplay.sharedInstance().enable(with: nil)
         let settings = try! JSONSerialization.data(withJSONObject: ["v": 1, "t": 1, "c": behaviorSettings])
         config.sdkBehaviorSettings = String(decoding: settings, as: UTF8.self)
         Countly.sharedInstance().start(with: config)

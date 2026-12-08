@@ -32,7 +32,6 @@ CountlyExperimentalConfig *experimental = nil;
 
 #if (TARGET_OS_IOS)
 CountlyContentConfig *content = nil;
-CountlySessionReplayConfig *sessionReplay = nil;
 #endif
 
 //NOTE: Device ID options
@@ -121,13 +120,6 @@ CLYDeviceIDType const CLYDeviceIDTypeNSUUID     = @"CLYDeviceIDTypeNSUUID";
         content = CountlyContentConfig.new;
     }
     return content;
-}
-
-- (nonnull CountlySessionReplayConfig *)sessionReplay {
-    if (sessionReplay == nil) {
-        sessionReplay = CountlySessionReplayConfig.new;
-    }
-    return sessionReplay;
 }
 #endif
 

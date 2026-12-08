@@ -12,7 +12,6 @@
 #import "CountlySDKLimitsConfig.h"
 #import "CountlyExperimentalConfig.h"
 #import "CountlyContentConfig.h"
-#import "CountlySessionReplayConfig.h"
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION || TARGET_OS_TV )
 #import <UIKit/UIKit.h>
@@ -652,13 +651,6 @@ typedef enum : NSUInteger
  * @discussion Content configurations for developer to interact with SDK.
  */
 - (CountlyContentConfig *) content;
-
-/**
- * This is an experimental feature and it can have breaking changes
- * Variable to access session replay configurations.
- * @discussion Session replay configurations for developer to interact with SDK.
- */
-- (CountlySessionReplayConfig *) sessionReplay;
 #endif
 
 /**
