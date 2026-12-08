@@ -230,7 +230,6 @@ final class CountlySessionReplaySwiftUITests: CountlySessionReplayTestCase {
     }
 }
 
-
 /// Stand-ins for the classes SwiftUI uses, which the recorder knows by the end of their names.
 private final class FakeUIHostingView: UIView {}
 private final class CGDrawingLayer: CALayer {}
