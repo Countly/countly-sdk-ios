@@ -203,6 +203,36 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         XCTAssertNil(Countly.sharedInstance().sessionReplay().sendRecording(withReason: "test"))
     }
 
+    func test_interface_isThereBeforeStartAndIgnoresItsCalls() {
+        let view = UIView()
+        let sessionReplay: CountlySessionReplay? = Countly.sharedInstance().sessionReplay()
+        XCTAssertNotNil(sessionReplay)
+
+        sessionReplay?.maskView(view)
+        sessionReplay?.blockView(view)
+        XCTAssertFalse(CountlySessionReplayRecorder.isViewMasked(view), "ignored before the SDK starts")
+        XCTAssertNil(sessionReplay?.sendRecording(withReason: "before start"))
+
+        startRecording([:])
+        Countly.sharedInstance().sessionReplay().maskView(view)
+        XCTAssertTrue(CountlySessionReplayRecorder.isViewMasked(view))
+    }
+
+    // MARK: - Recording with behavior settings
+
+    /// Starts the SDK with session replay on, its consent given and the given behavior settings.
+    @discardableResult
+    private func startRecording(_ behaviorSettings: [String: Any]) -> CountlyConfig {
+        let config = TestUtils.createBaseConfig()
+        config.requiresConsent = false
+        config.consents = [CLYConsent.sessionReplay]
+        config.sessionReplay().enableSessionReplay()
+        let settings = try! JSONSerialization.data(withJSONObject: ["v": 1, "t": 1, "c": behaviorSettings])
+        config.sdkBehaviorSettings = String(decoding: settings, as: UTF8.self)
+        Countly.sharedInstance().start(with: config)
+        return config
+    }
+
     // MARK: - Reading the screen
 
     private func node(_ frame: [Any], id: Int) -> [Any]? {

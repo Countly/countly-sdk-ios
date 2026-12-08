@@ -13,6 +13,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface CountlySessionReplay : NSObject
 #if (TARGET_OS_IOS)
+/**
+ * The Session Replay interface. Reach it through @c [Countly.sharedInstance sessionReplay]. Its calls are ignored with a
+ * warning until the SDK starts.
+ */
 + (instancetype)sharedInstance;
 
 /**
@@ -39,15 +43,29 @@ NS_ASSUME_NONNULL_BEGIN
 /**
  * This is an experimental feature and it can have breaking changes.
  * Hides the text of a view and of the views inside it in recordings. The view is still drawn.
+ * @param view The view to mask. A nil view is ignored with a warning.
  */
 - (void)maskView:(UIView *)view;
+
+/**
+ * This is an experimental feature and it can have breaking changes.
+ * Records the text of a view masked with @c maskView: again. A view inside a masked view stays masked.
+ * @param view The view to unmask. A nil view is ignored with a warning.
+ */
 - (void)unmaskView:(UIView *)view;
 
 /**
  * This is an experimental feature and it can have breaking changes.
  * Replaces a view and everything inside it with an empty box in recordings.
+ * @param view The view to block. A nil view is ignored with a warning.
  */
 - (void)blockView:(UIView *)view;
+
+/**
+ * This is an experimental feature and it can have breaking changes.
+ * Records a view blocked with @c blockView: again. A view inside a blocked view stays blocked.
+ * @param view The view to unblock. A nil view is ignored with a warning.
+ */
 - (void)unblockView:(UIView *)view;
 #endif
 @end

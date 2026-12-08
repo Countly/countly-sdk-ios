@@ -13,9 +13,6 @@
 #if (TARGET_OS_IOS)
 + (instancetype)sharedInstance
 {
-    if (!CountlyCommon.sharedInstance.hasStarted)
-        return nil;
-
     static CountlySessionReplay* s_sharedInstance = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{s_sharedInstance = self.new;});
@@ -25,24 +22,47 @@
 - (void)start
 {
     CLY_LOG_I(@"%s session replay is allowed to record again", __FUNCTION__);
+
+    if (!CountlyCommon.sharedInstance.hasStarted)
+    {
+        CLY_LOG_W(@"%s omitting the call, the SDK has not been started yet", __FUNCTION__);
+        return;
+    }
+
     [CountlySessionReplayInternal.sharedInstance start];
 }
 
 - (void)stop
 {
     CLY_LOG_I(@"%s session replay is stopped", __FUNCTION__);
+
+    if (!CountlyCommon.sharedInstance.hasStarted)
+    {
+        CLY_LOG_W(@"%s omitting the call, the SDK has not been started yet", __FUNCTION__);
+        return;
+    }
+
     [CountlySessionReplayInternal.sharedInstance stop];
 }
 
 - (NSString *)sendRecordingWithReason:(NSString *)reason
 {
     CLY_LOG_I(@"%s a recording is requested, reason: [%@]", __FUNCTION__, reason);
+
+    if (!CountlyCommon.sharedInstance.hasStarted)
+    {
+        CLY_LOG_W(@"%s omitting the call, the SDK has not been started yet", __FUNCTION__);
+        return nil;
+    }
+
     return [CountlySessionReplayInternal.sharedInstance sendRecordingWithReason:reason];
 }
 
 - (void)maskView:(UIView *)view
 {
-    if (!view)
+    CLY_LOG_I(@"%s masking a view in recordings, viewClass: [%@]", __FUNCTION__, view ? NSStringFromClass(view.class) : @"nil");
+
+    if (![self canMarkView:view caller:__FUNCTION__])
         return;
 
     CountlyRunOnMainThread(^{ [CountlySessionReplayRecorder setView:view masked:YES]; });
@@ -50,7 +70,9 @@
 
 - (void)unmaskView:(UIView *)view
 {
-    if (!view)
+    CLY_LOG_I(@"%s unmasking a view in recordings, viewClass: [%@]", __FUNCTION__, view ? NSStringFromClass(view.class) : @"nil");
+
+    if (![self canMarkView:view caller:__FUNCTION__])
         return;
 
     CountlyRunOnMainThread(^{ [CountlySessionReplayRecorder setView:view masked:NO]; });
@@ -58,7 +80,9 @@
 
 - (void)blockView:(UIView *)view
 {
-    if (!view)
+    CLY_LOG_I(@"%s blocking a view in recordings, viewClass: [%@]", __FUNCTION__, view ? NSStringFromClass(view.class) : @"nil");
+
+    if (![self canMarkView:view caller:__FUNCTION__])
         return;
 
     CountlyRunOnMainThread(^{ [CountlySessionReplayRecorder setView:view blocked:YES]; });
@@ -66,10 +90,31 @@
 
 - (void)unblockView:(UIView *)view
 {
-    if (!view)
+    CLY_LOG_I(@"%s unblocking a view in recordings, viewClass: [%@]", __FUNCTION__, view ? NSStringFromClass(view.class) : @"nil");
+
+    if (![self canMarkView:view caller:__FUNCTION__])
         return;
 
     CountlyRunOnMainThread(^{ [CountlySessionReplayRecorder setView:view blocked:NO]; });
+}
+
+/// Whether a mask or block call can mark the view: the SDK has started and a view is given. Logs why, under the
+/// caller's name, when it can not.
+- (BOOL)canMarkView:(UIView *)view caller:(const char *)caller
+{
+    if (!CountlyCommon.sharedInstance.hasStarted)
+    {
+        CLY_LOG_W(@"%s omitting the call, the SDK has not been started yet", caller);
+        return NO;
+    }
+
+    if (!view)
+    {
+        CLY_LOG_W(@"%s omitting the call, the view is nil", caller);
+        return NO;
+    }
+
+    return YES;
 }
 #endif
 @end
