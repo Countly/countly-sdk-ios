@@ -75,6 +75,10 @@
 - (NSDictionary *)retrieveContentTriggerGaps;
 - (void)storeContentTriggerGaps:(NSDictionary *)gaps;
 
+/// The day session replay last made a triggered recording on and how many it made that day, for its daily limit
+- (NSDictionary *)retrieveSessionReplayDay;
+- (void)storeSessionReplayDay:(NSDictionary *)day;
+
 - (NSDictionary *)retrieveHealthCheckTrackerState;
 - (void)storeHealthCheckTrackerState:(NSDictionary *)healthCheckTrackerState;
 
@@ -90,6 +94,9 @@
 - (void)storePLCrashCaptureSuppressedSince:(NSDate *)date;
 
 -(BOOL)isOldRequest:(NSString*) queryString;
+
+/// The directory the SDK keeps its files in.
+- (NSURL *)storageDirectoryURL;
 
 @property (nonatomic) NSUInteger eventSendThreshold;
 @property (nonatomic) NSUInteger storedRequestsLimit;

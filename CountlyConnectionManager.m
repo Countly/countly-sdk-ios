@@ -67,6 +67,7 @@ NSString* const kCountlyQSKeyUserDetails      = @"user_details";
 NSString* const kCountlyQSKeyCrash            = @"crash";
 NSString* const kCountlyQSKeyChecksum256      = @"checksum256";
 NSString* const kCountlyQSKeyConsent          = @"consent";
+NSString* const kCountlyQSKeyRecordingStream  = @"rsid";
 NSString* const kCountlyQSKeyAPM              = @"apm";
 NSString* const kCountlyQSKeyRemainingRequest = @"rr";
 NSString* const kCountlyQSSdkLogs              = @"sdk_logs";
@@ -1188,7 +1189,7 @@ static dispatch_once_t onceToken;
 /// The parameters every request carries, built for the given device ID and its type value.
 - (NSString *)queryEssentialsForDeviceID:(NSString *)deviceID deviceIDType:(NSUInteger)deviceIDType
 {
-    return [NSString stringWithFormat:@"%@=%@&%@=%@&%@=%d&%@=%lld&%@=%d&%@=%d&%@=%d&%@=%@&%@=%@",
+    NSString* essentials = [NSString stringWithFormat:@"%@=%@&%@=%@&%@=%d&%@=%lld&%@=%d&%@=%d&%@=%d&%@=%@&%@=%@",
         kCountlyQSKeyAppKey, self.appKey.cly_URLEscaped,
         kCountlyQSKeyDeviceID, deviceID.cly_URLEscaped,
         kCountlyQSKeyDeviceIDType, (int)deviceIDType,
@@ -1198,6 +1199,13 @@ static dispatch_once_t onceToken;
         kCountlyQSKeyTimeZone, (int)CountlyCommon.sharedInstance.timeZone,
         kCountlyQSKeySDKVersion, CountlyCommon.sharedInstance.SDKVersion,
         kCountlyQSKeySDKName, CountlyCommon.sharedInstance.SDKName];
+
+    // while the screen is recorded, a request names the recording stream it was made in
+    NSString* recordingStreamID = self.recordingStreamID;
+    if (recordingStreamID.length)
+        essentials = [essentials stringByAppendingFormat:@"&%@=%@", kCountlyQSKeyRecordingStream, recordingStreamID.cly_URLEscaped];
+
+    return essentials;
 }
 
 
@@ -1217,6 +1225,7 @@ static dispatch_once_t onceToken;
         kCountlyQSKeyDeviceID,
         kCountlyQSKeyDeviceIDOld,
         kCountlyQSKeyChecksum256,
+        kCountlyQSKeyRecordingStream,
     ];
 }
 

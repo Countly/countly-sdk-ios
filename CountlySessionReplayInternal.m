@@ -1,0 +1,1149 @@
+// CountlySessionReplayInternal.m
+//
+// This code is provided under the MIT License.
+//
+// Please visit www.count.ly for more information.
+
+#import "CountlyCommon.h"
+#import "CountlySessionReplayInternal.h"
+#import "CountlySessionReplayRecorder.h"
+#import "CountlySessionReplayUploader.h"
+
+NSString* const kCountlyReservedEventRecordingStart = @"[CLY]_recording_start";
+NSString* const kCountlyReservedEventAction = @"[CLY]_action";
+
+NSString* const kCountlySRSettingEnabled = @"enabled";
+NSString* const kCountlySRSettingSampleRate = @"sampleRate";
+NSString* const kCountlySRSettingWindow = @"window";
+NSString* const kCountlySRSettingAfter = @"after";
+NSString* const kCountlySRSettingMaxDuration = @"maxDuration";
+NSString* const kCountlySRSettingMaxBytes = @"maxBytes";
+NSString* const kCountlySRSettingMaxPerDay = @"maxPerDay";
+NSString* const kCountlySRSettingCrashFatal = @"crashFatal";
+NSString* const kCountlySRSettingCrashNonfatal = @"crashNonfatal";
+NSString* const kCountlySRSettingEvents = @"events";
+NSString* const kCountlySRSettingViews = @"views";
+NSString* const kCountlySRSettingMaskAllText = @"maskAllText";
+NSString* const kCountlySRSettingStudy = @"study";
+
+#if (TARGET_OS_IOS)
+
+static NSString* const kCountlySRPlatform = @"ios";
+static NSString* const kCountlySRKindTriggered = @"triggered";
+static NSString* const kCountlySRKindStudy = @"study";
+
+static NSString* const kCountlySRTriggerCrash = @"crash";
+static NSString* const kCountlySRTriggerEvent = @"event";
+static NSString* const kCountlySRTriggerView = @"view";
+static NSString* const kCountlySRTriggerAPI = @"api";
+
+// how often the screen is read for changes, and how long a chunk is before the next one starts with a full scene
+static const NSTimeInterval kCountlySRCaptureInterval = 0.25;
+static const NSTimeInterval kCountlySRKeyframeInterval = 8.0;
+static const long long kCountlySRPointerIntervalMs = 50;
+// a study recording that reached its maximum duration starts again when the user was active this recently
+static const long long kCountlySRRecentActivityMs = 60000;
+static const NSUInteger kCountlySRMaxTriggerKeyLength = 256;
+static const NSUInteger kCountlySRMaxLabelLength = 64;
+static const NSUInteger kCountlySRMaxSelectorLength = 128;
+static const CGFloat kCountlySRTapSlop = 10.0;
+static const NSUInteger kCountlySRRageTapCount = 3;
+static const long long kCountlySRRageWindowMs = 1000;
+static const CGFloat kCountlySRRageDistance = 30.0;
+
+typedef NS_ENUM(NSInteger, CLYSRPointerKind)
+{
+    CLYSRPointerTouchStart = 3,
+    CLYSRPointerTouchMove = 4,
+    CLYSRPointerTouchEnd = 5,
+};
+
+static long long CountlySRNow(void)
+{
+    return (long long)(NSDate.date.timeIntervalSince1970 * 1000);
+}
+
+@interface UIWindow (CountlySessionReplay)
+- (void)Countly_sendEvent:(UIEvent *)event;
+@end
+
+@interface CountlySessionReplayInternal ()
+- (void)handleTouchEvent:(UIEvent *)event inWindow:(UIWindow *)window;
+@end
+
+@implementation CountlySessionReplayInternal
+{
+    BOOL _isEnabledByDeveloper;
+    BOOL _maskAllTextByDeveloper;
+    BOOL _isStopped;
+    BOOL _isCapturing;
+    BOOL _isBufferWanted;
+    BOOL _isEnding;
+    BOOL _studyEndedIdle;
+    NSDictionary *_settings;
+    NSString *_stream;
+    CountlySessionReplayRecorder *_recorder;
+    CountlySessionReplayUploader *_uploader;
+    dispatch_queue_t _packQueue;
+    NSTimer *_captureTimer;
+    NSTimer *_sealTimer;
+    NSMutableDictionary *_currentChunk;
+    NSMutableArray<NSDictionary *> *_buffer;
+    NSMutableArray<NSMutableDictionary *> *_triggeredRecordings;
+    NSMutableDictionary *_studyRecording;
+    NSString *_lastRecordingID;
+    NSString *_lastLocation;
+    CGSize _lastScreenSize;
+    long long _lastActivity;
+    long long _lastPointerMove;
+    // the one finger that is followed, and where it went down
+    __weak UITouch *_trackedTouch;
+    __weak UIView *_trackedTouchView;
+    CGPoint _trackedTouchStart;
+    NSMutableArray<NSDictionary *> *_recentTaps;
+    BOOL _rageReported;
+    NSUInteger _generation;
+}
+
++ (instancetype)sharedInstance
+{
+    static CountlySessionReplayInternal* s_sharedInstance = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{s_sharedInstance = self.new;});
+    return s_sharedInstance;
+}
+
+- (instancetype)init
+{
+    if (self = [super init])
+    {
+        _packQueue = dispatch_queue_create("ly.count.sessionreplay.pack", DISPATCH_QUEUE_SERIAL);
+        _buffer = NSMutableArray.new;
+        _triggeredRecordings = NSMutableArray.new;
+        _recentTaps = NSMutableArray.new;
+        _stream = [CountlySessionReplayInternal randomIDWithPrefix:@"s"];
+    }
+
+    return self;
+}
+
+#pragma mark - Helpers without state
+
++ (NSString *)randomIDWithPrefix:(NSString *)prefix
+{
+    NSMutableString* identifier = prefix.mutableCopy;
+    for (NSUInteger index = 0; index < 3; index++)
+        [identifier appendFormat:@"%08x", arc4random()];
+
+    return identifier.copy;
+}
+
++ (double)sampleUnitForDeviceID:(NSString *)deviceID
+{
+    uint32_t hash = 2166136261u;
+    for (NSUInteger index = 0; index < deviceID.length; index++)
+    {
+        hash ^= [deviceID characterAtIndex:index];
+        hash *= 16777619u;
+    }
+
+    return (double)hash / 4294967296.0;
+}
+
++ (BOOL)name:(NSString *)name matchesScopePattern:(NSString *)pattern
+{
+    NSArray<NSString *>* parts = [pattern componentsSeparatedByString:@"*"];
+    NSMutableArray<NSString *>* escaped = [NSMutableArray arrayWithCapacity:parts.count];
+    for (NSString* part in parts)
+        [escaped addObject:[NSRegularExpression escapedPatternForString:part]];
+
+    NSString* expression = [NSString stringWithFormat:@"^%@$", [escaped componentsJoinedByString:@".*"]];
+    return [name rangeOfString:expression options:NSRegularExpressionSearch].location != NSNotFound;
+}
+
++ (BOOL)value:(id)value matchesCondition:(id)condition
+{
+    if (![condition isKindOfClass:NSDictionary.class])
+        return [value isEqual:condition];
+
+    for (NSString* operator in (NSDictionary *)condition)
+    {
+        id operand = ((NSDictionary *)condition)[operator];
+        if ([operator isEqualToString:@"$eq"])
+        {
+            if (![value isEqual:operand])
+                return NO;
+        }
+        else if ([operator isEqualToString:@"$ne"])
+        {
+            if ([value isEqual:operand])
+                return NO;
+        }
+        else if ([@[@"$lt", @"$lte", @"$gt", @"$gte"] containsObject:operator])
+        {
+            if (![value isKindOfClass:NSNumber.class] || ![operand isKindOfClass:NSNumber.class])
+                return NO;
+
+            NSComparisonResult order = [(NSNumber *)value compare:(NSNumber *)operand];
+            BOOL matches = ([operator isEqualToString:@"$lt"] && order == NSOrderedAscending) ||
+                ([operator isEqualToString:@"$lte"] && order != NSOrderedDescending) ||
+                ([operator isEqualToString:@"$gt"] && order == NSOrderedDescending) ||
+                ([operator isEqualToString:@"$gte"] && order != NSOrderedAscending);
+            if (!matches)
+                return NO;
+        }
+        else
+        {
+            return NO;
+        }
+    }
+
+    return YES;
+}
+
++ (BOOL)eventWithKey:(NSString *)key segmentation:(NSDictionary *)segmentation matchesRule:(id)rule
+{
+    if ([rule isKindOfClass:NSString.class])
+        return [key isEqualToString:rule];
+
+    if (![rule isKindOfClass:NSDictionary.class] || ![key isEqual:((NSDictionary *)rule)[@"key"]])
+        return NO;
+
+    id conditions = ((NSDictionary *)rule)[@"sg"];
+    if (!conditions)
+        return YES;
+
+    if (![conditions isKindOfClass:NSDictionary.class])
+        return NO;
+
+    for (NSString* name in (NSDictionary *)conditions)
+    {
+        id value = segmentation[name];
+        if (!value || ![self value:value matchesCondition:((NSDictionary *)conditions)[name]])
+            return NO;
+    }
+
+    return YES;
+}
+
++ (NSDictionary *)resolvedSettings:(NSDictionary *)behaviorSettings maskAllText:(BOOL)maskAllText now:(long long)now
+{
+    NSMutableDictionary* settings = @{
+        kCountlySRSettingEnabled: @YES,
+        kCountlySRSettingSampleRate: @1,
+        kCountlySRSettingWindow: @40,
+        kCountlySRSettingAfter: @10,
+        kCountlySRSettingMaxDuration: @300,
+        kCountlySRSettingMaxBytes: @2000000,
+        kCountlySRSettingMaxPerDay: @10,
+        kCountlySRSettingCrashFatal: @YES,
+        kCountlySRSettingCrashNonfatal: @YES,
+        kCountlySRSettingEvents: @[],
+        kCountlySRSettingViews: @[],
+        kCountlySRSettingMaskAllText: @(maskAllText),
+    }.mutableCopy;
+
+    NSDictionary<NSString *, NSString *>* numbers = @{
+        @"rec_sr": kCountlySRSettingSampleRate, @"rec_w": kCountlySRSettingWindow, @"rec_a": kCountlySRSettingAfter,
+        @"rec_md": kCountlySRSettingMaxDuration, @"rec_mb": kCountlySRSettingMaxBytes, @"rec_pd": kCountlySRSettingMaxPerDay,
+    };
+    [numbers enumerateKeysAndObjectsUsingBlock:^(NSString* serverKey, NSString* setting, BOOL* stop)
+    {
+        if ([behaviorSettings[serverKey] isKindOfClass:NSNumber.class])
+            settings[setting] = behaviorSettings[serverKey];
+    }];
+
+    NSDictionary<NSString *, NSString *>* switches = @{@"rec": kCountlySRSettingEnabled, @"rec_tcf": kCountlySRSettingCrashFatal, @"rec_tcn": kCountlySRSettingCrashNonfatal};
+    [switches enumerateKeysAndObjectsUsingBlock:^(NSString* serverKey, NSString* setting, BOOL* stop)
+    {
+        if ([behaviorSettings[serverKey] isKindOfClass:NSNumber.class])
+            settings[setting] = @([behaviorSettings[serverKey] boolValue]);
+    }];
+
+    if ([behaviorSettings[@"rec_te"] isKindOfClass:NSArray.class])
+        settings[kCountlySRSettingEvents] = behaviorSettings[@"rec_te"];
+
+    if ([behaviorSettings[@"rec_tv"] isKindOfClass:NSArray.class])
+        settings[kCountlySRSettingViews] = behaviorSettings[@"rec_tv"];
+
+    if ([behaviorSettings[@"rec_mask"] isEqual:@"strict"])
+        settings[kCountlySRSettingMaskAllText] = @YES;
+
+    NSDictionary* study = behaviorSettings[@"rec_st"];
+    if ([study isKindOfClass:NSDictionary.class] && [study[@"id"] isKindOfClass:NSString.class] && [study[@"until"] isKindOfClass:NSNumber.class] && [study[@"until"] longLongValue] > now)
+        settings[kCountlySRSettingStudy] = study;
+
+    return settings.copy;
+}
+
+#pragma mark - Start and stop
+
+- (void)startWithConfig:(CountlySessionReplayConfig *)config
+{
+    _isEnabledByDeveloper = config.getEnableSessionReplay;
+    _maskAllTextByDeveloper = config.getEnableTextMasking;
+    _isStopped = NO;
+    if (!_isEnabledByDeveloper)
+        return;
+
+    CLY_LOG_D(@"%s session replay is enabled, maskAllText: [%@]", __FUNCTION__, _maskAllTextByDeveloper ? @"YES" : @"NO");
+
+    NSURL* directory = [[CountlyPersistency.sharedInstance storageDirectoryURL] URLByAppendingPathComponent:@"CountlySessionReplay" isDirectory:YES];
+    _uploader = [CountlySessionReplayUploader.alloc initWithDirectory:directory];
+
+    NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
+    [center addObserver:self selector:@selector(applicationDidEnterBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
+    [center addObserver:self selector:@selector(applicationDidBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [center addObserver:self selector:@selector(applicationWillTerminate:) name:UIApplicationWillTerminateNotification object:nil];
+}
+
+- (void)resetInstance
+{
+    CLY_LOG_I(@"%s resetting the session replay state", __FUNCTION__);
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+    CountlyRunOnMainThread(^
+    {
+        [self stopCapture];
+        self->_isEnabledByDeveloper = NO;
+        self->_maskAllTextByDeveloper = NO;
+        self->_isStopped = NO;
+        self->_studyEndedIdle = NO;
+        self->_settings = nil;
+        self->_lastRecordingID = nil;
+        // chunks waiting on disk are sent by the next start
+        self->_uploader = nil;
+    });
+}
+
+- (void)start
+{
+    CountlyRunOnMainThread(^
+    {
+        self->_isStopped = NO;
+        [self applyCaptureState];
+    });
+}
+
+- (void)stop
+{
+    CountlyRunOnMainThread(^
+    {
+        self->_isStopped = YES;
+        [self closeOpenRecordings];
+        [self stopCapture];
+    });
+}
+
+- (void)consentChanged:(BOOL)given
+{
+    CountlyRunOnMainThread(^
+    {
+        if (given)
+        {
+            [self applyCaptureState];
+            return;
+        }
+
+        // what was not sent before the consent was withdrawn is dropped
+        [self stopCapture];
+    });
+}
+
+- (void)ensureCapture
+{
+    CountlyRunOnMainThread(^{ [self applyCaptureState]; });
+}
+
+- (NSString *)currentViewName
+{
+    NSString* name = CountlyViewTrackingInternal.sharedInstance.currentViewName;
+    if (name.length)
+        return name;
+
+    UIViewController* top = CountlyCommon.sharedInstance.topViewController;
+    if (!top)
+        return @"";
+
+    return top.title.length ? top.title : NSStringFromClass(top.class);
+}
+
+/// The study this user records for now: the one the server answered with, when the screen is in its scope.
+- (NSDictionary *)studyInScope
+{
+    NSDictionary* study = _settings[kCountlySRSettingStudy];
+    NSArray* scope = study[@"scope"];
+    if (!study || ![scope isKindOfClass:NSArray.class] || !scope.count)
+        return study;
+
+    NSString* viewName = [self currentViewName];
+    for (id pattern in scope)
+    {
+        if ([pattern isKindOfClass:NSString.class] && [CountlySessionReplayInternal name:viewName matchesScopePattern:pattern])
+            return study;
+    }
+
+    return nil;
+}
+
+- (void)applyCaptureState
+{
+    if (!_isEnabledByDeveloper || !CountlyCommon.sharedInstance.hasStarted)
+        return;
+
+    _settings = [CountlySessionReplayInternal resolvedSettings:CountlyServerConfig.sharedInstance.sessionReplaySettings maskAllText:_maskAllTextByDeveloper now:CountlySRNow()];
+
+    NSString* deviceID = CountlyDeviceInfo.sharedInstance.deviceID;
+    BOOL isAllowed = !_isStopped && CountlyConsentManager.sharedInstance.consentForSessionReplay && CountlyServerConfig.sharedInstance.trackingEnabled &&
+        deviceID.length && !CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary && UIApplication.sharedApplication.applicationState != UIApplicationStateBackground;
+    if (!isAllowed)
+    {
+        [self stopCapture];
+        return;
+    }
+
+    _isBufferWanted = [_settings[kCountlySRSettingEnabled] boolValue] && [CountlySessionReplayInternal sampleUnitForDeviceID:deviceID] < [_settings[kCountlySRSettingSampleRate] doubleValue];
+    NSDictionary* study = _studyEndedIdle ? nil : [self studyInScope];
+    if (!_isBufferWanted && !study && !_studyRecording)
+    {
+        [self stopCapture];
+        return;
+    }
+
+    if (!_isCapturing)
+        [self startCapture];
+
+    _recorder.maskAllText = [_settings[kCountlySRSettingMaskAllText] boolValue];
+    if (!_isBufferWanted)
+        [_buffer removeAllObjects];
+
+    if (study && !_studyRecording)
+        [self startStudyRecording:study];
+}
+
+- (void)startCapture
+{
+    CLY_LOG_D(@"%s recording the screen starts, bufferWanted: [%@], study: [%@]", __FUNCTION__, _isBufferWanted ? @"YES" : @"NO", _settings[kCountlySRSettingStudy] ? @"YES" : @"NO");
+
+    _isCapturing = YES;
+    _isEnding = NO;
+    _generation++;
+    _recorder = CountlySessionReplayRecorder.new;
+    _recorder.maskAllText = [_settings[kCountlySRSettingMaskAllText] boolValue];
+    _lastActivity = CountlySRNow();
+    _lastLocation = nil;
+    CountlyConnectionManager.sharedInstance.recordingStreamID = _stream;
+    [self swizzleTouchEvents];
+
+    [self beginChunk];
+    [self addOverlayEntry:@[@(CountlySRNow()), @1] toTrack:@"visibility"];
+
+    _captureTimer = [NSTimer timerWithTimeInterval:kCountlySRCaptureInterval target:self selector:@selector(onCaptureTimer:) userInfo:nil repeats:YES];
+    [NSRunLoop.mainRunLoop addTimer:_captureTimer forMode:NSRunLoopCommonModes];
+    _sealTimer = [NSTimer timerWithTimeInterval:kCountlySRKeyframeInterval target:self selector:@selector(onSealTimer:) userInfo:nil repeats:YES];
+    [NSRunLoop.mainRunLoop addTimer:_sealTimer forMode:NSRunLoopCommonModes];
+}
+
+- (void)stopCapture
+{
+    if (_isCapturing)
+        CLY_LOG_D(@"%s recording the screen stops", __FUNCTION__);
+
+    _isCapturing = NO;
+    _generation++;
+    [_captureTimer invalidate];
+    _captureTimer = nil;
+    [_sealTimer invalidate];
+    _sealTimer = nil;
+    _recorder = nil;
+    _currentChunk = nil;
+    _studyRecording = nil;
+    [_buffer removeAllObjects];
+    [_triggeredRecordings removeAllObjects];
+    [_recentTaps removeAllObjects];
+    CountlyConnectionManager.sharedInstance.recordingStreamID = nil;
+}
+
+/// Sends what the open recordings hold: every triggered recording as it is, and the last chunk of a study recording.
+- (void)closeOpenRecordings
+{
+    if (!_isCapturing)
+        return;
+
+    _isEnding = YES;
+    [self seal];
+    for (NSMutableDictionary* recording in _triggeredRecordings.copy)
+        [self sendTriggeredRecording:recording];
+
+    _isEnding = NO;
+}
+
+#pragma mark - App state
+
+- (void)applicationDidEnterBackground:(NSNotification *)notification
+{
+    if (!_isCapturing)
+        return;
+
+    [self addOverlayEntry:@[@(CountlySRNow()), @0] toTrack:@"visibility"];
+    [self closeOpenRecordings];
+    [_captureTimer invalidate];
+    _captureTimer = nil;
+    [_sealTimer invalidate];
+    _sealTimer = nil;
+    _isCapturing = NO;
+    _currentChunk = nil;
+    _recorder = nil;
+    _studyRecording = nil;
+}
+
+- (void)applicationDidBecomeActive:(NSNotification *)notification
+{
+    [self applyCaptureState];
+}
+
+- (void)applicationWillTerminate:(NSNotification *)notification
+{
+    [self closeOpenRecordings];
+}
+
+#pragma mark - Chunks
+
+- (NSDictionary *)screen
+{
+    CGSize size = [CountlySessionReplayRecorder screenSize];
+    return @{@"w": @(lround(size.width)), @"h": @(lround(size.height)), @"dpr": @(UIScreen.mainScreen.scale)};
+}
+
+- (void)addOverlayEntry:(NSArray *)entry toTrack:(NSString *)track
+{
+    [(NSMutableArray *)_currentChunk[track] addObject:entry];
+}
+
+/// Starts a chunk with the whole screen, so that it plays on its own.
+- (void)beginChunk
+{
+    long long now = CountlySRNow();
+    _currentChunk = @{
+        @"t0": @(now),
+        @"screen": [self screen],
+        @"frames": NSMutableArray.new,
+        @"pointer": NSMutableArray.new,
+        @"viewport": NSMutableArray.new,
+        @"visibility": NSMutableArray.new,
+        @"location": NSMutableArray.new,
+    }.mutableCopy;
+
+    _lastScreenSize = [CountlySessionReplayRecorder screenSize];
+    NSArray* keyframe = [_recorder captureFrame:YES timestamp:now];
+    if (keyframe)
+        [(NSMutableArray *)_currentChunk[@"frames"] addObject:keyframe];
+
+    _lastLocation = [self currentViewName];
+    [self addOverlayEntry:@[@(now), _lastLocation] toTrack:@"location"];
+}
+
+- (void)onCaptureTimer:(NSTimer *)timer
+{
+    if (!_isCapturing || !_currentChunk)
+        return;
+
+    long long now = CountlySRNow();
+    CGSize screenSize = [CountlySessionReplayRecorder screenSize];
+    if (!CGSizeEqualToSize(screenSize, _lastScreenSize))
+    {
+        _lastScreenSize = screenSize;
+        [self addOverlayEntry:@[@(now), @(lround(screenSize.width)), @(lround(screenSize.height))] toTrack:@"viewport"];
+    }
+
+    NSString* location = [self currentViewName];
+    if (![location isEqualToString:_lastLocation])
+    {
+        _lastLocation = location;
+        [self addOverlayEntry:@[@(now), location] toTrack:@"location"];
+    }
+
+    NSArray* frame = [_recorder captureFrame:NO timestamp:now];
+    if (frame)
+        [(NSMutableArray *)_currentChunk[@"frames"] addObject:frame];
+}
+
+- (void)onSealTimer:(NSTimer *)timer
+{
+    [self seal];
+}
+
+/// Closes the current chunk and starts the next one.
+- (void)seal
+{
+    if (!_isCapturing || !_currentChunk)
+        return;
+
+    NSMutableDictionary* finished = _currentChunk;
+    NSArray<NSArray *>* frames = finished[@"frames"];
+    long long sealedAt = CountlySRNow();
+    [self beginChunk];
+
+    if (!frames.count)
+        return;
+
+    long long start = [finished[@"t0"] longLongValue];
+    long long end = MAX(sealedAt, [frames.lastObject[0] longLongValue]);
+    NSDictionary* chunk = @{
+        @"t0": @(start),
+        @"t1": @(end),
+        @"screen": finished[@"screen"],
+        @"overlay": @{
+            @"pointer": finished[@"pointer"],
+            @"scroll": @[],
+            @"viewport": finished[@"viewport"],
+            @"visibility": finished[@"visibility"],
+            @"location": finished[@"location"],
+        },
+        @"data": [_recorder packChunk:frames],
+    };
+
+    [self onChunk:chunk];
+}
+
+- (void)onChunk:(NSDictionary *)chunk
+{
+    long long chunkEnd = [chunk[@"t1"] longLongValue];
+    if (_isBufferWanted)
+    {
+        [_buffer addObject:chunk];
+        // the chunk that reaches past the start of the window is kept whole
+        long long windowStart = chunkEnd - [_settings[kCountlySRSettingWindow] longLongValue] * 1000;
+        while (_buffer.count > 1 && [_buffer[1][@"t0"] longLongValue] <= windowStart)
+            [_buffer removeObjectAtIndex:0];
+    }
+
+    for (NSMutableDictionary* recording in _triggeredRecordings)
+        [(NSMutableArray *)recording[@"chunks"] addObject:chunk];
+
+    if (!_studyRecording)
+        return;
+
+    NSMutableDictionary* recording = _studyRecording;
+    NSString* ending = _isEnding ? @"closed" : [self endOfStudyRecording:recording chunk:chunk];
+    NSInteger sequence = [recording[@"seq"] integerValue];
+    recording[@"seq"] = @(sequence + 1);
+    [self sendChunk:chunk recording:recording sequence:sequence isFinal:ending != nil];
+
+    if (!ending)
+        return;
+
+    CLY_LOG_D(@"%s the study recording ended, reason: [%@], chunkCount: [%ld]", __FUNCTION__, ending, (long)sequence + 1);
+    _studyRecording = nil;
+    if ([ending isEqualToString:@"idle"])
+        _studyEndedIdle = YES;
+
+    NSDictionary* study = [self studyInScope];
+    if ([ending isEqualToString:@"max duration"] && study && chunkEnd - _lastActivity < kCountlySRRecentActivityMs)
+        [self startStudyRecording:study];
+    else if (!_isBufferWanted && !_isEnding)
+        [self stopCapture];
+}
+
+/// Why a study recording ends with this chunk, or nil when it goes on.
+- (NSString *)endOfStudyRecording:(NSDictionary *)recording chunk:(NSDictionary *)chunk
+{
+    NSDictionary* study = recording[@"studyAnswer"];
+    long long chunkEnd = [chunk[@"t1"] longLongValue];
+    if (chunkEnd >= [study[@"until"] longLongValue])
+        return @"study ended";
+
+    long long maxDuration = [study[@"md"] isKindOfClass:NSNumber.class] ? [study[@"md"] longLongValue] : 300;
+    if (chunkEnd - [recording[@"t0"] longLongValue] >= maxDuration * 1000)
+        return @"max duration";
+
+    long long idle = [study[@"idle"] isKindOfClass:NSNumber.class] ? [study[@"idle"] longLongValue] : 300;
+    if (chunkEnd - _lastActivity >= idle * 1000)
+        return @"idle";
+
+    return nil;
+}
+
+#pragma mark - Recordings
+
+- (void)recordStartOfRecording:(NSDictionary *)recording
+{
+    NSMutableDictionary* segmentation = @{
+        @"rid": recording[@"rid"],
+        @"kind": recording[@"kind"],
+        @"fmt": kCountlySRFormat,
+        @"rec_v": [NSString stringWithFormat:@"%@@%@", kCountlySRRecorderName, kCountlySRRecorderVersion],
+    }.mutableCopy;
+
+    if (recording[@"study"])
+        segmentation[@"study"] = recording[@"study"];
+
+    NSDictionary* trigger = recording[@"trigger"];
+    if (trigger)
+    {
+        segmentation[@"trigger"] = trigger[@"type"];
+        if (trigger[@"key"])
+            segmentation[@"trigger_key"] = trigger[@"key"];
+    }
+
+    // the event is placed where the recording starts, which for a triggered one is before now
+    [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventRecordingStart segmentation:segmentation count:1 sum:0 duration:0 ID:CountlyCommon.sharedInstance.randomEventID timestamp:[recording[@"t0"] longLongValue] / 1000.0];
+}
+
+- (void)startStudyRecording:(NSDictionary *)study
+{
+    _studyRecording = @{
+        @"rid": [CountlySessionReplayInternal randomIDWithPrefix:@"r"],
+        @"kind": kCountlySRKindStudy,
+        @"study": study[@"id"],
+        @"studyAnswer": study,
+        @"t0": _currentChunk[@"t0"] ?: @(CountlySRNow()),
+        @"seq": @0,
+    }.mutableCopy;
+
+    _lastRecordingID = _studyRecording[@"rid"];
+    CLY_LOG_D(@"%s a study recording starts, study: [%@], recording: [%@]", __FUNCTION__, study[@"id"], _lastRecordingID);
+    [self recordStartOfRecording:_studyRecording];
+}
+
+- (BOOL)takeDailyRecording
+{
+    NSDateFormatter* formatter = NSDateFormatter.new;
+    formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    formatter.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
+    formatter.dateFormat = @"yyyy-MM-dd";
+    NSString* today = [formatter stringFromDate:NSDate.date];
+
+    NSDictionary* stored = [CountlyPersistency.sharedInstance retrieveSessionReplayDay];
+    NSInteger count = [stored[@"day"] isEqual:today] ? [stored[@"n"] integerValue] : 0;
+    if (count >= [_settings[kCountlySRSettingMaxPerDay] integerValue])
+        return NO;
+
+    [CountlyPersistency.sharedInstance storeSessionReplayDay:@{@"day": today, @"n": @(count + 1)}];
+    return YES;
+}
+
+- (NSString *)sendRecordingWithReason:(NSString *)reason
+{
+    __block NSString* recordingID = nil;
+    CountlyRunOnMainThread(^
+    {
+        recordingID = [self triggerWithType:kCountlySRTriggerAPI key:reason.length ? reason : kCountlySRTriggerAPI];
+    });
+
+    return recordingID;
+}
+
+/// Makes a recording of the last seconds, which goes on for a while and is then sent. Main thread only.
+- (NSString *)triggerWithType:(NSString *)type key:(NSString *)key
+{
+    if (!_isCapturing || !_isBufferWanted)
+    {
+        CLY_LOG_D(@"%s no recording is made, the screen is not being kept, trigger: [%@]", __FUNCTION__, type);
+        return nil;
+    }
+
+    if (![self takeDailyRecording])
+    {
+        CLY_LOG_D(@"%s no recording is made, the daily limit is reached, trigger: [%@]", __FUNCTION__, type);
+        return nil;
+    }
+
+    [self seal];
+
+    long long now = CountlySRNow();
+    NSMutableDictionary* trigger = @{@"type": type, @"ts": @(now)}.mutableCopy;
+    if (key.length)
+        trigger[@"key"] = key.length > kCountlySRMaxTriggerKeyLength ? [key substringToIndex:kCountlySRMaxTriggerKeyLength] : key;
+
+    NSMutableDictionary* recording = @{
+        @"rid": [CountlySessionReplayInternal randomIDWithPrefix:@"r"],
+        @"kind": kCountlySRKindTriggered,
+        @"trigger": trigger,
+        @"t0": _buffer.firstObject[@"t0"] ?: @(now),
+        @"chunks": _buffer.mutableCopy,
+    }.mutableCopy;
+
+    [_triggeredRecordings addObject:recording];
+    _lastRecordingID = recording[@"rid"];
+    CLY_LOG_D(@"%s a recording was triggered, trigger: [%@], recording: [%@], keptChunkCount: [%lu]", __FUNCTION__, type, _lastRecordingID, (unsigned long)_buffer.count);
+    [self recordStartOfRecording:recording];
+
+    NSTimeInterval after = MIN([_settings[kCountlySRSettingAfter] doubleValue], [_settings[kCountlySRSettingMaxDuration] doubleValue]);
+    NSUInteger generation = _generation;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(MAX(0, after) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^
+    {
+        if (generation != self->_generation || ![self->_triggeredRecordings containsObject:recording])
+            return;
+
+        [self seal];
+        [self sendTriggeredRecording:recording];
+    });
+
+    return _lastRecordingID;
+}
+
+/// Sends a triggered recording: its newest chunks up to the size limit, the oldest ones are left out.
+- (void)sendTriggeredRecording:(NSMutableDictionary *)recording
+{
+    [_triggeredRecordings removeObject:recording];
+
+    NSArray<NSDictionary *>* chunks = recording[@"chunks"];
+    NSUInteger maxBytes = [_settings[kCountlySRSettingMaxBytes] unsignedIntegerValue];
+    NSUInteger total = 0;
+    NSUInteger first = chunks.count;
+    while (first > 0)
+    {
+        NSData* data = [NSJSONSerialization dataWithJSONObject:chunks[first - 1][@"data"] options:0 error:nil];
+        if (first < chunks.count && total + data.length > maxBytes)
+            break;
+
+        total += data.length;
+        first--;
+    }
+
+    NSArray<NSDictionary *>* kept = [chunks subarrayWithRange:NSMakeRange(first, chunks.count - first)];
+    if (kept.count)
+        recording[@"t0"] = kept.firstObject[@"t0"];
+
+    [kept enumerateObjectsUsingBlock:^(NSDictionary* chunk, NSUInteger index, BOOL* stop)
+    {
+        [self sendChunk:chunk recording:recording sequence:(NSInteger)index isFinal:index == kept.count - 1];
+    }];
+}
+
+- (void)sendChunk:(NSDictionary *)chunk recording:(NSDictionary *)recording sequence:(NSInteger)sequence isFinal:(BOOL)isFinal
+{
+    NSDictionary* recorder = @{@"name": kCountlySRRecorderName, @"version": kCountlySRRecorderVersion};
+    NSDictionary* envelope = @{
+        @"v": @1,
+        @"rid": recording[@"rid"],
+        @"stream": _stream,
+        @"seq": @(sequence),
+        @"format": kCountlySRFormat,
+        @"recorder": recorder,
+        @"t0": chunk[@"t0"],
+        @"t1": chunk[@"t1"],
+        @"keyframe": @YES,
+        @"screen": chunk[@"screen"],
+        @"overlay": chunk[@"overlay"],
+        @"data": chunk[@"data"],
+    };
+
+    NSMutableDictionary* meta = @{
+        @"kind": recording[@"kind"],
+        @"format": kCountlySRFormat,
+        @"recorder": recorder,
+        @"sdk": @{@"name": CountlyCommon.sharedInstance.SDKName ?: kCountlySDKName, @"version": CountlyCommon.sharedInstance.SDKVersion ?: kCountlySDKVersion},
+        @"platform": kCountlySRPlatform,
+        @"screen": [self screen],
+        @"t0": recording[@"t0"],
+    }.mutableCopy;
+
+    if (CountlyDeviceInfo.appVersion.length)
+        meta[@"app_version"] = CountlyDeviceInfo.appVersion;
+
+    NSMutableDictionary* device = NSMutableDictionary.new;
+    device[@"os"] = CountlyDeviceInfo.osName;
+    device[@"os_version"] = CountlyDeviceInfo.osVersion;
+    device[@"model"] = CountlyDeviceInfo.device;
+    if (device.count)
+        meta[@"device"] = device;
+
+    if (recording[@"study"])
+        meta[@"study"] = recording[@"study"];
+
+    if (recording[@"trigger"])
+        meta[@"trigger"] = recording[@"trigger"];
+
+    CountlySessionReplayUploader* uploader = _uploader;
+    NSString* stream = _stream;
+    dispatch_async(_packQueue, ^
+    {
+        NSData* packed = [[NSJSONSerialization dataWithJSONObject:envelope options:0 error:nil] cly_gzipCompressed];
+        if (!packed)
+        {
+            CLY_LOG_W(@"%s a recording chunk could not be packed and is dropped, sequence: [%ld]", __FUNCTION__, (long)sequence);
+            return;
+        }
+
+        [uploader addChunk:packed recordingID:recording[@"rid"] stream:stream sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:meta];
+    });
+}
+
+#pragma mark - Triggers
+
+- (void)onEventRecorded:(NSString *)key segmentation:(NSDictionary *)segmentation
+{
+    if (!_isEnabledByDeveloper || [key isEqualToString:kCountlyReservedEventRecordingStart] || [key isEqualToString:kCountlyReservedEventAction])
+        return;
+
+    dispatch_async(dispatch_get_main_queue(), ^
+    {
+        if (!self->_isCapturing && !self->_settings[kCountlySRSettingStudy])
+            return;
+
+        if ([key isEqualToString:kCountlyReservedEventView])
+        {
+            // only the event that starts a view counts, not the one that ends it
+            NSString* viewName = segmentation[kCountlyVTKeyName];
+            if (!segmentation[kCountlyVTKeyVisit] || ![viewName isKindOfClass:NSString.class])
+                return;
+
+            // a study scoped to some screens starts when one of them is reached
+            if (!self->_studyRecording)
+                [self applyCaptureState];
+
+            if ([self->_settings[kCountlySRSettingViews] containsObject:viewName])
+                [self triggerWithType:kCountlySRTriggerView key:viewName];
+
+            return;
+        }
+
+        for (id rule in (NSArray *)self->_settings[kCountlySRSettingEvents])
+        {
+            if ([CountlySessionReplayInternal eventWithKey:key segmentation:segmentation matchesRule:rule])
+            {
+                [self triggerWithType:kCountlySRTriggerEvent key:key];
+                return;
+            }
+        }
+    });
+}
+
+- (void)onErrorRecorded:(BOOL)isFatal
+{
+    if (!_isEnabledByDeveloper)
+        return;
+
+    dispatch_async(dispatch_get_main_queue(), ^
+    {
+        if (![self->_settings[isFatal ? kCountlySRSettingCrashFatal : kCountlySRSettingCrashNonfatal] boolValue])
+            return;
+
+        [self triggerWithType:kCountlySRTriggerCrash key:isFatal ? @"fatal" : @"nonfatal"];
+    });
+}
+
+#pragma mark - Touches
+
+- (void)swizzleTouchEvents
+{
+    static BOOL alreadySwizzled;
+    if (alreadySwizzled)
+        return;
+
+    alreadySwizzled = YES;
+
+    Method O_method = class_getInstanceMethod(UIWindow.class, @selector(sendEvent:));
+    Method C_method = class_getInstanceMethod(UIWindow.class, @selector(Countly_sendEvent:));
+    method_exchangeImplementations(O_method, C_method);
+
+    CLY_LOG_D(@"%s UIWindow event method swizzled for session replay", __FUNCTION__);
+}
+
+- (void)handleTouchEvent:(UIEvent *)event inWindow:(UIWindow *)window
+{
+    if (event.type != UIEventTypeTouches)
+        return;
+
+    long long now = CountlySRNow();
+    if (!_isCapturing)
+    {
+        // a study recording that ended while the user was idle starts again with the next touch
+        if (_studyEndedIdle)
+        {
+            _studyEndedIdle = NO;
+            [self applyCaptureState];
+        }
+
+        return;
+    }
+
+    _lastActivity = now;
+    if (_studyEndedIdle)
+    {
+        _studyEndedIdle = NO;
+        [self applyCaptureState];
+    }
+
+    for (UITouch* touch in event.allTouches)
+    {
+        if (touch.phase == UITouchPhaseBegan && !_trackedTouch)
+        {
+            _trackedTouch = touch;
+            _trackedTouchView = touch.view;
+            _trackedTouchStart = [self screenPointOfTouch:touch inWindow:window];
+            [self addPointer:_trackedTouchStart kind:CLYSRPointerTouchStart at:now];
+            continue;
+        }
+
+        if (touch != _trackedTouch)
+            continue;
+
+        CGPoint point = [self screenPointOfTouch:touch inWindow:window];
+        if (touch.phase == UITouchPhaseMoved)
+        {
+            if (now - _lastPointerMove >= kCountlySRPointerIntervalMs)
+            {
+                _lastPointerMove = now;
+                [self addPointer:point kind:CLYSRPointerTouchMove at:now];
+            }
+        }
+        else if (touch.phase == UITouchPhaseEnded || touch.phase == UITouchPhaseCancelled)
+        {
+            [self addPointer:point kind:CLYSRPointerTouchEnd at:now];
+            BOOL isTap = touch.phase == UITouchPhaseEnded && hypot(point.x - _trackedTouchStart.x, point.y - _trackedTouchStart.y) <= kCountlySRTapSlop;
+            UIView* target = _trackedTouchView ?: touch.view;
+            _trackedTouch = nil;
+            _trackedTouchView = nil;
+            if (isTap)
+                [self recordTapAt:point onView:target at:now];
+        }
+    }
+}
+
+- (CGPoint)screenPointOfTouch:(UITouch *)touch inWindow:(UIWindow *)window
+{
+    CGPoint inWindow = [touch locationInView:window];
+    return CGPointMake(inWindow.x + window.frame.origin.x, inWindow.y + window.frame.origin.y);
+}
+
+- (void)addPointer:(CGPoint)point kind:(CLYSRPointerKind)kind at:(long long)timestamp
+{
+    [self addOverlayEntry:@[@(timestamp), @(lround(point.x)), @(lround(point.y)), @(kind)] toTrack:@"pointer"];
+}
+
+/// The control a touch on a view means: the nearest control, cell or view the app named.
+- (UIView *)actionTargetOfView:(UIView *)view
+{
+    for (UIView* current = view; current; current = current.superview)
+    {
+        if ([current isKindOfClass:UIControl.class] || [current isKindOfClass:UITableViewCell.class] || [current isKindOfClass:UICollectionViewCell.class] || current.accessibilityIdentifier.length)
+            return current;
+    }
+
+    return view;
+}
+
+- (NSString *)selectorOfView:(UIView *)view
+{
+    NSMutableArray<NSString *>* parts = NSMutableArray.new;
+    UIView* current = view;
+    for (NSUInteger level = 0; level < 3 && current && ![current isKindOfClass:UIWindow.class]; level++)
+    {
+        NSString* name = NSStringFromClass(current.class);
+        if (current.accessibilityIdentifier.length)
+        {
+            [parts insertObject:[NSString stringWithFormat:@"%@#%@", name, current.accessibilityIdentifier] atIndex:0];
+            break;
+        }
+
+        [parts insertObject:name atIndex:0];
+        current = current.superview;
+    }
+
+    NSString* selector = [parts componentsJoinedByString:@" > "];
+    return selector.length > kCountlySRMaxSelectorLength ? [selector substringToIndex:kCountlySRMaxSelectorLength] : selector;
+}
+
+/// The visible label of a control, never what a user typed, and nothing where the recording hides text.
+- (NSString *)labelOfView:(UIView *)view
+{
+    if ([_settings[kCountlySRSettingMaskAllText] boolValue] || [CountlySessionReplayRecorder isViewMasked:view])
+        return nil;
+
+    if ([view isKindOfClass:UITextField.class] || [view isKindOfClass:UITextView.class])
+        return nil;
+
+    NSString* label = nil;
+    if ([view isKindOfClass:UIButton.class])
+        label = ((UIButton *)view).currentTitle ?: ((UIButton *)view).configuration.title;
+
+    if (!label.length)
+        label = view.accessibilityLabel;
+
+    label = [[label componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].firstObject stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if (!label.length)
+        return nil;
+
+    return label.length > kCountlySRMaxLabelLength ? [label substringToIndex:kCountlySRMaxLabelLength] : label;
+}
+
+/// Records a tap as an event while a study that collects interactions is recording.
+- (void)recordTapAt:(CGPoint)point onView:(UIView *)view at:(long long)timestamp
+{
+    if (!_studyRecording || ![_studyRecording[@"studyAnswer"][@"ia"] boolValue])
+        return;
+
+    UIView* target = [self actionTargetOfView:view];
+    CGSize screen = [CountlySessionReplayRecorder screenSize];
+    NSMutableDictionary* segmentation = @{
+        @"type": @"click",
+        @"x": @(lround(point.x)),
+        @"y": @(lround(point.y)),
+        @"width": @(lround(screen.width)),
+        @"height": @(lround(screen.height)),
+        @"vw": @(lround(screen.width)),
+        @"vh": @(lround(screen.height)),
+        @"sx": @0,
+        @"sy": @0,
+        @"view": [self currentViewName],
+    }.mutableCopy;
+
+    if (target)
+    {
+        segmentation[@"sel"] = [self selectorOfView:target];
+        segmentation[@"tag"] = NSStringFromClass(target.class);
+        NSString* label = [self labelOfView:target];
+        if (label)
+            segmentation[@"txt"] = label;
+
+        NSInteger nodeID = [_recorder nodeIDForView:target];
+        if (nodeID)
+            segmentation[@"nid"] = @(nodeID);
+    }
+
+    [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventAction segmentation:segmentation];
+
+    // several fast taps on one spot are reported once more, as a sign that nothing seemed to happen
+    NSDictionary* tap = @{@"t": @(timestamp), @"x": @(point.x), @"y": @(point.y)};
+    NSDictionary* first = _recentTaps.firstObject;
+    BOOL continuesBurst = first && timestamp - [_recentTaps.lastObject[@"t"] longLongValue] <= kCountlySRRageWindowMs &&
+        fabs(point.x - [first[@"x"] doubleValue]) <= kCountlySRRageDistance && fabs(point.y - [first[@"y"] doubleValue]) <= kCountlySRRageDistance;
+    if (!continuesBurst)
+    {
+        [_recentTaps removeAllObjects];
+        _rageReported = NO;
+    }
+
+    [_recentTaps addObject:tap];
+    while (_recentTaps.count && timestamp - [_recentTaps.firstObject[@"t"] longLongValue] > kCountlySRRageWindowMs)
+        [_recentTaps removeObjectAtIndex:0];
+
+    if (_recentTaps.count >= kCountlySRRageTapCount && !_rageReported)
+    {
+        _rageReported = YES;
+        NSMutableDictionary* rage = segmentation.mutableCopy;
+        rage[@"type"] = @"rage_click";
+        [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventAction segmentation:rage];
+    }
+}
+
+@end
+
+@implementation UIWindow (CountlySessionReplay)
+
+- (void)Countly_sendEvent:(UIEvent *)event
+{
+    [self Countly_sendEvent:event];
+    [CountlySessionReplayInternal.sharedInstance handleTouchEvent:event inWindow:self];
+}
+
+@end
+
+#else
+
+@implementation CountlySessionReplayInternal
+@end
+
+#endif

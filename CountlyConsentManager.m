@@ -19,6 +19,7 @@ CLYConsent const CLYConsentFeedback             = @"feedback";
 CLYConsent const CLYConsentRemoteConfig         = @"remote-config";
 CLYConsent const CLYConsentContent              = @"content";
 CLYConsent const CLYConsentMetrics              = @"metrics";
+CLYConsent const CLYConsentSessionReplay        = @"session_replay";
 
 
 @implementation CountlyConsentManager
@@ -36,6 +37,7 @@ CLYConsent const CLYConsentMetrics              = @"metrics";
 @synthesize consentForRemoteConfig = _consentForRemoteConfig;
 @synthesize consentForContent = _consentForContent;
 @synthesize consentForMetrics = _consentForMetrics;
+@synthesize consentForSessionReplay = _consentForSessionReplay;
 
 #pragma mark -
 
@@ -92,6 +94,13 @@ static dispatch_once_t onceToken;
 
     if (!self.requiresConsent)
     {
+        // session replay records only with its consent, also when no consent is required
+        if ([features containsObject:CLYConsentSessionReplay] && !self.consentForSessionReplay)
+        {
+            self.consentForSessionReplay = YES;
+            [self sendSessionReplayConsent];
+        }
+
         CLY_LOG_V(@"%s requiresConsent is not enabled, giving consent for features will be ignored", __FUNCTION__);
         return;
     }
@@ -146,6 +155,9 @@ static dispatch_once_t onceToken;
     if ([features containsObject:CLYConsentMetrics] && !self.consentForMetrics)
         self.consentForMetrics = YES;
 
+    if ([features containsObject:CLYConsentSessionReplay] && !self.consentForSessionReplay)
+        self.consentForSessionReplay = YES;
+
     [self sendConsents];
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
     [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:kCountlyContentTriggerKeyConsent viewName:nil viewEnd:NO properties:nil customEvent:NO];
@@ -181,6 +193,13 @@ static dispatch_once_t onceToken;
 
     if (!self.requiresConsent)
     {
+        if ([features containsObject:CLYConsentSessionReplay] && self.consentForSessionReplay)
+        {
+            self.consentForSessionReplay = NO;
+            if (!shouldSkipSendingConsentsRequest)
+                [self sendSessionReplayConsent];
+        }
+
         CLY_LOG_V(@"%s requiresConsent is not enabled, cancelling consent for features will be ignored", __FUNCTION__);
         return;
     }
@@ -236,6 +255,9 @@ static dispatch_once_t onceToken;
     if ([features containsObject:CLYConsentMetrics] && self.consentForMetrics)
         self.consentForMetrics = NO;
 
+    if ([features containsObject:CLYConsentSessionReplay] && self.consentForSessionReplay)
+        self.consentForSessionReplay = NO;
+
     if (!shouldSkipSendingConsentsRequest)
     {
         [self sendConsents];
@@ -265,6 +287,7 @@ static dispatch_once_t onceToken;
         CLYConsentRemoteConfig: @(self.consentForRemoteConfig),
         CLYConsentContent: @(self.consentForContent),
         CLYConsentMetrics: @(self.consentForMetrics),
+        CLYConsentSessionReplay: @(self.consentForSessionReplay),
     };
 
     CLY_LOG_D(@"%s consents state will be sent to the server, feature count: [%lu]", __FUNCTION__, (unsigned long)consents.count);
@@ -272,6 +295,14 @@ static dispatch_once_t onceToken;
     [CountlyConnectionManager.sharedInstance sendConsents:[consents cly_JSONify]];
 }
 
+
+/// Sends the session replay consent on its own, for an app that requires no consent and so sends no other.
+- (void)sendSessionReplayConsent
+{
+    CLY_LOG_D(@"%s session replay consent state will be sent to the server, given: [%@]", __FUNCTION__, self.consentForSessionReplay ? @"YES" : @"NO");
+
+    [CountlyConnectionManager.sharedInstance sendConsents:[@{CLYConsentSessionReplay: @(self.consentForSessionReplay)} cly_JSONify]];
+}
 
 /// Logs a warning and records log code w402 for every name in a consent call that is not a feature the SDK knows. Those names
 /// are ignored, the known names in the same call still apply.
@@ -305,6 +336,7 @@ static dispatch_once_t onceToken;
         CLYConsentRemoteConfig,
         CLYConsentContent,
         CLYConsentMetrics,
+        CLYConsentSessionReplay,
     ];
 }
 
@@ -324,7 +356,8 @@ static dispatch_once_t onceToken;
     self.consentForFeedback ||
     self.consentForRemoteConfig ||
     self.consentForContent ||
-    self.consentForMetrics;
+    self.consentForMetrics ||
+    self.consentForSessionReplay;
 }
 
 
@@ -554,6 +587,24 @@ static dispatch_once_t onceToken;
     }
 }
 
+- (void)setConsentForSessionReplay:(BOOL)consentForSessionReplay
+{
+    _consentForSessionReplay = consentForSessionReplay;
+
+    if (consentForSessionReplay)
+    {
+        CLY_LOG_D(@"%s consent granted, feature: [%@], session replay can record", __FUNCTION__, CLYConsentSessionReplay);
+    }
+    else
+    {
+        CLY_LOG_D(@"%s consent cancelled, feature: [%@], session replay will stop recording", __FUNCTION__, CLYConsentSessionReplay);
+    }
+
+#if (TARGET_OS_IOS)
+    [CountlySessionReplayInternal.sharedInstance consentChanged:consentForSessionReplay];
+#endif
+}
+
 - (void)setConsentForContent:(BOOL)consentForContent
 {
     _consentForContent = consentForContent;
@@ -683,6 +734,12 @@ static dispatch_once_t onceToken;
         return YES;
     
     return _consentForMetrics;
+}
+
+- (BOOL)consentForSessionReplay
+{
+    // never implied: it is asked for also when no consent is required
+    return _consentForSessionReplay;
 }
 
 @end

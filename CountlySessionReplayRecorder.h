@@ -1,0 +1,51 @@
+// CountlySessionReplayRecorder.h
+//
+// This code is provided under the MIT License.
+//
+// Please visit www.count.ly for more information.
+
+#import <Foundation/Foundation.h>
+
+#if (TARGET_OS_IOS)
+#import <UIKit/UIKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+extern NSString* const kCountlySRFormat;
+extern NSString* const kCountlySRRecorderName;
+extern NSString* const kCountlySRRecorderVersion;
+
+/// Reads the app's windows as a scene of boxes, colors and text, without taking a picture of the screen.
+/// Positions are relative to the parent node, and a scroll view keeps its own offset.
+@interface CountlySessionReplayRecorder : NSObject
+
+/// Replaces every visible text with same length placeholders.
+@property (nonatomic) BOOL maskAllText;
+
+/// Time spent reading the screen since the last packed chunk, in milliseconds.
+@property (nonatomic, readonly) double captureMs;
+
+/// Reads the screen now. A keyframe holds every node, any other frame only what changed since the last read.
+/// Returns nil when nothing changed. Main thread only.
+- (nullable NSArray *)captureFrame:(BOOL)keyframe timestamp:(long long)timestamp;
+
+/// The frames of one chunk as its data: the styles they use, once, and the frames pointing into them.
+- (NSDictionary *)packChunk:(NSArray<NSArray *> *)frames;
+
+/// The node of the view in the last read scene, or of its nearest ancestor that is in it. 0 when none is.
+- (NSInteger)nodeIDForView:(nullable UIView *)view;
+
+/// Forgets the last read scene, so the next frame has to be a keyframe.
+- (void)reset;
+
+/// The size of the screen the windows are placed on, in points.
++ (CGSize)screenSize;
+
++ (void)setView:(UIView *)view masked:(BOOL)masked;
++ (void)setView:(UIView *)view blocked:(BOOL)blocked;
++ (BOOL)isViewMasked:(nullable UIView *)view;
+
+@end
+
+NS_ASSUME_NONNULL_END
+#endif

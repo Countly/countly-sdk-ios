@@ -12,6 +12,7 @@
 #import "CountlySDKLimitsConfig.h"
 #import "CountlyExperimentalConfig.h"
 #import "CountlyContentConfig.h"
+#import "CountlySessionReplayConfig.h"
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION || TARGET_OS_TV )
 #import <UIKit/UIKit.h>
@@ -86,6 +87,7 @@ extern CLYConsent const CLYConsentFeedback;
 extern CLYConsent const CLYConsentRemoteConfig;
 extern CLYConsent const CLYConsentContent;
 extern CLYConsent const CLYConsentMetrics;
+extern CLYConsent const CLYConsentSessionReplay;
 
 //NOTE: Push Notification Test Modes
 typedef NSString* CLYPushTestMode NS_EXTENSIBLE_STRING_ENUM;
@@ -650,6 +652,13 @@ typedef enum : NSUInteger
  * @discussion Content configurations for developer to interact with SDK.
  */
 - (CountlyContentConfig *) content;
+
+/**
+ * This is an experimental feature and it can have breaking changes
+ * Variable to access session replay configurations.
+ * @discussion Session replay configurations for developer to interact with SDK.
+ */
+- (CountlySessionReplayConfig *) sessionReplay;
 #endif
 
 /**

@@ -27,6 +27,7 @@ extern NSString* const kCountlyEndpointWidget;
 extern NSString* const kCountlyEndpointSurveys;
 extern NSString* const kCountlyRCKeyKeys;
 extern NSString* const kCountlyQSKeyTimestamp;
+extern NSString* const kCountlyQSKeyRecordingStream;
 
 extern const NSInteger kCountlyGETRequestMaxLength;
 extern const NSUInteger kCountlyRequestCompressionMinBytes;
@@ -48,6 +49,8 @@ extern NSString* const kCountlyRequestCompressionMarker;
 @property (nonatomic, nullable) NSURLSessionConfiguration* URLSessionConfiguration;
 
 @property (nonatomic) BOOL isTerminating;
+/// The session replay stream the requests made from now on belong to, nil while the screen is not recorded.
+@property (atomic, copy, nullable) NSString* recordingStreamID;
 
 /// The shared instance, nil until the SDK starts. Unspecified rather than nullable, so Swift callers reach it without unwrapping, as they do now.
 + (null_unspecified instancetype)sharedInstance;

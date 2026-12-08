@@ -24,6 +24,8 @@
 @property (nonatomic, readonly) BOOL consentForRemoteConfig;
 @property (nonatomic, readonly) BOOL consentForContent;
 @property (nonatomic, readonly) BOOL consentForMetrics;
+/// Has to be given also when consents are not required, unlike every other consent.
+@property (nonatomic, readonly) BOOL consentForSessionReplay;
 
 
 + (instancetype)sharedInstance;

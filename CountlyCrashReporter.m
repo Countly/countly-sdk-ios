@@ -663,6 +663,11 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         if (!isAutoDetect)
             [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:kCountlyContentTriggerKeyCrash viewName:nil viewEnd:NO properties:nil customEvent:NO];
 #endif
+#if (TARGET_OS_IOS)
+        // only an error the running app records can be followed by a recording; an automatically detected crash ends the app
+        if (!isAutoDetect)
+            [CountlySessionReplayInternal.sharedInstance onErrorRecorded:crashData.fatal];
+#endif
     }
 
     if (isAutoDetect)

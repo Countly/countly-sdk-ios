@@ -315,6 +315,11 @@ static dispatch_once_t onceToken;
 #endif
     
     [CountlyPerformanceMonitoring.sharedInstance startWithConfig:config.apm];
+
+#if (TARGET_OS_IOS)
+    // before the consents are given below, since a given session replay consent lets it record
+    [CountlySessionReplayInternal.sharedInstance startWithConfig:config.sessionReplay];
+#endif
     
     [CountlyConnectionManager.sharedInstance proceedOnQueue];
     
@@ -365,6 +370,10 @@ static dispatch_once_t onceToken;
     // "ecz" decides only the entry at start; a later behavior settings answer neither enters nor exits the content zone
     if (CountlyServerConfig.sharedInstance.enterContentZone)
         [CountlyContentBuilderInternal.sharedInstance enterContentZone:@[]];
+#endif
+
+#if (TARGET_OS_IOS)
+    [CountlySessionReplayInternal.sharedInstance ensureCapture];
 #endif
 }
 
@@ -1221,6 +1230,9 @@ static dispatch_once_t onceToken;
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
         [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:keyAsGiven viewName:nil viewEnd:NO properties:nil customEvent:YES];
 #endif
+#if (TARGET_OS_IOS)
+        [CountlySessionReplayInternal.sharedInstance onEventRecorded:keyAsGiven segmentation:event.segmentation];
+#endif
 #if __has_include(<os/lock.h>)
         os_unfair_lock_unlock(&previousEventLock);
 #endif
@@ -1242,6 +1254,9 @@ static dispatch_once_t onceToken;
         {
             [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:key viewName:nil viewEnd:NO properties:nil customEvent:NO];
         }
+#endif
+#if (TARGET_OS_IOS)
+        [CountlySessionReplayInternal.sharedInstance onEventRecorded:key segmentation:event.segmentation];
 #endif
     }
 }
@@ -1296,6 +1311,7 @@ static dispatch_once_t onceToken;
         kCountlyReservedEventNPS: @(CountlyConsentManager.sharedInstance.consentForFeedback),
         kCountlyReservedEventPushAction: @(CountlyConsentManager.sharedInstance.consentForPushNotifications),
         kCountlyReservedEventView: @(CountlyConsentManager.sharedInstance.consentForViewTracking),
+        kCountlyReservedEventRecordingStart: @(CountlyConsentManager.sharedInstance.consentForSessionReplay),
     };
 
     NSNumber* aReservedEvent = reservedEvents[key];
@@ -1673,6 +1689,10 @@ static dispatch_once_t onceToken;
         [CountlyPerformanceMonitoring.sharedInstance clearAllCustomTraces];
     }
 
+#if (TARGET_OS_IOS)
+    // before the singletons it reads go
+    [CountlySessionReplayInternal.sharedInstance resetInstance];
+#endif
     [CountlyConsentManager.sharedInstance resetInstance];
     [CountlyLocationManager.sharedInstance resetInstance];
     [CountlyPersistency.sharedInstance resetInstance:clearStorage];
@@ -1712,6 +1732,12 @@ static dispatch_once_t onceToken;
     return CountlyFeedbacks.sharedInstance;
 }
 
+#endif
+#if (TARGET_OS_IOS)
+- (CountlySessionReplay *) sessionReplay
+{
+    return CountlySessionReplay.sharedInstance;
+}
 #endif
 - (CountlyViewTracking *) views
 {

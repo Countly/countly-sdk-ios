@@ -13,6 +13,7 @@
 #import "CountlyFeedbackWidget.h"
 #import "CountlyViewTracking.h"
 #import "CountlyContentBuilder.h"
+#import "CountlySessionReplay.h"
 #import "CountlyFeedbacks.h"
 #import "Resettable.h"
 #if (TARGET_OS_IOS || TARGET_OS_VISION || TARGET_OS_OSX )
@@ -594,6 +595,15 @@ NS_ASSUME_NONNULL_BEGIN
  * @discussion Feedback widget  interface for developer to interact with SDK.
  */
 - (CountlyFeedbacks *) feedback;
+#endif
+
+#if (TARGET_OS_IOS)
+/**
+ * This is an experimental feature and it can have breaking changes
+ * Interface variable to access session replay functionalities.
+ * @discussion Session replay interface for developer to interact with SDK.
+ */
+- (CountlySessionReplay *) sessionReplay;
 #endif
 
 #pragma mark - User Profiles

@@ -1,4 +1,9 @@
 ## XX.XX.XX
+* Added Session Replay for iOS. The SDK records what the app's screens show as boxes, colors and text, never as pictures of the screen, together with touches, and sends a recording for a Behaviour study or when a trigger set in the SDK behavior settings fires. Typed text is never recorded, and a secure text field, a password or a code, is recorded with the same number of placeholders whatever its length. Turn it on with "enableSessionReplay" on the new "sessionReplay" config and control it through the new "sessionReplay" interface, with "start", "stop", "sendRecordingWithReason:", "maskView:" and "blockView:". (Experimental!)
+* Session Replay records an app drawn with SwiftUI as a skeleton of its layout: where its texts and shapes are, never what they say.
+* Added the "CLYConsentSessionReplay" consent. Session Replay records only after it is given, also when consents are not required. The consent state sent to the server now includes "session_replay".
+* Added the "rsid" parameter to the requests created while the screen is recorded.
+
 * Mitigated an issue where the orientation was recorded once, when the SDK started, instead of at every session begin. With manual sessions or after a device ID change, later sessions had no orientation event.
 
 ## 26.8.1

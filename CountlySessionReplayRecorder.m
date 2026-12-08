@@ -1,0 +1,775 @@
+// CountlySessionReplayRecorder.m
+//
+// This code is provided under the MIT License.
+//
+// Please visit www.count.ly for more information.
+
+#import "CountlyCommon.h"
+#import "CountlySessionReplayRecorder.h"
+
+#if (TARGET_OS_IOS)
+
+NSString* const kCountlySRFormat = @"cly-wire/2";
+NSString* const kCountlySRRecorderName = @"countly-wire-ios";
+NSString* const kCountlySRRecorderVersion = @"0.1.0";
+
+typedef NS_ENUM(NSInteger, CLYSRKind)
+{
+    CLYSRKindSurface = 0,
+    CLYSRKindText = 1,
+    CLYSRKindButton = 2,
+    CLYSRKindField = 3,
+    CLYSRKindImage = 4,
+    CLYSRKindMedia = 5,
+    CLYSRKindBlocked = 6,
+    CLYSRKindFrame = 7,
+    CLYSRKindScroll = 8,
+};
+
+typedef NS_OPTIONS(NSInteger, CLYSRFlag)
+{
+    CLYSRFlagMasked = 2,
+    CLYSRFlagField = 4,
+    CLYSRFlagChecked = 8,
+    CLYSRFlagClip = 16,
+};
+
+static const NSUInteger kCountlySRMaxNodes = 1500;
+static const NSUInteger kCountlySRMaxText = 300;
+// a field that holds a secret is recorded with this many placeholders whatever its length, so a length never tells
+static const NSUInteger kCountlySRSecretMaskLength = 8;
+// views this far outside the visible area are still read, so a scroll does not uncover blanks between two reads
+static const CGFloat kCountlySRCullBand = 100.0;
+
+static const char kCountlySRMaskedKey;
+static const char kCountlySRBlockedKey;
+static const char kCountlySRSelectionKey;
+
+// positions of a node's fields
+static const NSUInteger kCountlySRNodeID = 0;
+static const NSUInteger kCountlySRNodeParent = 1;
+static const NSUInteger kCountlySRNodeStyle = 7;
+
+/// A color as the player reads it, or an empty string for no color and for one that can not be read.
+static NSString* CountlySRColor(UIColor *color, UITraitCollection *traits, CGFloat alphaScale)
+{
+    if (!color)
+        return @"";
+
+    UIColor* resolved = traits ? [color resolvedColorWithTraitCollection:traits] : color;
+    CGFloat red = 0, green = 0, blue = 0, alpha = 0;
+    if (![resolved getRed:&red green:&green blue:&blue alpha:&alpha])
+        return @"";
+
+    alpha *= alphaScale;
+    if (alpha <= 0.001)
+        return @"";
+
+    int r = (int)lround(MAX(0.0, MIN(1.0, red)) * 255);
+    int g = (int)lround(MAX(0.0, MIN(1.0, green)) * 255);
+    int b = (int)lround(MAX(0.0, MIN(1.0, blue)) * 255);
+    if (alpha >= 0.999)
+        return [NSString stringWithFormat:@"rgb(%d, %d, %d)", r, g, b];
+
+    return [NSString stringWithFormat:@"rgba(%d, %d, %d, %.2f)", r, g, b, alpha];
+}
+
+static NSString* CountlySRPixels(CGFloat value)
+{
+    return [NSString stringWithFormat:@"%gpx", round(value * 100) / 100];
+}
+
+@interface CountlySessionReplayRecorder ()
+@property (nonatomic) double captureMs;
+/// The windows to read instead of the app's own, for a caller that has no scene.
+@property (nonatomic, copy) NSArray<UIWindow *> *windowsOverride;
+@end
+
+@implementation CountlySessionReplayRecorder
+{
+    NSMapTable<id, NSNumber *> *_ids;
+    NSInteger _nextID;
+    NSDictionary<NSNumber *, NSArray *> *_lastScene;
+    NSArray<NSNumber *> *_lastOrder;
+    NSMutableDictionary<Class, NSNumber *> *_specialKinds;
+    NSArray<Class> *_mediaViewClasses;
+    NSArray<Class> *_mediaLayerClasses;
+    NSRegularExpression *_visibleCharacters;
+    NSObject *_keyboardKey;
+    CGRect _keyboardFrame;
+    // above zero while the views of a control drawn from pictures are read
+    NSUInteger _pictureControlDepth;
+}
+
+- (instancetype)init
+{
+    if (self = [super init])
+    {
+        _ids = [NSMapTable weakToStrongObjectsMapTable];
+        _nextID = 1;
+        _specialKinds = NSMutableDictionary.new;
+        _mediaViewClasses = [self existingClasses:@[@"MKMapView", @"SCNView", @"SKView", @"ARSCNView", @"ARSKView", @"GLKView", @"MTKView", @"PKCanvasView"]];
+        _mediaLayerClasses = [self existingClasses:@[@"CAMetalLayer", @"CAEAGLLayer", @"AVPlayerLayer", @"AVCaptureVideoPreviewLayer", @"AVSampleBufferDisplayLayer"]];
+        _visibleCharacters = [NSRegularExpression regularExpressionWithPattern:@"\\S" options:0 error:nil];
+        _keyboardKey = NSObject.new;
+        _keyboardFrame = CGRectZero;
+
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyboardWillChangeFrame:) name:UIKeyboardWillChangeFrameNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyboardDidHide:) name:UIKeyboardDidHideNotification object:nil];
+    }
+
+    return self;
+}
+
+- (void)dealloc
+{
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (NSArray<Class> *)existingClasses:(NSArray<NSString *> *)names
+{
+    NSMutableArray<Class>* classes = NSMutableArray.new;
+    for (NSString* name in names)
+    {
+        Class existing = NSClassFromString(name);
+        if (existing)
+            [classes addObject:existing];
+    }
+
+    return classes.copy;
+}
+
+- (void)keyboardWillChangeFrame:(NSNotification *)notification
+{
+    _keyboardFrame = [notification.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+}
+
+- (void)keyboardDidHide:(NSNotification *)notification
+{
+    _keyboardFrame = CGRectZero;
+}
+
+#pragma mark - Marking views
+
++ (void)setView:(UIView *)view masked:(BOOL)masked
+{
+    objc_setAssociatedObject(view, &kCountlySRMaskedKey, masked ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
++ (void)setView:(UIView *)view blocked:(BOOL)blocked
+{
+    objc_setAssociatedObject(view, &kCountlySRBlockedKey, blocked ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
++ (BOOL)isViewMasked:(UIView *)view
+{
+    for (UIView* current = view; current; current = current.superview)
+    {
+        if (objc_getAssociatedObject(current, &kCountlySRMaskedKey) || objc_getAssociatedObject(current, &kCountlySRBlockedKey))
+            return YES;
+    }
+
+    return NO;
+}
+
++ (CGSize)screenSize
+{
+    return [CountlyCommon screenBounds].size;
+}
+
+#pragma mark - Reading the screen
+
+- (void)reset
+{
+    _lastScene = nil;
+    _lastOrder = nil;
+}
+
+- (NSArray *)captureFrame:(BOOL)keyframe timestamp:(long long)timestamp
+{
+    CFTimeInterval started = CACurrentMediaTime();
+
+    NSMutableArray<NSArray *>* scene = NSMutableArray.new;
+    [self readWindowsInto:scene];
+
+    NSMutableDictionary<NSNumber *, NSArray *>* current = [NSMutableDictionary dictionaryWithCapacity:scene.count];
+    NSMutableArray<NSNumber *>* order = [NSMutableArray arrayWithCapacity:scene.count];
+    for (NSArray* node in scene)
+    {
+        current[node[kCountlySRNodeID]] = node;
+        [order addObject:node[kCountlySRNodeID]];
+    }
+
+    NSArray* upserts = scene;
+    NSArray* removes = @[];
+    if (!_lastScene)
+        keyframe = YES;
+
+    if (!keyframe)
+    {
+        NSMutableArray<NSNumber *>* gone = NSMutableArray.new;
+        for (NSNumber* nodeID in _lastOrder)
+        {
+            if (current[nodeID])
+                continue;
+
+            // a removal takes the nodes under it along, so only the topmost one is listed
+            NSNumber* parent = _lastScene[nodeID][kCountlySRNodeParent];
+            if (_lastScene[parent] && !current[parent])
+                continue;
+
+            [gone addObject:nodeID];
+        }
+
+        NSMutableArray<NSArray *>* changed = NSMutableArray.new;
+        for (NSArray* node in scene)
+        {
+            NSArray* before = _lastScene[node[kCountlySRNodeID]];
+            if (!before || ![before isEqualToArray:node] || (gone.count && [self wasUnderRemovedNode:before current:current]))
+                [changed addObject:node];
+        }
+
+        upserts = changed;
+        removes = gone;
+    }
+
+    _lastScene = current;
+    _lastOrder = order;
+    self.captureMs += (CACurrentMediaTime() - started) * 1000;
+
+    if (!keyframe && !upserts.count && !removes.count)
+        return nil;
+
+    CGSize screen = [CountlySessionReplayRecorder screenSize];
+    return @[@(timestamp), @(keyframe ? 1 : 0), @(lround(screen.width)), @(lround(screen.height)), upserts, removes];
+}
+
+/// Whether a node that is still there sat under one that is gone, and so has to be sent again.
+- (BOOL)wasUnderRemovedNode:(NSArray *)node current:(NSDictionary<NSNumber *, NSArray *> *)current
+{
+    NSNumber* parent = node[kCountlySRNodeParent];
+    while (parent.integerValue != 0)
+    {
+        NSArray* ancestor = _lastScene[parent];
+        if (!ancestor)
+            return NO;
+
+        if (!current[parent])
+            return YES;
+
+        parent = ancestor[kCountlySRNodeParent];
+    }
+
+    return NO;
+}
+
+- (NSDictionary *)packChunk:(NSArray<NSArray *> *)frames
+{
+    NSMutableArray<NSArray *>* styles = NSMutableArray.new;
+    NSMutableDictionary<NSString *, NSNumber *>* styleIndexes = NSMutableDictionary.new;
+    NSMutableArray<NSArray *>* packedFrames = [NSMutableArray arrayWithCapacity:frames.count];
+
+    for (NSArray* frame in frames)
+    {
+        NSArray<NSArray *>* upserts = frame[4];
+        NSMutableArray<NSArray *>* packedNodes = [NSMutableArray arrayWithCapacity:upserts.count];
+        for (NSArray* node in upserts)
+        {
+            NSArray* style = node[kCountlySRNodeStyle];
+            NSString* styleKey = [style componentsJoinedByString:@"\x1f"];
+            NSNumber* styleIndex = styleIndexes[styleKey];
+            if (!styleIndex)
+            {
+                styleIndex = @(styles.count);
+                styleIndexes[styleKey] = styleIndex;
+                [styles addObject:style];
+            }
+
+            NSMutableArray* packedNode = node.mutableCopy;
+            packedNode[kCountlySRNodeStyle] = styleIndex;
+            [packedNodes addObject:packedNode];
+        }
+
+        [packedFrames addObject:@[frame[0], frame[1], frame[2], frame[3], packedNodes, frame[5]]];
+    }
+
+    NSDictionary* data = @{@"styles": styles, @"frames": packedFrames, @"captureMs": @(lround(self.captureMs))};
+    self.captureMs = 0;
+    return data;
+}
+
+- (NSInteger)nodeIDForView:(UIView *)view
+{
+    for (UIView* current = view; current; current = current.superview)
+    {
+        NSNumber* nodeID = [_ids objectForKey:current];
+        if (nodeID && _lastScene[nodeID])
+            return nodeID.integerValue;
+    }
+
+    return 0;
+}
+
+- (NSNumber *)nodeIDForObject:(id)object
+{
+    NSNumber* nodeID = [_ids objectForKey:object];
+    if (!nodeID)
+    {
+        nodeID = @(_nextID++);
+        [_ids setObject:nodeID forKey:object];
+    }
+
+    return nodeID;
+}
+
+- (void)readWindowsInto:(NSMutableArray<NSArray *> *)scene
+{
+    NSMutableArray<UIWindow *>* windows = NSMutableArray.new;
+    if (self.windowsOverride)
+        [windows addObjectsFromArray:self.windowsOverride];
+
+    for (UIScene* windowScene in self.windowsOverride ? @[] : UIApplication.sharedApplication.connectedScenes.allObjects)
+    {
+        if (![windowScene isKindOfClass:UIWindowScene.class])
+            continue;
+
+        if (windowScene.activationState == UISceneActivationStateBackground || windowScene.activationState == UISceneActivationStateUnattached)
+            continue;
+
+        [windows addObjectsFromArray:((UIWindowScene *)windowScene).windows];
+    }
+
+    [windows sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow* first, UIWindow* second)
+    {
+        if (first.windowLevel == second.windowLevel)
+            return NSOrderedSame;
+
+        return first.windowLevel < second.windowLevel ? NSOrderedAscending : NSOrderedDescending;
+    }];
+
+    CGSize screen = [CountlySessionReplayRecorder screenSize];
+    CGRect screenRect = CGRectMake(0, 0, screen.width, screen.height);
+    for (UIWindow* window in windows)
+    {
+        // the system's own windows hold the keyboard, which is recorded as a box below
+        NSString* className = NSStringFromClass(window.class);
+        if ([className hasPrefix:@"UIRemoteKeyboard"] || [className hasPrefix:@"UITextEffects"])
+            continue;
+
+        [self visit:window parent:0 offset:CGPointZero clip:screenRect masked:NO scene:scene];
+    }
+
+    CGRect keyboard = CGRectIntersection(_keyboardFrame, screenRect);
+    if (!CGRectIsEmpty(keyboard) && scene.count < kCountlySRMaxNodes)
+    {
+        NSArray* style = @[@"", @"", @"", @"", @"", @"", @"", @"", @"1", @"", @""];
+        [scene addObject:@[[self nodeIDForObject:_keyboardKey], @0, @(CLYSRKindBlocked), @(lround(keyboard.origin.x)), @(lround(keyboard.origin.y)), @(lround(keyboard.size.width)), @(lround(keyboard.size.height)), style, NSNull.null, @0]];
+    }
+}
+
+/// The kind of a view that is read as one box whatever is inside it, or surface for any other view.
+- (CLYSRKind)specialKindForView:(UIView *)view
+{
+    Class viewClass = view.class;
+    NSNumber* known = _specialKinds[viewClass];
+    if (known)
+        return known.integerValue;
+
+    CLYSRKind kind = CLYSRKindSurface;
+    NSString* className = NSStringFromClass(viewClass);
+    if ([view isKindOfClass:WKWebView.class])
+    {
+        kind = CLYSRKindFrame;
+    }
+    else if ([className containsString:@"FlutterView"] || [className containsString:@"ComposeView"])
+    {
+        // drawn by another UI toolkit, there are no views inside to read
+        kind = CLYSRKindBlocked;
+    }
+    else
+    {
+        for (Class mediaClass in _mediaViewClasses)
+        {
+            if ([view isKindOfClass:mediaClass])
+                kind = CLYSRKindMedia;
+        }
+
+        for (Class mediaClass in _mediaLayerClasses)
+        {
+            if ([view.layer isKindOfClass:mediaClass])
+                kind = CLYSRKindMedia;
+        }
+    }
+
+    _specialKinds[(id<NSCopying>)viewClass] = @(kind);
+    return kind;
+}
+
+/// Whether a text field holds a secret: a password or a code, also while its text is shown.
+- (BOOL)isSecretField:(UITextField *)field
+{
+    if (field.isSecureTextEntry)
+        return YES;
+
+    UITextContentType type = field.textContentType;
+    return [type isEqualToString:UITextContentTypePassword] || [type isEqualToString:UITextContentTypeNewPassword] || [type isEqualToString:UITextContentTypeOneTimeCode];
+}
+
+/// Whether a view is one SwiftUI draws its content into, found by its class name since the class is not public.
+- (BOOL)isDrawnContentView:(UIView *)view
+{
+    return [NSStringFromClass(view.class) hasSuffix:@"CGDrawingView"];
+}
+
+- (NSString *)maskedText:(NSString *)text
+{
+    return [_visibleCharacters stringByReplacingMatchesInString:text options:0 range:NSMakeRange(0, text.length) withTemplate:@"*"];
+}
+
+- (NSString *)cutText:(NSString *)text
+{
+    return text.length > kCountlySRMaxText ? [text substringToIndex:kCountlySRMaxText] : text;
+}
+
+- (void)visit:(UIView *)view parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
+{
+    if (scene.count >= kCountlySRMaxNodes || view.isHidden || view.alpha < 0.01)
+        return;
+
+    // a view in an animation is read where it is drawn now, not where it is headed
+    CGRect frame = view.frame;
+    if (view.layer.animationKeys.count)
+    {
+        CALayer* shown = view.layer.presentationLayer;
+        if (shown)
+            frame = shown.frame;
+    }
+
+    if (frame.size.width <= 0 || frame.size.height <= 0)
+        return;
+
+    if (!CGRectIntersectsRect(CGRectInset(clip, -kCountlySRCullBand, -kCountlySRCullBand), frame))
+        return;
+
+    CGRect bounds = view.bounds;
+    UITraitCollection* traits = view.traitCollection;
+    masked = masked || self.maskAllText || objc_getAssociatedObject(view, &kCountlySRMaskedKey) != nil;
+
+    CLYSRKind kind = CLYSRKindSurface;
+    NSInteger flags = 0;
+    NSString* text = nil;
+    UIFont* font = nil;
+    UIColor* textColor = nil;
+    NSTextAlignment alignment = NSTextAlignmentNatural;
+    UIColor* background = view.backgroundColor;
+    CGFloat radius = view.layer.cornerRadius;
+    BOOL leaf = NO;
+    BOOL isPictureControl = NO;
+    NSArray<UIView *>* children = nil;
+
+    if (objc_getAssociatedObject(view, &kCountlySRBlockedKey))
+    {
+        kind = CLYSRKindBlocked;
+        leaf = YES;
+    }
+    else if ((kind = [self specialKindForView:view]) != CLYSRKindSurface)
+    {
+        leaf = YES;
+    }
+    else if ([self isDrawnContentView:view])
+    {
+        // SwiftUI draws its texts, symbols and shapes into views like this one: what is drawn can not be read, only
+        // where it is. It is a light box in the place of the text, or a picture box when it is large.
+        leaf = YES;
+        BOOL isLarge = frame.size.width >= 80 && frame.size.height >= 80;
+        kind = isLarge ? CLYSRKindImage : CLYSRKindSurface;
+        background = isLarge ? nil : [UIColor colorWithWhite:0.5 alpha:0.22];
+        radius = isLarge ? 0 : MIN(frame.size.height / 2, 4);
+    }
+    else if ([view isKindOfClass:UITextField.class])
+    {
+        UITextField* field = (UITextField *)view;
+        kind = CLYSRKindField;
+        flags |= CLYSRFlagField | CLYSRFlagClip;
+        leaf = YES;
+        font = field.font;
+        textColor = field.textColor;
+        alignment = field.textAlignment;
+        if (field.text.length)
+        {
+            // what was typed is never read, only how long it is, and not even that for a secret
+            NSUInteger shown = [self isSecretField:field] ? kCountlySRSecretMaskLength : MIN(field.text.length, kCountlySRMaxText);
+            text = [@"" stringByPaddingToLength:shown withString:@"*" startingAtIndex:0];
+            flags |= CLYSRFlagMasked;
+        }
+        else if (field.placeholder.length)
+        {
+            text = masked ? [self maskedText:[self cutText:field.placeholder]] : [self cutText:field.placeholder];
+            textColor = UIColor.placeholderTextColor;
+            if (masked)
+                flags |= CLYSRFlagMasked;
+        }
+    }
+    else if ([view isKindOfClass:UITextView.class])
+    {
+        UITextView* textView = (UITextView *)view;
+        leaf = YES;
+        font = textView.font;
+        textColor = textView.textColor;
+        alignment = textView.textAlignment;
+        flags |= CLYSRFlagClip;
+        if (textView.isEditable)
+        {
+            kind = CLYSRKindField;
+            flags |= CLYSRFlagField;
+            if (textView.text.length)
+            {
+                text = [@"" stringByPaddingToLength:MIN(textView.text.length, kCountlySRMaxText) withString:@"*" startingAtIndex:0];
+                flags |= CLYSRFlagMasked;
+            }
+        }
+        else if (textView.text.length)
+        {
+            kind = CLYSRKindText;
+            text = [self cutText:textView.text];
+            if (masked)
+            {
+                text = [self maskedText:text];
+                flags |= CLYSRFlagMasked;
+            }
+        }
+    }
+    else if ([view isKindOfClass:UISwitch.class])
+    {
+        kind = CLYSRKindField;
+        flags |= CLYSRFlagField;
+        if (((UISwitch *)view).isOn)
+            flags |= CLYSRFlagChecked;
+        leaf = YES;
+        radius = frame.size.height / 2;
+    }
+    else if ([view isKindOfClass:UIPickerView.class] || [view isKindOfClass:UIDatePicker.class])
+    {
+        // the chosen value can be personal, so the picker is a field without its content
+        kind = CLYSRKindField;
+        flags |= CLYSRFlagField;
+        leaf = YES;
+    }
+    else if ([view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length)
+    {
+        UILabel* label = (UILabel *)view;
+        kind = CLYSRKindText;
+        flags |= CLYSRFlagClip;
+        leaf = YES;
+        font = label.font;
+        textColor = label.textColor;
+        alignment = label.textAlignment;
+        text = [self cutText:label.text];
+        if (masked)
+        {
+            text = [self maskedText:text];
+            flags |= CLYSRFlagMasked;
+        }
+    }
+    else if ([view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image && !_pictureControlDepth)
+    {
+        UIImageView* imageView = (UIImageView *)view;
+        kind = CLYSRKindImage;
+        leaf = !view.subviews.count;
+        // an icon is a light box in its tint color, any other picture is a box
+        UIImage* image = imageView.image;
+        if (image.isSymbolImage || image.renderingMode == UIImageRenderingModeAlwaysTemplate)
+        {
+            background = [imageView.tintColor colorWithAlphaComponent:0.35];
+            radius = MIN(frame.size.width, frame.size.height) / 4;
+        }
+    }
+    else if ([view isKindOfClass:UISegmentedControl.class])
+    {
+        // drawn from pictures, so it is read as the tone it has, with its labels and the chosen segment
+        BOOL dark = traits.userInterfaceStyle == UIUserInterfaceStyleDark;
+        background = [UIColor colorWithRed:0.46 green:0.46 blue:0.5 alpha:dark ? 0.24 : 0.12];
+        radius = 8;
+        isPictureControl = YES;
+    }
+    else if ([view isKindOfClass:UIButton.class])
+    {
+        UIButton* button = (UIButton *)view;
+        kind = CLYSRKindButton;
+        UIButtonConfiguration* configuration = [button.configuration updatedConfigurationForButton:button];
+        if (configuration)
+        {
+            if (configuration.background.backgroundColor)
+                background = configuration.background.backgroundColor;
+
+            radius = configuration.cornerStyle == UIButtonConfigurationCornerStyleCapsule ? frame.size.height / 2 : configuration.background.cornerRadius;
+        }
+    }
+    else if ([view isKindOfClass:UIVisualEffectView.class])
+    {
+        // a blur is drawn as the tone it gives, with what the app put on it
+        BOOL dark = traits.userInterfaceStyle == UIUserInterfaceStyleDark;
+        background = dark ? [UIColor colorWithWhite:0.11 alpha:0.94] : [UIColor colorWithWhite:0.97 alpha:0.94];
+        children = @[((UIVisualEffectView *)view).contentView];
+    }
+    else if ([view isKindOfClass:UIScrollView.class])
+    {
+        kind = CLYSRKindScroll;
+        flags |= CLYSRFlagClip;
+    }
+
+    BOOL clips = view.clipsToBounds || (flags & CLYSRFlagClip);
+    if (clips)
+        flags |= CLYSRFlagClip;
+
+    NSString* backgroundColor = CountlySRColor(background, traits, 1);
+    if (!backgroundColor.length && view.layer.backgroundColor && !background)
+        backgroundColor = CountlySRColor([UIColor colorWithCGColor:view.layer.backgroundColor], nil, 1);
+
+    CALayer* layer = view.layer;
+    BOOL hasBorder = layer.borderWidth > 0 && layer.borderColor;
+    BOOL hasShadow = layer.shadowOpacity > 0 && layer.shadowColor;
+    BOOL hasPaint = backgroundColor.length || hasBorder || hasShadow;
+    BOOL emitted = kind != CLYSRKindSurface || hasPaint || parentID == 0 || clips || view.alpha < 0.999;
+
+    NSInteger nodeID = parentID;
+    CGPoint childOffset = CGPointMake(offset.x + frame.origin.x - bounds.origin.x, offset.y + frame.origin.y - bounds.origin.y);
+    if (emitted)
+    {
+        NSString* border = hasBorder ? [NSString stringWithFormat:@"%@ solid %@", CountlySRPixels(layer.borderWidth), CountlySRColor([UIColor colorWithCGColor:layer.borderColor], nil, 1)] : @"";
+        NSString* shadow = @"";
+        if (hasShadow)
+        {
+            NSString* shadowColor = CountlySRColor([UIColor colorWithCGColor:layer.shadowColor], nil, layer.shadowOpacity);
+            if (shadowColor.length)
+                shadow = [NSString stringWithFormat:@"%@ %@ %@ %@", CountlySRPixels(layer.shadowOffset.width), CountlySRPixels(layer.shadowOffset.height), CountlySRPixels(layer.shadowRadius), shadowColor];
+        }
+
+        NSArray* style =
+        @[
+            backgroundColor,
+            CountlySRColor(textColor, traits, 1),
+            border,
+            radius > 0 ? CountlySRPixels(radius) : @"",
+            font ? CountlySRPixels(font.pointSize) : @"",
+            font ? [self weightOfFont:font] : @"",
+            font ? [self familyOfFont:font] : @"",
+            font ? [self alignmentName:alignment] : @"",
+            view.alpha >= 0.999 ? @"1" : [NSString stringWithFormat:@"%.2f", view.alpha],
+            shadow,
+            font ? CountlySRPixels(font.lineHeight) : @"",
+        ];
+
+        nodeID = [self nodeIDForObject:view].integerValue;
+        NSMutableArray* node = [NSMutableArray arrayWithObjects:
+            @(nodeID), @(parentID), @(kind),
+            @(lround(offset.x + frame.origin.x)), @(lround(offset.y + frame.origin.y)), @(lround(frame.size.width)), @(lround(frame.size.height)),
+            style, text ?: NSNull.null, @(flags), nil];
+
+        if (kind == CLYSRKindScroll)
+        {
+            // children are placed in the content, and the node carries how far the content is scrolled
+            [node addObject:@[@(lround(bounds.origin.x)), @(lround(bounds.origin.y))]];
+            childOffset = CGPointZero;
+        }
+        else
+        {
+            childOffset = CGPointMake(-bounds.origin.x, -bounds.origin.y);
+        }
+
+        [scene addObject:node];
+
+        if (isPictureControl)
+            [self addSelectionOfSegmentedControl:(UISegmentedControl *)view parent:nodeID scene:scene];
+    }
+
+    if (leaf)
+        return;
+
+    CGRect childClip = CGRectOffset(clip, bounds.origin.x - frame.origin.x, bounds.origin.y - frame.origin.y);
+    if (clips)
+    {
+        childClip = CGRectIntersection(childClip, bounds);
+        if (CGRectIsEmpty(childClip))
+            return;
+    }
+
+    if (isPictureControl)
+        _pictureControlDepth++;
+
+    for (UIView* child in children ?: view.subviews)
+    {
+        [self visit:child parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
+    }
+
+    if (isPictureControl)
+        _pictureControlDepth--;
+}
+
+/// The chosen segment of a segmented control, as a light box under its label.
+- (void)addSelectionOfSegmentedControl:(UISegmentedControl *)control parent:(NSInteger)parentID scene:(NSMutableArray<NSArray *> *)scene
+{
+    NSInteger selected = control.selectedSegmentIndex;
+    NSInteger count = control.numberOfSegments;
+    if (selected < 0 || selected >= count || scene.count >= kCountlySRMaxNodes)
+        return;
+
+    NSObject* key = objc_getAssociatedObject(control, &kCountlySRSelectionKey);
+    if (!key)
+    {
+        key = NSObject.new;
+        objc_setAssociatedObject(control, &kCountlySRSelectionKey, key, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+
+    CGFloat width = control.bounds.size.width / count;
+    BOOL dark = control.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+    NSArray* style = @[dark ? @"rgb(99, 99, 102)" : @"rgb(255, 255, 255)", @"", @"", @"7px", @"", @"", @"", @"", @"1", @"0px 1px 3px rgba(0, 0, 0, 0.12)", @""];
+    [scene addObject:@[[self nodeIDForObject:key], @(parentID), @(CLYSRKindSurface), @(lround(selected * width + 2)), @2, @(lround(width - 4)), @(lround(control.bounds.size.height - 4)), style, NSNull.null, @0]];
+}
+
+- (NSString *)weightOfFont:(UIFont *)font
+{
+    NSDictionary* fontTraits = [font.fontDescriptor objectForKey:UIFontDescriptorTraitsAttribute];
+    CGFloat weight = [fontTraits[UIFontWeightTrait] doubleValue];
+    if (weight <= -0.7) return @"100";
+    if (weight <= -0.5) return @"200";
+    if (weight <= -0.3) return @"300";
+    if (weight < 0.15) return @"400";
+    if (weight < 0.27) return @"500";
+    if (weight < 0.35) return @"600";
+    if (weight < 0.5) return @"700";
+    if (weight < 0.6) return @"800";
+    return @"900";
+}
+
+/// A generic family, never the name of a font the app ships.
+- (NSString *)familyOfFont:(UIFont *)font
+{
+    if (font.fontDescriptor.symbolicTraits & UIFontDescriptorTraitMonoSpace)
+        return @"monospace";
+
+    NSString* name = font.fontName;
+    if ([name containsString:@"Rounded"])
+        return @"ui-rounded";
+
+    NSString* family = font.familyName;
+    if ([family containsString:@"New York"] || [family containsString:@"Times"] || [family containsString:@"Georgia"] || [name containsString:@"Serif"])
+        return @"serif";
+
+    return @"system-ui";
+}
+
+- (NSString *)alignmentName:(NSTextAlignment)alignment
+{
+    switch (alignment)
+    {
+        case NSTextAlignmentCenter: return @"center";
+        case NSTextAlignmentRight: return @"right";
+        case NSTextAlignmentLeft: return @"left";
+        case NSTextAlignmentJustified: return @"justify";
+        default: return @"start";
+    }
+}
+
+@end
+#endif
