@@ -145,6 +145,44 @@ class CountlyScreenMetricsTests: CountlyBaseTestCase {
         XCTAssertEqual(contentOffset(insets, SAFE_AREA), CGPoint(x: 0, y: 20))
     }
 
+    // MARK: - Safe area a content page is told of
+
+    /// The safe area a page is told of for its web view's insets and its window's under a display option.
+    private func pageInsets(view: UIEdgeInsets, window: UIEdgeInsets, _ option: WebViewDisplayOption) -> UIEdgeInsets {
+        CountlyContentBuilderInternal.sharedInstance().webViewDisplayOption = option
+        defer { CountlyContentBuilderInternal.sharedInstance().webViewDisplayOption = IMMERSIVE }
+        return CountlyCommon.sharedInstance().contentPageSafeAreaInsets(forViewInsets: view, windowSafeAreaInsets: window)
+    }
+
+    /// Without a cutout, an immersive page stays under a status bar the app keeps visible, so the page is told of it and keeps its content clear.
+    func test_pageSafeArea_keepsAVisibleStatusBarOnAPhoneWithoutCutout() {
+        let statusBar = UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0)
+        XCTAssertEqual(pageInsets(view: statusBar, window: statusBar, IMMERSIVE), UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0))
+    }
+
+    /// On an iPad with its status bar visible, the page is told of the status bar and not of the home indicator.
+    func test_pageSafeArea_keepsTheStatusBarAndDropsTheHomeIndicatorOnAnIPad() {
+        let insets = UIEdgeInsets(top: 24, left: 0, bottom: 20, right: 0)
+        XCTAssertEqual(pageInsets(view: insets, window: insets, IMMERSIVE), UIEdgeInsets(top: 24, left: 0, bottom: 0, right: 0))
+    }
+
+    /// With a cutout the SDK moves the page below it, so the page is told of no inset at all, wherever its web view sits.
+    func test_pageSafeArea_isZeroBelowACutout() {
+        XCTAssertEqual(pageInsets(view: UIEdgeInsets(top: 62, left: 0, bottom: 0, right: 0), window: portraitInsets, IMMERSIVE), .zero)
+        XCTAssertEqual(pageInsets(view: UIEdgeInsets(top: 0, left: 0, bottom: 34, right: 0), window: portraitInsets, IMMERSIVE), .zero)
+    }
+
+    /// In the safe area display option the SDK moves the page below the status bar, so the page is told of no inset.
+    func test_pageSafeArea_isZeroWhenTheSafeAreaOptionMovesThePageDown() {
+        let statusBar = UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0)
+        XCTAssertEqual(pageInsets(view: statusBar, window: statusBar, SAFE_AREA), .zero)
+    }
+
+    /// Held sideways, side insets are left out by the SDK, so the page is told of none of them.
+    func test_pageSafeArea_dropsSideInsets() {
+        XCTAssertEqual(pageInsets(view: landscapeInsets, window: landscapeInsets, IMMERSIVE), .zero)
+    }
+
     // MARK: - resolution
 
     /**

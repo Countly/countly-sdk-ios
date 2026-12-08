@@ -154,6 +154,9 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 
 /// How far content placed against contentSizeInBounds:safeAreaInsets: moves to sit in the area that size leaves clear.
 - (CGPoint)contentOffsetForSafeAreaInsets:(UIEdgeInsets)safeArea;
+
+/// The safe area a content or feedback widget page is told of, given its web view's own insets and those of the window it is shown in: the top inset the web view lies under, such as a visible status bar, when contentOffsetForSafeAreaInsets: leaves the top of the screen in place, and no other inset.
+- (UIEdgeInsets)contentPageSafeAreaInsetsForViewInsets:(UIEdgeInsets)viewInsets windowSafeAreaInsets:(UIEdgeInsets)windowInsets;
 #endif
 
 - (void)observeDeviceOrientationChanges;

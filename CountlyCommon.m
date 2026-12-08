@@ -1570,6 +1570,15 @@ void CountlyRunOnMainThread(dispatch_block_t block)
     return offset;
 }
 
+- (UIEdgeInsets)contentPageSafeAreaInsetsForViewInsets:(UIEdgeInsets)viewInsets windowSafeAreaInsets:(UIEdgeInsets)windowInsets
+{
+    if ([self contentOffsetForSafeAreaInsets:windowInsets].y > 0)
+    {
+        return UIEdgeInsetsZero;
+    }
+    return UIEdgeInsetsMake(viewInsets.top, 0, 0, 0);
+}
+
 - (UIInterfaceOrientation)interfaceOrientation
 {
     if (@available(iOS 13.0, *))

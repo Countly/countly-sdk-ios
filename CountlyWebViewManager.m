@@ -38,15 +38,16 @@ static const NSTimeInterval kCLYDefaultLoadTimeout = 60.0;
 // per-navigation stall timer shrinks under reload-on-stall).
 static const NSTimeInterval kCLYContentShownDeadline = 60.0;
 
-/// A web view that reports no safe area to the page it shows.
+/// A web view that reports to the page it shows only the safe area the SDK does not already leave out.
 ///
-/// The SDK leaves the screen's cutout, and in the safe area display option its system bars, out of the size it reports to the server, and places the web view clear of them. A page reading env(safe-area-inset-*) would leave them out a second time, by insets that depend on where the web view sat when the page read them.
+/// The SDK leaves the screen's cutout, and in the safe area display option its system bars, out of the size it reports to the server, and places the web view clear of them. A page reading env(safe-area-inset-*) would leave them out a second time, by insets that depend on where the web view sat when the page read them. A status bar the SDK does not move content below stays reported, so the page keeps its content clear of it.
 @interface CLYContentWebView : WKWebView
 @end
 
 @implementation CLYContentWebView
 - (UIEdgeInsets)safeAreaInsets {
-    return UIEdgeInsetsZero;
+    UIEdgeInsets windowInsets = self.window ? self.window.safeAreaInsets : UIEdgeInsetsZero;
+    return [CountlyCommon.sharedInstance contentPageSafeAreaInsetsForViewInsets:super.safeAreaInsets windowSafeAreaInsets:windowInsets];
 }
 @end
 
