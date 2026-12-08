@@ -780,25 +780,49 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     };
 }
 
-/// Keeps the session replay settings of the behavior settings, dropping a value of the wrong type.
+/// The range the dashboard lets each number of the session replay settings have.
+- (NSDictionary<NSString *, NSArray<NSNumber *> *> *)sessionReplaySettingRanges
+{
+    return @{
+        kRSessionReplaySampleRate: @[@0, @1],
+        kRSessionReplayWindow: @[@5, @600],
+        kRSessionReplayAfter: @[@0, @600],
+        kRSessionReplayMaxDuration: @[@10, @3600],
+        kRSessionReplayMaxBytes: @[@100000, @50000000],
+        kRSessionReplayMaxPerDay: @[@1, @1000],
+    };
+}
+
+/// Keeps the session replay settings of the behavior settings, dropping a value of the wrong type or, for a number, out
+/// of its range, so that a wrong value can not keep a whole session in memory.
 - (void)readSessionReplaySettings:(NSMutableDictionary *)dictionary
 {
+    NSDictionary<NSString *, NSArray<NSNumber *> *> *ranges = [self sessionReplaySettingRanges];
     NSMutableDictionary *settings = NSMutableDictionary.new;
     [[self sessionReplaySettingTypes] enumerateKeysAndObjectsUsingBlock:^(NSString *key, Class type, BOOL *stop) {
         id value = dictionary[key];
         if (!value)
             return;
 
-        if ([value isKindOfClass:type])
-        {
-            settings[key] = value;
-        }
-        else
+        if (![value isKindOfClass:type])
         {
             CLY_LOG_W(@"%s dropping behavior setting, the value has an unexpected type, key: [%@], receivedType: [%@]", __FUNCTION__, key, [value class]);
             [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
             [dictionary removeObjectForKey:key];
+            return;
         }
+
+        NSArray<NSNumber *> *range = ranges[key];
+        double number = range ? [value doubleValue] : 0;
+        if (range && (isnan(number) || number < range[0].doubleValue || number > range[1].doubleValue))
+        {
+            CLY_LOG_W(@"%s dropping behavior setting, the value is out of its range, key: [%@], value: [%@], min: [%@], max: [%@]", __FUNCTION__, key, value, range[0], range[1]);
+            [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
+            [dictionary removeObjectForKey:key];
+            return;
+        }
+
+        settings[key] = value;
     }];
 
     self.sessionReplaySettings = settings.copy;

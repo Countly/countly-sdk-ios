@@ -291,6 +291,21 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "records again once tracking is back")
     }
 
+    func test_settings_numbersOutOfTheirRangeAreDroppedAndTheDefaultsUsed() {
+        let config = startRecording([:])
+        applyBehaviorSettings(["rec_sr": 1.5, "rec_w": 86400, "rec_a": -1, "rec_md": 1e12, "rec_mb": 10, "rec_pd": 0, "rec_tcf": false], config: config)
+
+        let kept = CountlyServerConfig.sharedInstance().sessionReplaySettings() as? [String: Any] ?? [:]
+        XCTAssertEqual(Set(kept.keys), ["rec_tcf"], "only the value in range is kept")
+        let settings = CountlySessionReplayInternal.resolvedSettings(kept, maskAllText: false, now: 1000)
+        XCTAssertEqual(settings[kCountlySRSettingWindow] as? Int, 40)
+        XCTAssertEqual(settings[kCountlySRSettingAfter] as? Int, 10)
+
+        applyBehaviorSettings(["rec_sr": 0, "rec_w": 600, "rec_a": 0, "rec_pd": 1000], config: config)
+        let edges = CountlyServerConfig.sharedInstance().sessionReplaySettings() as? [String: Any] ?? [:]
+        XCTAssertEqual(edges.count, 4, "the ends of each range are kept")
+    }
+
     func test_settings_strictMaskingDropsTheChunksKeptWithText() {
         let config = startRecording([:])
         let replay = CountlySessionReplayInternal.sharedInstance()
