@@ -357,6 +357,19 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         XCTAssertTrue(TestUtils.waitUntil("a later chunk is kept") { chunkFiles(directory).count == 1 }, "the uploader still takes chunks")
     }
 
+    func test_sendRecording_offTheMainThreadReturnsTheIDItRecordsUnder() throws {
+        startRecording(["networking": false])
+        var recordingID: String?
+        DispatchQueue.global().sync {
+            recordingID = CountlySessionReplay.sharedInstance().sendRecording(withReason: "from a queue")
+        }
+
+        let returned = try XCTUnwrap(recordingID)
+        XCTAssertTrue(TestUtils.waitUntil("the recording is made on the main thread") {
+            CountlySessionReplayInternal.sharedInstance().value(forKey: "lastRecordingID") as? String == returned
+        })
+    }
+
     func test_triggeredRecording_queuesItsChunksInOrderTheLastOneFinal() throws {
         startRecording(["networking": false, "rec_a": 0])
         let replay = CountlySessionReplayInternal.sharedInstance()

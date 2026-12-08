@@ -41,7 +41,8 @@ extern NSString* const kCountlySRSettingStudy;
 - (void)start;
 /// Sends the open recordings and stops recording until @c start.
 - (void)stop;
-/// Makes a recording of the last seconds now, as a trigger would. Returns its ID, or nil when none is made.
+/// Makes a recording of the last seconds now, as a trigger would. Returns its ID, or nil when none is made. Off the main
+/// thread the ID is returned at once and the recording is made on the main thread.
 - (nullable NSString *)sendRecordingWithReason:(nullable NSString *)reason;
 
 /// The settings in use: what the behavior settings carry, over the defaults.

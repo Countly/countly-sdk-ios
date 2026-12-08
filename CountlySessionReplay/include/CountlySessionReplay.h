@@ -49,6 +49,7 @@ NS_ASSUME_NONNULL_BEGIN
  * This is an experimental feature and it can have breaking changes.
  * Sends the last seconds of the screen as a recording, as a trigger set in the SDK behavior settings would.
  * @param reason A short name for why the recording is sent, shown with it on the dashboard
+ * Can be called on any thread; off the main thread the recording is made on the main thread right after the call.
  * @return The ID of the recording, or @c nil when nothing is recorded now or the daily limit is reached
  */
 - (nullable NSString *)sendRecordingWithReason:(nullable NSString *)reason;

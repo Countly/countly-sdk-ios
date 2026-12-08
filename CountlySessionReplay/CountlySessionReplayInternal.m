@@ -63,6 +63,16 @@ static long long CountlySRNow(void)
     return (long long)(NSDate.date.timeIntervalSince1970 * 1000);
 }
 
+/// Today as the daily limit counts days, in UTC.
+static NSString* CountlySRToday(void)
+{
+    NSDateFormatter* formatter = NSDateFormatter.new;
+    formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    formatter.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
+    formatter.dateFormat = @"yyyy-MM-dd";
+    return [formatter stringFromDate:NSDate.date];
+}
+
 @interface UIWindow (CountlySessionReplay)
 - (void)Countly_sendEvent:(UIEvent *)event;
 @end
@@ -103,6 +113,8 @@ static long long CountlySRNow(void)
     NSMutableArray<NSDictionary *> *_recentTaps;
     BOOL _rageReported;
     NSUInteger _generation;
+    // the daily limit of the settings in use, also read off the main thread
+    NSInteger _maxPerDay;
 }
 
 + (instancetype)sharedInstance
@@ -432,6 +444,7 @@ static long long CountlySRNow(void)
         return;
 
     _settings = [CountlySessionReplayInternal resolvedSettings:CountlyServerConfig.sharedInstance.sessionReplaySettings maskAllText:_maskAllTextByDeveloper now:CountlySRNow()];
+    _maxPerDay = [_settings[kCountlySRSettingMaxPerDay] integerValue];
 
     NSString* deviceID = CountlyDeviceInfo.sharedInstance.deviceID;
     BOOL isAllowed = !_isStopped && CountlyConsentManager.sharedInstance.consentForSessionReplay && CountlyServerConfig.sharedInstance.trackingEnabled &&
@@ -779,34 +792,47 @@ static long long CountlySRNow(void)
 /// Counts one triggered recording against the daily limit. NO when the limit is already reached.
 - (BOOL)takeDailyRecording
 {
-    NSDateFormatter* formatter = NSDateFormatter.new;
-    formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
-    formatter.timeZone = [NSTimeZone timeZoneForSecondsFromGMT:0];
-    formatter.dateFormat = @"yyyy-MM-dd";
-    NSString* today = [formatter stringFromDate:NSDate.date];
-
-    NSDictionary* stored = [CountlyPersistency.sharedInstance retrieveSessionReplayDay];
-    NSInteger count = [stored[@"day"] isEqual:today] ? [stored[@"n"] integerValue] : 0;
-    if (count >= [_settings[kCountlySRSettingMaxPerDay] integerValue])
+    NSInteger count = [self recordingsMadeToday];
+    if (count >= _maxPerDay)
         return NO;
 
-    [CountlyPersistency.sharedInstance storeSessionReplayDay:@{@"day": today, @"n": @(count + 1)}];
+    [CountlyPersistency.sharedInstance storeSessionReplayDay:@{@"day": CountlySRToday(), @"n": @(count + 1)}];
     return YES;
+}
+
+/// How many triggered recordings were made today. Can be called on any thread.
+- (NSInteger)recordingsMadeToday
+{
+    NSDictionary* stored = [CountlyPersistency.sharedInstance retrieveSessionReplayDay];
+    return [stored[@"day"] isEqual:CountlySRToday()] ? [stored[@"n"] integerValue] : 0;
 }
 
 - (NSString *)sendRecordingWithReason:(NSString *)reason
 {
-    __block NSString* recordingID = nil;
-    CountlyRunOnMainThread(^
+    NSString* key = reason.length ? reason : kCountlySRTriggerAPI;
+    if (NSThread.isMainThread)
+        return [self triggerWithType:kCountlySRTriggerAPI key:key recordingID:nil];
+
+    // the recording is made on the main thread, so its ID is chosen here to hand it to the caller at once; the checks
+    // are made again there, and a recording stopped meanwhile leaves the ID unused
+    if (!_isCapturing || !_isBufferWanted || [self recordingsMadeToday] >= _maxPerDay)
     {
-        recordingID = [self triggerWithType:kCountlySRTriggerAPI key:reason.length ? reason : kCountlySRTriggerAPI];
+        CLY_LOG_D(@"%s no recording is made, the screen is not being kept or the daily limit is reached", __FUNCTION__);
+        return nil;
+    }
+
+    NSString* recordingID = [CountlySessionReplayInternal randomIDWithPrefix:@"r"];
+    dispatch_async(dispatch_get_main_queue(), ^
+    {
+        [self triggerWithType:kCountlySRTriggerAPI key:key recordingID:recordingID];
     });
 
     return recordingID;
 }
 
-/// Makes a recording of the last seconds, which goes on for a while and is then sent. Main thread only.
-- (NSString *)triggerWithType:(NSString *)type key:(NSString *)key
+/// Makes a recording of the last seconds, which goes on for a while and is then sent, under the given ID or a new one.
+/// Main thread only.
+- (NSString *)triggerWithType:(NSString *)type key:(NSString *)key recordingID:(NSString *)recordingID
 {
     if (!_isCapturing || !_isBufferWanted)
     {
@@ -834,7 +860,7 @@ static long long CountlySRNow(void)
         trigger[@"key"] = key;
 
     NSMutableDictionary* recording = @{
-        @"rid": [CountlySessionReplayInternal randomIDWithPrefix:@"r"],
+        @"rid": recordingID ?: [CountlySessionReplayInternal randomIDWithPrefix:@"r"],
         @"kind": kCountlySRKindTriggered,
         @"trigger": trigger,
         @"t0": _buffer.firstObject[@"t0"] ?: @(now),
@@ -934,20 +960,42 @@ static long long CountlySRNow(void)
     if (recording[@"trigger"])
         meta[@"trigger"] = recording[@"trigger"];
 
-    CountlySessionReplayUploader* uploader = _uploader;
-    NSString* stream = _stream;
-    NSString* deviceID = CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary ? nil : CountlyDeviceInfo.sharedInstance.deviceID;
-    dispatch_async(_packQueue, ^
-    {
-        NSData* packed = [[NSJSONSerialization dataWithJSONObject:envelope options:0 error:nil] cly_gzipCompressed];
-        if (!packed)
-        {
-            CLY_LOG_W(@"%s a recording chunk could not be packed and is dropped, sequence: [%ld]", __FUNCTION__, (long)sequence);
-            return;
-        }
+    NSMutableDictionary* upload = @{@"rid": recording[@"rid"], @"stream": _stream, @"meta": meta}.mutableCopy;
+    if (_uploader)
+        upload[@"uploader"] = _uploader;
 
-        [uploader addChunk:packed deviceID:deviceID recordingID:recording[@"rid"] stream:stream sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:meta];
-    });
+    if (!CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary && CountlyDeviceInfo.sharedInstance.deviceID)
+        upload[@"deviceID"] = CountlyDeviceInfo.sharedInstance.deviceID;
+
+    return upload;
+}
+
+/// Packs a chunk with its envelope and queues it for upload. Reads nothing of the instance, so it runs on the pack queue.
+- (void)queueChunk:(NSDictionary *)chunk upload:(NSDictionary *)upload sequence:(NSInteger)sequence isFinal:(BOOL)isFinal
+{
+    NSDictionary* envelope = @{
+        @"v": @1,
+        @"rid": upload[@"rid"],
+        @"stream": upload[@"stream"],
+        @"seq": @(sequence),
+        @"format": kCountlySRFormat,
+        @"recorder": upload[@"meta"][@"recorder"],
+        @"t0": chunk[@"t0"],
+        @"t1": chunk[@"t1"],
+        @"keyframe": @YES,
+        @"screen": chunk[@"screen"],
+        @"overlay": chunk[@"overlay"],
+        @"data": chunk[@"data"],
+    };
+
+    NSData* packed = [[NSJSONSerialization dataWithJSONObject:envelope options:0 error:nil] cly_gzipCompressed];
+    if (!packed)
+    {
+        CLY_LOG_W(@"%s a recording chunk could not be packed and is dropped, sequence: [%ld]", __FUNCTION__, (long)sequence);
+        return;
+    }
+
+    [upload[@"uploader"] addChunk:packed deviceID:upload[@"deviceID"] recordingID:upload[@"rid"] stream:upload[@"stream"] sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:upload[@"meta"]];
 }
 
 #pragma mark - Triggers
@@ -974,7 +1022,7 @@ static long long CountlySRNow(void)
                 [self applyCaptureState];
 
             if ([self->_settings[kCountlySRSettingViews] containsObject:viewName])
-                [self triggerWithType:kCountlySRTriggerView key:viewName];
+                [self triggerWithType:kCountlySRTriggerView key:viewName recordingID:nil];
 
             return;
         }
@@ -983,7 +1031,7 @@ static long long CountlySRNow(void)
         {
             if ([CountlySessionReplayInternal eventWithKey:key segmentation:segmentation matchesRule:rule])
             {
-                [self triggerWithType:kCountlySRTriggerEvent key:key];
+                [self triggerWithType:kCountlySRTriggerEvent key:key recordingID:nil];
                 return;
             }
         }
@@ -1000,7 +1048,7 @@ static long long CountlySRNow(void)
         if (![self->_settings[isFatal ? kCountlySRSettingCrashFatal : kCountlySRSettingCrashNonfatal] boolValue])
             return;
 
-        [self triggerWithType:kCountlySRTriggerCrash key:isFatal ? @"fatal" : @"nonfatal"];
+        [self triggerWithType:kCountlySRTriggerCrash key:isFatal ? @"fatal" : @"nonfatal" recordingID:nil];
     });
 }
 
