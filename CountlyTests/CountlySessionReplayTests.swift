@@ -330,6 +330,38 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         uploader.addChunk(Data([1, 2, 3]), deviceID: "device", recordingID: "r1", stream: "s1", sequence: sequence, isFinal: false, chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"])
     }
 
+    /// The waiting chunks of the uploader session replay uses now, read from their files, oldest first.
+    private func waitingJobs(_ directory: URL) -> [[String: Any]] {
+        return chunkFiles(directory).sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap {
+            (try? PropertyListSerialization.propertyList(from: Data(contentsOf: $0), format: nil)) as? [String: Any]
+        }
+    }
+
+    /// The directory the uploader of session replay keeps its waiting chunks in.
+    private func uploaderDirectory() throws -> URL {
+        let uploader = try XCTUnwrap(CountlySessionReplayInternal.sharedInstance().value(forKey: "uploader") as? NSObject)
+        return try XCTUnwrap(uploader.value(forKey: "directory") as? URL)
+    }
+
+    func test_triggeredRecording_queuesItsChunksInOrderTheLastOneFinal() throws {
+        startRecording(["networking": false, "rec_a": 0])
+        let replay = CountlySessionReplayInternal.sharedInstance()
+        replay.seal()
+        replay.seal()
+        let directory = try uploaderDirectory()
+
+        let recordingID = try XCTUnwrap(CountlySessionReplay.sharedInstance().sendRecording(withReason: "checkout failed"))
+        XCTAssertTrue(TestUtils.waitUntil("the recording is queued") { waitingJobs(directory).contains { $0["final"] as? Bool == true } })
+
+        let jobs = waitingJobs(directory).filter { $0["rid"] as? String == recordingID }
+        XCTAssertGreaterThanOrEqual(jobs.count, 2)
+        XCTAssertEqual(jobs.compactMap { $0["seq"] as? Int }.sorted(), Array(0..<jobs.count))
+        XCTAssertEqual(jobs.filter { $0["final"] as? Bool == true }.count, 1)
+        let meta = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(jobs.first?["meta"] as? Data)) as? [String: Any])
+        XCTAssertEqual((meta["trigger"] as? [String: Any])?["key"] as? String, "checkout failed")
+        XCTAssertEqual(meta["kind"] as? String, "triggered")
+    }
+
     func test_uploader_stoppedWithRemovalDeletesWaitingChunksAndTakesNoMore() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

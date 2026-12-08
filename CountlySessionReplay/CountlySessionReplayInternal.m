@@ -854,58 +854,58 @@ static long long CountlySRNow(void)
     return _lastRecordingID;
 }
 
-/// Sends a triggered recording: its newest chunks up to the size limit, the oldest ones are left out.
+/// Sends a triggered recording: its newest chunks up to the size limit, the oldest ones are left out. Choosing them
+/// means encoding each one to measure it, so it is done on the pack queue.
 - (void)sendTriggeredRecording:(NSMutableDictionary *)recording
 {
     [_triggeredRecordings removeObject:recording];
 
-    NSArray<NSDictionary *>* chunks = recording[@"chunks"];
+    NSArray<NSDictionary *>* chunks = [recording[@"chunks"] copy];
     NSUInteger maxBytes = [_settings[kCountlySRSettingMaxBytes] unsignedIntegerValue];
-    NSUInteger total = 0;
-    NSUInteger first = chunks.count;
-    while (first > 0)
+    NSDictionary* upload = [self uploadOfRecording:recording];
+    dispatch_async(_packQueue, ^
     {
-        NSData* data = [NSJSONSerialization dataWithJSONObject:chunks[first - 1][@"data"] options:0 error:nil];
-        if (first < chunks.count && total + data.length > maxBytes)
-            break;
+        NSUInteger total = 0;
+        NSUInteger first = chunks.count;
+        while (first > 0)
+        {
+            NSData* data = [NSJSONSerialization dataWithJSONObject:chunks[first - 1][@"data"] options:0 error:nil];
+            if (first < chunks.count && total + data.length > maxBytes)
+                break;
 
-        total += data.length;
-        first--;
-    }
+            total += data.length;
+            first--;
+        }
 
-    NSArray<NSDictionary *>* kept = [chunks subarrayWithRange:NSMakeRange(first, chunks.count - first)];
-    if (kept.count)
-        recording[@"t0"] = kept.firstObject[@"t0"];
+        NSArray<NSDictionary *>* kept = [chunks subarrayWithRange:NSMakeRange(first, chunks.count - first)];
+        if (kept.count)
+            upload[@"meta"][@"t0"] = kept.firstObject[@"t0"];
 
-    [kept enumerateObjectsUsingBlock:^(NSDictionary* chunk, NSUInteger index, BOOL* stop)
-    {
-        [self sendChunk:chunk recording:recording sequence:(NSInteger)index isFinal:index == kept.count - 1];
-    }];
+        [kept enumerateObjectsUsingBlock:^(NSDictionary* chunk, NSUInteger index, BOOL* stop)
+        {
+            [self queueChunk:chunk upload:upload sequence:(NSInteger)index isFinal:index == kept.count - 1];
+        }];
+    });
 }
 
-/// Packs one chunk of a recording with its envelope and meta, and queues it for upload.
+/// Sends one chunk of a recording: packs it on the pack queue and queues it for upload.
 - (void)sendChunk:(NSDictionary *)chunk recording:(NSDictionary *)recording sequence:(NSInteger)sequence isFinal:(BOOL)isFinal
 {
-    NSDictionary* recorder = @{@"name": kCountlySRRecorderName, @"version": kCountlySRRecorderVersion};
-    NSDictionary* envelope = @{
-        @"v": @1,
-        @"rid": recording[@"rid"],
-        @"stream": _stream,
-        @"seq": @(sequence),
-        @"format": kCountlySRFormat,
-        @"recorder": recorder,
-        @"t0": chunk[@"t0"],
-        @"t1": chunk[@"t1"],
-        @"keyframe": @YES,
-        @"screen": chunk[@"screen"],
-        @"overlay": chunk[@"overlay"],
-        @"data": chunk[@"data"],
-    };
+    NSDictionary* upload = [self uploadOfRecording:recording];
+    dispatch_async(_packQueue, ^
+    {
+        [self queueChunk:chunk upload:upload sequence:sequence isFinal:isFinal];
+    });
+}
 
+/// What every chunk of a recording is sent with: its ID, the stream, the user who was recorded, the uploader and the
+/// recording's meta, which can still be changed. Read here because they change on the main thread. Main thread only.
+- (NSDictionary *)uploadOfRecording:(NSDictionary *)recording
+{
     NSMutableDictionary* meta = @{
         @"kind": recording[@"kind"],
         @"format": kCountlySRFormat,
-        @"recorder": recorder,
+        @"recorder": @{@"name": kCountlySRRecorderName, @"version": kCountlySRRecorderVersion},
         @"sdk": @{@"name": CountlyCommon.sharedInstance.SDKName ?: kCountlySDKName, @"version": CountlyCommon.sharedInstance.SDKVersion ?: kCountlySDKVersion},
         @"platform": kCountlySRPlatform,
         @"screen": [self screen],
