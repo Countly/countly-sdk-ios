@@ -291,7 +291,7 @@ static NSString* CountlySRPixels(CGFloat value)
             NSArray* style = node[kCountlySRNodeStyle];
             NSString* styleKey = [style componentsJoinedByString:@"\x1f"];
             NSNumber* styleIndex = styleIndexes[styleKey];
-            if (!styleIndex)
+            if (styleIndex == nil)
             {
                 styleIndex = @(styles.count);
                 styleIndexes[styleKey] = styleIndex;
@@ -316,7 +316,7 @@ static NSString* CountlySRPixels(CGFloat value)
     for (UIView* current = view; current; current = current.superview)
     {
         NSNumber* nodeID = [_ids objectForKey:current];
-        if (nodeID && _lastScene[nodeID])
+        if (nodeID != nil && _lastScene[nodeID])
             return nodeID.integerValue;
     }
 
@@ -327,7 +327,7 @@ static NSString* CountlySRPixels(CGFloat value)
 - (NSNumber *)nodeIDForObject:(id)object
 {
     NSNumber* nodeID = [_ids objectForKey:object];
-    if (!nodeID)
+    if (nodeID == nil)
     {
         nodeID = @(_nextID++);
         [_ids setObject:nodeID forKey:object];
@@ -387,7 +387,7 @@ static NSString* CountlySRPixels(CGFloat value)
 {
     Class viewClass = view.class;
     NSNumber* known = _specialKinds[viewClass];
-    if (known)
+    if (known != nil)
         return known.integerValue;
 
     CLYSRKind kind = CLYSRKindSurface;
