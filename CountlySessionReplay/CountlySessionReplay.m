@@ -104,16 +104,10 @@
     CountlyRunOnMainThread(^{ [CountlySessionReplayRecorder setView:view blocked:NO]; });
 }
 
-/// Whether a mask or block call can mark the view: the SDK has started and a view is given. Logs why, under the
-/// caller's name, when it can not.
+/// Whether a mask or block call can mark the view: a view is given. A mark records nothing, so it is kept also before
+/// the SDK starts. Logs why, under the caller's name, when it can not.
 - (BOOL)canMarkView:(UIView *)view caller:(const char *)caller
 {
-    if (!CountlyCommon.sharedInstance.hasStarted)
-    {
-        CLY_LOG_W(@"%s omitting the call, the SDK has not been started yet", caller);
-        return NO;
-    }
-
     if (!view)
     {
         CLY_LOG_W(@"%s omitting the call, the view is nil", caller);

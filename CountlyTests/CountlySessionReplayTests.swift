@@ -204,19 +204,17 @@ final class CountlySessionReplayTests: CountlyBaseTestCase {
         XCTAssertNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
     }
 
-    func test_interface_isThereBeforeStartAndIgnoresItsCalls() {
+    func test_interface_isThereBeforeStartMarksViewsAndIgnoresTheRest() {
         let view = UIView()
         let sessionReplay: CountlySessionReplay? = CountlySessionReplay.sharedInstance()
         XCTAssertNotNil(sessionReplay)
 
         sessionReplay?.maskView(view)
-        sessionReplay?.blockView(view)
-        XCTAssertFalse(CountlySessionReplayRecorder.isViewMasked(view), "ignored before the SDK starts")
+        XCTAssertTrue(CountlySessionReplayRecorder.isViewMasked(view), "a mark made before the SDK starts is kept")
         XCTAssertNil(sessionReplay?.sendRecording(withReason: "before start"))
 
-        startRecording([:])
-        CountlySessionReplay.sharedInstance().maskView(view)
-        XCTAssertTrue(CountlySessionReplayRecorder.isViewMasked(view))
+        sessionReplay?.unmaskView(view)
+        XCTAssertFalse(CountlySessionReplayRecorder.isViewMasked(view))
     }
 
     func test_enable_afterTheSDKStartedRecordsAtOnce() {
