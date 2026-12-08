@@ -11,56 +11,11 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
-/// How the recorder reads a UIKit screen as a scene of nodes placed relative to their parents, and packs it.
+/// How the recorder reads a UIKit screen as a scene of nodes placed relative to their parents.
 final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
 
-    /// A screen to read: a window with a card that holds a title and a field, and a list that holds a row.
-    private struct Screen {
-        let window: UIWindow
-        let card: UIView
-        let title: UILabel
-        let field: UITextField
-        let list: UIScrollView
-        let row: UILabel
-    }
-
-    private func makeScreen() -> Screen {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        window.backgroundColor = .white
-
-        let card = UIView(frame: CGRect(x: 20, y: 100, width: 350, height: 200))
-        card.backgroundColor = UIColor(red: 1, green: 0, blue: 0, alpha: 1)
-        card.layer.cornerRadius = 12
-        window.addSubview(card)
-
-        let title = UILabel(frame: CGRect(x: 16, y: 24, width: 200, height: 22))
-        title.text = "Payment"
-        title.font = .systemFont(ofSize: 17, weight: .bold)
-        card.addSubview(title)
-
-        let field = UITextField(frame: CGRect(x: 16, y: 60, width: 300, height: 40))
-        field.text = "4111 1111"
-        card.addSubview(field)
-
-        let list = UIScrollView(frame: CGRect(x: 0, y: 400, width: 390, height: 300))
-        list.contentSize = CGSize(width: 390, height: 2000)
-        list.contentOffset = CGPoint(x: 0, y: 120)
-        window.addSubview(list)
-
-        // a plain container, which is not drawn and so is not a node
-        let container = UIView(frame: CGRect(x: 10, y: 100, width: 370, height: 60))
-        list.addSubview(container)
-
-        let row = UILabel(frame: CGRect(x: 6, y: 30, width: 200, height: 20))
-        row.text = "Wireless headphones"
-        container.addSubview(row)
-
-        window.isHidden = false
-        return Screen(window: window, card: card, title: title, field: field, list: list, row: row)
-    }
-
     func test_recorder_readsTheScreenAsNodesRelativeToTheirParents() throws {
-        let screen = makeScreen()
+        let screen = CountlySessionReplayTestScreen.make()
         let recorder = CountlySessionReplayRecorder()
         recorder.windowsOverride = [screen.window]
 
@@ -94,7 +49,7 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
     }
 
     func test_recorder_neverReadsWhatWasTyped() throws {
-        let screen = makeScreen()
+        let screen = CountlySessionReplayTestScreen.make()
         let recorder = CountlySessionReplayRecorder()
         recorder.windowsOverride = [screen.window]
 
@@ -143,7 +98,7 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
     }
 
     func test_recorder_aScrollViewKeepsItsOffsetAndItsChildrenTheirPlaceInTheContent() throws {
-        let screen = makeScreen()
+        let screen = CountlySessionReplayTestScreen.make()
         let recorder = CountlySessionReplayRecorder()
         recorder.windowsOverride = [screen.window]
 
@@ -169,7 +124,7 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
     }
 
     func test_recorder_sendsOnlyWhatChanged() throws {
-        let screen = makeScreen()
+        let screen = CountlySessionReplayTestScreen.make()
         let recorder = CountlySessionReplayRecorder()
         recorder.windowsOverride = [screen.window]
         _ = recorder.captureFrame(true, timestamp: 1000)
@@ -192,7 +147,7 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
     }
 
     func test_recorder_aViewMovedOutOfARemovedParentIsSentAgainWithWhatIsInsideIt() throws {
-        let screen = makeScreen()
+        let screen = CountlySessionReplayTestScreen.make()
         let recorder = CountlySessionReplayRecorder()
         recorder.windowsOverride = [screen.window]
 
@@ -218,7 +173,7 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
     }
 
     func test_recorder_maskedAndBlockedViews() throws {
-        let screen = makeScreen()
+        let screen = CountlySessionReplayTestScreen.make()
         let recorder = CountlySessionReplayRecorder()
         recorder.windowsOverride = [screen.window]
 
@@ -241,7 +196,7 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
     }
 
     func test_recorder_maskAllTextHidesEveryText() throws {
-        let screen = makeScreen()
+        let screen = CountlySessionReplayTestScreen.make()
         let recorder = CountlySessionReplayRecorder()
         recorder.windowsOverride = [screen.window]
         recorder.maskAllText = true
@@ -252,7 +207,7 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
     }
 
     func test_recorder_hiddenViewsAndViewsOffScreenAreNotRead() throws {
-        let screen = makeScreen()
+        let screen = CountlySessionReplayTestScreen.make()
         let recorder = CountlySessionReplayRecorder()
         recorder.windowsOverride = [screen.window]
 
@@ -311,51 +266,6 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertEqual(images.count, 1, "an image view without a picture is not a box")
         XCTAssertEqual(images[0][0] as? Int, recorder.nodeID(for: icon))
         XCTAssertEqual((images[0][7] as? [String])?[0], "rgba(0, 0, 255, 0.35)")
-    }
-
-    func test_textCut_neverSplitsACharacterMadeOfSeveralUnits() {
-        XCTAssertEqual(CountlySessionReplayRecorder.text("ab\u{1F600}c", cutTo: 3), "ab")
-        XCTAssertEqual(CountlySessionReplayRecorder.text("ab\u{1F600}c", cutTo: 4), "ab\u{1F600}")
-        XCTAssertEqual(CountlySessionReplayRecorder.text("abc", cutTo: 3), "abc")
-    }
-
-    func test_recorder_aLongTextCutAtAnEmojiStillMakesAChunk() throws {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        let label = UILabel(frame: CGRect(x: 0, y: 0, width: 390, height: 400))
-        label.text = String(repeating: "a", count: 299) + "\u{1F600}" + "tail"
-        window.addSubview(label)
-        window.isHidden = false
-        let recorder = CountlySessionReplayRecorder()
-        recorder.windowsOverride = [window]
-
-        let frame = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
-        let labelNode = try XCTUnwrap(node(frame, id: recorder.nodeID(for: label)))
-        XCTAssertEqual(labelNode[8] as? String, String(repeating: "a", count: 299))
-        XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: recorder.packChunk([frame])))
-    }
-
-    func test_recorder_packsAChunkWithItsStylesOnce() throws {
-        let screen = makeScreen()
-        let recorder = CountlySessionReplayRecorder()
-        recorder.windowsOverride = [screen.window]
-
-        let keyframe = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
-        screen.title.text = "Paid"
-        let diff = try XCTUnwrap(recorder.captureFrame(false, timestamp: 1250))
-        let data = recorder.packChunk([keyframe, diff])
-
-        let styles = try XCTUnwrap(data["styles"] as? [[String]])
-        XCTAssertEqual(Set(styles.map { $0.joined(separator: "|") }).count, styles.count, "every style is listed once")
-        let frames = try XCTUnwrap(data["frames"] as? [[Any]])
-        XCTAssertEqual(frames.count, 2)
-        for frame in frames {
-            for packedNode in frame[4] as? [[Any]] ?? [] {
-                let styleIndex = try XCTUnwrap(packedNode[7] as? Int)
-                XCTAssertTrue(styles.indices.contains(styleIndex))
-            }
-        }
-        XCTAssertNotNil(data["captureMs"] as? Int)
-        XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: data))
     }
 }
 #endif
