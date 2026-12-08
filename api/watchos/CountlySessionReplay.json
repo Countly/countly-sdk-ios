@@ -1,0 +1,1114 @@
+{
+  "ABIRoot": {
+    "kind": "Root",
+    "name": "CountlySessionReplay",
+    "printedName": "CountlySessionReplay",
+    "children": [
+      {
+        "kind": "Import",
+        "name": "Foundation",
+        "printedName": "Foundation",
+        "declKind": "Import",
+        "moduleName": "CountlySessionReplay",
+        "declAttributes": [
+          "Exported"
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "CountlySessionReplay",
+        "printedName": "CountlySessionReplay",
+        "children": [
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CountlySessionReplay",
+                "printedName": "CountlySessionReplay.CountlySessionReplay",
+                "usr": "c:objc(cs)CountlySessionReplay"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "c:objc(cs)NSObject(im)init",
+            "moduleName": "CountlySessionReplay",
+            "overriding": true,
+            "implicit": true,
+            "objc_name": "init",
+            "declAttributes": [
+              "Override",
+              "ObjC",
+              "Dynamic"
+            ],
+            "init_kind": "Designated"
+          }
+        ],
+        "declKind": "Class",
+        "usr": "c:objc(cs)CountlySessionReplay",
+        "moduleName": "CountlySessionReplay",
+        "isOpen": true,
+        "objc_name": "CountlySessionReplay",
+        "declAttributes": [
+          "ObjC",
+          "Dynamic"
+        ],
+        "superclassUsr": "c:objc(cs)NSObject",
+        "inheritsConvenienceInitializers": true,
+        "superclassNames": [
+          "ObjectiveC.NSObject"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "NSObjectProtocol",
+            "printedName": "NSObjectProtocol",
+            "usr": "c:objc(pl)NSObject"
+          },
+          {
+            "kind": "Conformance",
+            "name": "CVarArg",
+            "printedName": "CVarArg",
+            "usr": "s:s7CVarArgP",
+            "mangledName": "$ss7CVarArgP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "CustomDebugStringConvertible",
+            "printedName": "CustomDebugStringConvertible",
+            "usr": "s:s28CustomDebugStringConvertibleP",
+            "mangledName": "$ss28CustomDebugStringConvertibleP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "CustomStringConvertible",
+            "printedName": "CustomStringConvertible",
+            "usr": "s:s23CustomStringConvertibleP",
+            "mangledName": "$ss23CustomStringConvertibleP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Hashable",
+            "printedName": "Hashable",
+            "usr": "s:SH",
+            "mangledName": "$sSH"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "CountlySessionReplayConfig",
+        "printedName": "CountlySessionReplayConfig",
+        "children": [
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init()",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CountlySessionReplayConfig",
+                "printedName": "CountlySessionReplay.CountlySessionReplayConfig",
+                "usr": "c:objc(cs)CountlySessionReplayConfig"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "c:objc(cs)NSObject(im)init",
+            "moduleName": "CountlySessionReplay",
+            "overriding": true,
+            "implicit": true,
+            "objc_name": "init",
+            "declAttributes": [
+              "Override",
+              "ObjC",
+              "Dynamic"
+            ],
+            "init_kind": "Designated"
+          }
+        ],
+        "declKind": "Class",
+        "usr": "c:objc(cs)CountlySessionReplayConfig",
+        "moduleName": "CountlySessionReplay",
+        "isOpen": true,
+        "objc_name": "CountlySessionReplayConfig",
+        "declAttributes": [
+          "ObjC",
+          "Dynamic"
+        ],
+        "superclassUsr": "c:objc(cs)NSObject",
+        "inheritsConvenienceInitializers": true,
+        "superclassNames": [
+          "ObjectiveC.NSObject"
+        ],
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "NSObjectProtocol",
+            "printedName": "NSObjectProtocol",
+            "usr": "c:objc(pl)NSObject"
+          },
+          {
+            "kind": "Conformance",
+            "name": "CVarArg",
+            "printedName": "CVarArg",
+            "usr": "s:s7CVarArgP",
+            "mangledName": "$ss7CVarArgP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "CustomDebugStringConvertible",
+            "printedName": "CustomDebugStringConvertible",
+            "usr": "s:s28CustomDebugStringConvertibleP",
+            "mangledName": "$ss28CustomDebugStringConvertibleP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "CustomStringConvertible",
+            "printedName": "CustomStringConvertible",
+            "usr": "s:s23CustomStringConvertibleP",
+            "mangledName": "$ss23CustomStringConvertibleP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Hashable",
+            "printedName": "Hashable",
+            "usr": "s:SH",
+            "mangledName": "$sSH"
+          }
+        ]
+      },
+      {
+        "kind": "TypeDecl",
+        "name": "CountlySessionReplayMarkerMode",
+        "printedName": "CountlySessionReplayMarkerMode",
+        "children": [
+          {
+            "kind": "Constructor",
+            "name": "init",
+            "printedName": "init(rawValue:)",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CountlySessionReplayMarkerMode",
+                    "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode",
+                    "usr": "c:@E@CountlySessionReplayMarkerMode"
+                  }
+                ],
+                "usr": "s:Sq"
+              },
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Constructor",
+            "usr": "s:So30CountlySessionReplayMarkerModeV8rawValueABSgSi_tcfc",
+            "mangledName": "$sSo30CountlySessionReplayMarkerModeV8rawValueABSgSi_tcfc",
+            "moduleName": "CountlySessionReplay",
+            "implicit": true,
+            "init_kind": "Designated"
+          },
+          {
+            "kind": "Var",
+            "name": "rawValue",
+            "printedName": "rawValue",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "s:So30CountlySessionReplayMarkerModeV8rawValueSivp",
+            "mangledName": "$sSo30CountlySessionReplayMarkerModeV8rawValueSivp",
+            "moduleName": "CountlySessionReplay",
+            "implicit": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int",
+                    "printedName": "Swift.Int",
+                    "usr": "s:Si"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:So30CountlySessionReplayMarkerModeV8rawValueSivg",
+                "mangledName": "$sSo30CountlySessionReplayMarkerModeV8rawValueSivg",
+                "moduleName": "CountlySessionReplay",
+                "implicit": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "TypeAlias",
+            "name": "RawValue",
+            "printedName": "RawValue",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "declKind": "TypeAlias",
+            "usr": "s:So30CountlySessionReplayMarkerModeV8RawValuea",
+            "mangledName": "$sSo30CountlySessionReplayMarkerModeV8RawValuea",
+            "moduleName": "CountlySessionReplay",
+            "implicit": true
+          },
+          {
+            "kind": "Var",
+            "name": "mask",
+            "printedName": "mask",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(CountlySessionReplay.CountlySessionReplayMarkerMode.Type) -> CountlySessionReplay.CountlySessionReplayMarkerMode",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CountlySessionReplayMarkerMode",
+                    "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode",
+                    "usr": "c:@E@CountlySessionReplayMarkerMode"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "CountlySessionReplayMarkerMode",
+                        "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode",
+                        "usr": "c:@E@CountlySessionReplayMarkerMode"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "c:@E@CountlySessionReplayMarkerMode@CountlySessionReplayMarkerModeMask",
+            "moduleName": "CountlySessionReplay",
+            "declAttributes": [
+              "ObjC"
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "block",
+            "printedName": "block",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(CountlySessionReplay.CountlySessionReplayMarkerMode.Type) -> CountlySessionReplay.CountlySessionReplayMarkerMode",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CountlySessionReplayMarkerMode",
+                    "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode",
+                    "usr": "c:@E@CountlySessionReplayMarkerMode"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "CountlySessionReplayMarkerMode",
+                        "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode",
+                        "usr": "c:@E@CountlySessionReplayMarkerMode"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "c:@E@CountlySessionReplayMarkerMode@CountlySessionReplayMarkerModeBlock",
+            "moduleName": "CountlySessionReplay",
+            "declAttributes": [
+              "ObjC"
+            ]
+          }
+        ],
+        "declKind": "Enum",
+        "usr": "c:@E@CountlySessionReplayMarkerMode",
+        "moduleName": "CountlySessionReplay",
+        "objc_name": "CountlySessionReplayMarkerMode",
+        "declAttributes": [
+          "SynthesizedProtocol",
+          "ObjC",
+          "SynthesizedProtocol",
+          "Dynamic"
+        ],
+        "enumRawTypeName": "Int",
+        "conformances": [
+          {
+            "kind": "Conformance",
+            "name": "Copyable",
+            "printedName": "Copyable",
+            "usr": "s:s8CopyableP",
+            "mangledName": "$ss8CopyableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Escapable",
+            "printedName": "Escapable",
+            "usr": "s:s9EscapableP",
+            "mangledName": "$ss9EscapableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "RawRepresentable",
+            "printedName": "RawRepresentable",
+            "children": [
+              {
+                "kind": "TypeWitness",
+                "name": "RawValue",
+                "printedName": "RawValue",
+                "children": [
+                  {
+                    "kind": "TypeNameAlias",
+                    "name": "RawValue",
+                    "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode.RawValue",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Int",
+                        "printedName": "Swift.Int",
+                        "usr": "s:Si"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "usr": "s:SY",
+            "mangledName": "$sSY"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Sendable",
+            "printedName": "Sendable",
+            "usr": "s:s8SendableP",
+            "mangledName": "$ss8SendableP"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Equatable",
+            "printedName": "Equatable",
+            "usr": "s:SQ",
+            "mangledName": "$sSQ"
+          },
+          {
+            "kind": "Conformance",
+            "name": "Hashable",
+            "printedName": "Hashable",
+            "usr": "s:SH",
+            "mangledName": "$sSH"
+          },
+          {
+            "kind": "Conformance",
+            "name": "SendableMetatype",
+            "printedName": "SendableMetatype",
+            "usr": "s:s16SendableMetatypeP",
+            "mangledName": "$ss16SendableMetatypeP"
+          }
+        ]
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Float16x4_t",
+        "printedName": "__Float16x4_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD4",
+            "printedName": "Swift.SIMD4<Swift.Float16>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Float16",
+                "printedName": "Swift.Float16",
+                "usr": "s:s7Float16V"
+              }
+            ],
+            "usr": "s:s5SIMD4V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Float16x4_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Float16x8_t",
+        "printedName": "__Float16x8_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD8",
+            "printedName": "Swift.SIMD8<Swift.Float16>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Float16",
+                "printedName": "Swift.Float16",
+                "usr": "s:s7Float16V"
+              }
+            ],
+            "usr": "s:s5SIMD8V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Float16x8_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Float32x2_t",
+        "printedName": "__Float32x2_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD2",
+            "printedName": "Swift.SIMD2<Swift.Float>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Float",
+                "printedName": "Swift.Float",
+                "usr": "s:Sf"
+              }
+            ],
+            "usr": "s:s5SIMD2V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Float32x2_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Float32x4_t",
+        "printedName": "__Float32x4_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD4",
+            "printedName": "Swift.SIMD4<Swift.Float>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Float",
+                "printedName": "Swift.Float",
+                "usr": "s:Sf"
+              }
+            ],
+            "usr": "s:s5SIMD4V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Float32x4_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Float64x2_t",
+        "printedName": "__Float64x2_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD2",
+            "printedName": "Swift.SIMD2<Swift.Double>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Double",
+                "printedName": "Swift.Double",
+                "usr": "s:Sd"
+              }
+            ],
+            "usr": "s:s5SIMD2V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Float64x2_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Int16x4_t",
+        "printedName": "__Int16x4_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD4",
+            "printedName": "Swift.SIMD4<Swift.Int16>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int16",
+                "printedName": "Swift.Int16",
+                "usr": "s:s5Int16V"
+              }
+            ],
+            "usr": "s:s5SIMD4V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Int16x4_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Int16x8_t",
+        "printedName": "__Int16x8_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD8",
+            "printedName": "Swift.SIMD8<Swift.Int16>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int16",
+                "printedName": "Swift.Int16",
+                "usr": "s:s5Int16V"
+              }
+            ],
+            "usr": "s:s5SIMD8V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Int16x8_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Int32x2_t",
+        "printedName": "__Int32x2_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD2",
+            "printedName": "Swift.SIMD2<Swift.Int32>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int32",
+                "printedName": "Swift.Int32",
+                "usr": "s:s5Int32V"
+              }
+            ],
+            "usr": "s:s5SIMD2V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Int32x2_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Int32x4_t",
+        "printedName": "__Int32x4_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD4",
+            "printedName": "Swift.SIMD4<Swift.Int32>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int32",
+                "printedName": "Swift.Int32",
+                "usr": "s:s5Int32V"
+              }
+            ],
+            "usr": "s:s5SIMD4V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Int32x4_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Int64x2_t",
+        "printedName": "__Int64x2_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD2",
+            "printedName": "Swift.SIMD2<Swift.Int>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int",
+                "printedName": "Swift.Int",
+                "usr": "s:Si"
+              }
+            ],
+            "usr": "s:s5SIMD2V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Int64x2_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Int8x16_t",
+        "printedName": "__Int8x16_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD16",
+            "printedName": "Swift.SIMD16<Swift.Int8>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int8",
+                "printedName": "Swift.Int8",
+                "usr": "s:s4Int8V"
+              }
+            ],
+            "usr": "s:s6SIMD16V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Int8x16_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Int8x8_t",
+        "printedName": "__Int8x8_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD8",
+            "printedName": "Swift.SIMD8<Swift.Int8>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Int8",
+                "printedName": "Swift.Int8",
+                "usr": "s:s4Int8V"
+              }
+            ],
+            "usr": "s:s5SIMD8V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Int8x8_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__NSConstantString",
+        "printedName": "__NSConstantString",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "__NSConstantString_tag",
+            "printedName": "__ObjC.__NSConstantString_tag",
+            "usr": "c:@S@__NSConstantString_tag"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__NSConstantString",
+        "moduleName": "__ObjC",
+        "declAttributes": [
+          "Unsafe"
+        ]
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Poly16x4_t",
+        "printedName": "__Poly16x4_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD4",
+            "printedName": "Swift.SIMD4<Swift.UInt16>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt16",
+                "printedName": "Swift.UInt16",
+                "usr": "s:s6UInt16V"
+              }
+            ],
+            "usr": "s:s5SIMD4V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Poly16x4_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Poly16x8_t",
+        "printedName": "__Poly16x8_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD8",
+            "printedName": "Swift.SIMD8<Swift.UInt16>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt16",
+                "printedName": "Swift.UInt16",
+                "usr": "s:s6UInt16V"
+              }
+            ],
+            "usr": "s:s5SIMD8V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Poly16x8_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Poly64x2_t",
+        "printedName": "__Poly64x2_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD2",
+            "printedName": "Swift.SIMD2<Swift.UInt>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt",
+                "printedName": "Swift.UInt",
+                "usr": "s:Su"
+              }
+            ],
+            "usr": "s:s5SIMD2V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Poly64x2_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Poly8x16_t",
+        "printedName": "__Poly8x16_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD16",
+            "printedName": "Swift.SIMD16<Swift.UInt8>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt8",
+                "printedName": "Swift.UInt8",
+                "usr": "s:s5UInt8V"
+              }
+            ],
+            "usr": "s:s6SIMD16V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Poly8x16_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Poly8x8_t",
+        "printedName": "__Poly8x8_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD8",
+            "printedName": "Swift.SIMD8<Swift.UInt8>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt8",
+                "printedName": "Swift.UInt8",
+                "usr": "s:s5UInt8V"
+              }
+            ],
+            "usr": "s:s5SIMD8V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Poly8x8_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Uint16x4_t",
+        "printedName": "__Uint16x4_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD4",
+            "printedName": "Swift.SIMD4<Swift.UInt16>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt16",
+                "printedName": "Swift.UInt16",
+                "usr": "s:s6UInt16V"
+              }
+            ],
+            "usr": "s:s5SIMD4V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Uint16x4_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Uint16x8_t",
+        "printedName": "__Uint16x8_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD8",
+            "printedName": "Swift.SIMD8<Swift.UInt16>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt16",
+                "printedName": "Swift.UInt16",
+                "usr": "s:s6UInt16V"
+              }
+            ],
+            "usr": "s:s5SIMD8V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Uint16x8_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Uint32x2_t",
+        "printedName": "__Uint32x2_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD2",
+            "printedName": "Swift.SIMD2<Swift.UInt32>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt32",
+                "printedName": "Swift.UInt32",
+                "usr": "s:s6UInt32V"
+              }
+            ],
+            "usr": "s:s5SIMD2V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Uint32x2_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Uint32x4_t",
+        "printedName": "__Uint32x4_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD4",
+            "printedName": "Swift.SIMD4<Swift.UInt32>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt32",
+                "printedName": "Swift.UInt32",
+                "usr": "s:s6UInt32V"
+              }
+            ],
+            "usr": "s:s5SIMD4V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Uint32x4_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Uint64x2_t",
+        "printedName": "__Uint64x2_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD2",
+            "printedName": "Swift.SIMD2<Swift.UInt>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt",
+                "printedName": "Swift.UInt",
+                "usr": "s:Su"
+              }
+            ],
+            "usr": "s:s5SIMD2V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Uint64x2_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Uint8x16_t",
+        "printedName": "__Uint8x16_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD16",
+            "printedName": "Swift.SIMD16<Swift.UInt8>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt8",
+                "printedName": "Swift.UInt8",
+                "usr": "s:s5UInt8V"
+              }
+            ],
+            "usr": "s:s6SIMD16V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Uint8x16_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__Uint8x8_t",
+        "printedName": "__Uint8x8_t",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "SIMD8",
+            "printedName": "Swift.SIMD8<Swift.UInt8>",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt8",
+                "printedName": "Swift.UInt8",
+                "usr": "s:s5UInt8V"
+              }
+            ],
+            "usr": "s:s5SIMD8V"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__Uint8x8_t",
+        "moduleName": "__ObjC"
+      },
+      {
+        "kind": "TypeAlias",
+        "name": "__builtin_ms_va_list",
+        "printedName": "__builtin_ms_va_list",
+        "children": [
+          {
+            "kind": "TypeNominal",
+            "name": "UnsafeMutablePointer",
+            "printedName": "Swift.UnsafeMutablePointer<Swift.CChar>",
+            "children": [
+              {
+                "kind": "TypeNameAlias",
+                "name": "CChar",
+                "printedName": "Swift.CChar",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Int8",
+                    "printedName": "Swift.Int8",
+                    "usr": "s:s4Int8V"
+                  }
+                ]
+              }
+            ],
+            "usr": "s:Sp"
+          }
+        ],
+        "declKind": "TypeAlias",
+        "usr": "c:@T@__builtin_ms_va_list",
+        "moduleName": "__ObjC",
+        "declAttributes": [
+          "Unsafe"
+        ]
+      }
+    ],
+    "json_format_version": 8
+  }
+}

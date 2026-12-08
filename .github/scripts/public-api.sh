@@ -2,7 +2,8 @@
 # The public API of the SDK on each platform it supports, as Swift sees its Objective-C headers, written by Apple's
 # swift-api-digester to api/<platform>/<module>.json. Countly is the module SwiftPM builds from include/;
 # CountlyNotificationService is the header apps add to their notification service extension, or take from the
-# Countly/NotificationService pod. The headers declare some API for some platforms only, so every platform has its own
+# Countly/NotificationService pod; CountlySessionReplay is the Session Replay library, from
+# CountlySessionReplay/include. The headers declare some API for some platforms only, so every platform has its own
 # files.
 #   bash .github/scripts/public-api.sh check    fails when the headers no longer match the api/ files
 #   bash .github/scripts/public-api.sh update   rewrites the api/ files after a deliberate change; add a CHANGELOG.md line
@@ -19,7 +20,7 @@ case "$mode" in
         exit 2
         ;;
 esac
-modules="Countly CountlyNotificationService"
+modules="Countly CountlyNotificationService CountlySessionReplay"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 xcode=$(xcodebuild -version | sed -n 1p)
@@ -33,6 +34,11 @@ module Countly {
 
 module CountlyNotificationService {
     header "$PWD/CountlyNotificationService.h"
+    export *
+}
+
+module CountlySessionReplay {
+    umbrella header "$PWD/CountlySessionReplay/include/CountlySessionReplay.h"
     export *
 }
 EOF
@@ -76,7 +82,7 @@ platform() {
     for module in $modules; do
         file="api/$1/$module.json"
         dumped="$work/$1/$module.json"
-        xcrun --sdk "$2" swift-api-digester -dump-sdk -module "$module" -I "$work" -I include \
+        xcrun --sdk "$2" swift-api-digester -dump-sdk -module "$module" -I "$work" -I include -I CountlySessionReplay/include \
             -sdk "$(xcrun --sdk "$2" --show-sdk-path)" -target "$3" \
             -avoid-location -avoid-tool-args -abort-on-module-fail -o "$dumped"
         if [ "$mode" = update ]; then
