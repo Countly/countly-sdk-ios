@@ -1,0 +1,84 @@
+# Countly Session Replay for iOS
+
+Session Replay for the [Countly iOS SDK](https://github.com/Countly/countly-sdk-ios). It records what the screens of
+an app show as boxes, colors and text, never as pictures of the screen, together with touches, and sends a recording
+for a Behaviour study or when a trigger set in the SDK behavior settings fires.
+
+It is a separate library, so an app that does not record its screens carries none of this code. The core SDK works the
+same without it.
+
+## Requirements
+
+- iOS 15 or newer. The library builds for the other platforms of the SDK and does nothing there.
+- The Countly iOS SDK of the same release, which comes in as a dependency.
+- The `CLYConsentSessionReplay` consent. Recording starts only after it is given, also when consents are not required.
+
+## Installation
+
+Swift Package Manager: add the `countly-sdk-ios` package and both of its libraries to your app target:
+
+```swift
+.product(name: "Countly", package: "countly-sdk-ios"),
+.product(name: "CountlySessionReplay", package: "countly-sdk-ios"),
+```
+
+CocoaPods: the `Countly/SessionReplay` subspec, from the repository, since new versions are no longer published to the
+CocoaPods trunk:
+
+```ruby
+pod 'Countly/SessionReplay', :git => 'https://github.com/Countly/countly-sdk-ios.git', :tag => 'XX.XX.XX'
+```
+
+With CocoaPods the classes are part of the `Countly` module, so Swift code imports `Countly` instead of
+`CountlySessionReplay`.
+
+## Usage
+
+Turn it on once, before or after the SDK starts, and ask for its consent with the others:
+
+```swift
+import Countly
+import CountlySessionReplay
+
+let config = CountlyConfig()
+// ...
+config.consents = [CLYConsent.sessionReplay /* and the others the app asks for */]
+
+let replayConfig = CountlySessionReplayConfig()
+replayConfig.enableTextMasking() // optional: every text becomes placeholders
+CountlySessionReplay.sharedInstance().enable(with: replayConfig)
+
+Countly.sharedInstance().start(with: config)
+```
+
+What is recorded and when is decided by the SDK behavior settings on the server: the share of devices that record, the
+seconds kept before and after a trigger, the triggers, the daily limit and the masking level.
+
+Hide what a view shows:
+
+```swift
+let replay = CountlySessionReplay.sharedInstance()
+replay.maskView(cardNumberLabel)   // its text becomes placeholders
+replay.blockView(avatarImageView)  // the view and everything in it becomes an empty box
+```
+
+Send the last seconds of the screen when your own code decides it:
+
+```swift
+let recordingID = CountlySessionReplay.sharedInstance().sendRecording(withReason: "payment_declined")
+```
+
+`stop` stops recording until `start` is called.
+
+## Privacy
+
+- What is typed in a text field or text view is never read: it is recorded as one `*` per character, and a password or
+  a one-time code always as the same number of `*`.
+- Masking happens on the device. Text hidden by `enableTextMasking`, `maskView:` or the server's strict masking never
+  leaves it.
+- Web views, maps, video and views drawn by other UI toolkits are recorded as boxes.
+
+## Releases
+
+The library is released together with the SDK, under the same tags, and lists its own changes in
+[CHANGELOG.md](CHANGELOG.md).

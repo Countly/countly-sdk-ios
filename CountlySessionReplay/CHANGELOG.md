@@ -1,0 +1,4 @@
+## XX.XX.XX
+* Added Session Replay as its own library, "CountlySessionReplay" in the Swift package and the "Countly/SessionReplay" subspec. It records what the app's screens show as boxes, colors and text, never as pictures of the screen, together with touches, and sends a recording for a Behaviour study or when a trigger set in the SDK behavior settings fires. Typed text is never recorded, and a secure text field, a password or a code, is recorded with the same number of placeholders whatever its length. Turn it on with "enableWithConfig:" of "CountlySessionReplay", before or after the SDK starts, and control it with "start", "stop", "sendRecordingWithReason:", "maskView:" and "blockView:". (Experimental!)
+* Recording starts only after the "CLYConsentSessionReplay" consent is given, also when consents are not required.
+* Needs the Countly iOS SDK of the same release.
