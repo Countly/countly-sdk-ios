@@ -692,9 +692,11 @@ static NSString* CountlySRToday(void)
     NSMutableDictionary* finished = _currentChunk;
     NSArray<NSArray *>* frames = finished[@"frames"];
     long long sealedAt = CountlySRNow();
+    // packed before the next chunk's keyframe is read, so that its reading time counts for the next chunk
+    NSDictionary* data = frames.count ? [_recorder packChunk:frames] : nil;
     [self beginChunk];
 
-    if (!frames.count)
+    if (!data)
         return;
 
     long long start = [finished[@"t0"] longLongValue];
@@ -710,7 +712,7 @@ static NSString* CountlySRToday(void)
             @"visibility": finished[@"visibility"],
             @"location": finished[@"location"],
         },
-        @"data": [_recorder packChunk:frames],
+        @"data": data,
     };
 
     [self onChunk:chunk];

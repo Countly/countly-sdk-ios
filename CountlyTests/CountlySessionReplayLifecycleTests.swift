@@ -33,5 +33,18 @@ final class CountlySessionReplayLifecycleTests: CountlySessionReplayTestCase {
         let stream = CountlyConnectionManager.sharedInstance().recordingStreamID
         XCTAssertNotNil(stream, "enabled after the halt, it records")
     }
+
+    func test_seal_countsTheNextKeyframeForTheNextChunk() throws {
+        startRecording([:])
+        let replay = CountlySessionReplayInternal.sharedInstance()
+        let recorder = try XCTUnwrap(replay.value(forKey: "recorder") as? CountlySessionReplayRecorder)
+        let screen = CountlySessionReplayTestScreen.make()
+        recorder.windowsOverride = [screen.window]
+
+        // the first seal starts a chunk with a keyframe of the screen, the second one packs it
+        replay.seal()
+        replay.seal()
+        XCTAssertGreaterThan(recorder.captureMs, 0, "the keyframe that starts the next chunk counts for that chunk")
+    }
 }
 #endif
