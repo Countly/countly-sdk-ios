@@ -44,6 +44,65 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
 
     /// The light box a text SwiftUI drew is recorded as.
     let textSkeleton = "rgba(128, 128, 128, 0.22)"
+
+    /// The tap events in the event queue.
+    func actionEvents() -> [CountlyEvent] {
+        return (TestUtils.getCurrentEQ() ?? []).filter { $0.key == "[CLY]_action" }
+    }
+
+    /// A study answer that runs for another hour, with the given interaction flag.
+    func studyAnswer(collectsInteractions: Any) -> [String: Any] {
+        let until = Int64(Date().timeIntervalSince1970 * 1000) + 3_600_000
+        return ["id": "study1", "until": until, "ia": collectsInteractions]
+    }
+
+    /// The waiting chunks an uploader keeps in a directory.
+    func chunkFiles(_ directory: URL) -> [URL] {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        return files.filter { $0.pathExtension == "srjob" }
+    }
+
+    /// Queues a small chunk of one recording.
+    func addChunk(_ uploader: CountlySessionReplayUploader, sequence: Int) {
+        uploader.addChunk(Data([1, 2, 3]), deviceID: "device", recordingID: "r1", stream: "s1", sequence: sequence,
+                          isFinal: false, chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"])
+    }
+
+    /// The waiting chunks of the uploader session replay uses now, read from their files, oldest first.
+    func waitingJobs(_ directory: URL) -> [[String: Any]] {
+        return chunkFiles(directory).sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap {
+            (try? PropertyListSerialization.propertyList(from: Data(contentsOf: $0), format: nil)) as? [String: Any]
+        }
+    }
+
+    /// The directory the uploader of session replay keeps its waiting chunks in.
+    func uploaderDirectory() throws -> URL {
+        let replay = CountlySessionReplayInternal.sharedInstance()
+        let uploader = try XCTUnwrap(replay.value(forKey: "uploader") as? NSObject)
+        return try XCTUnwrap(uploader.value(forKey: "directory") as? URL)
+    }
+
+    /// Starts the SDK as an app does, with every request answered by a stub that reports it to the given handler.
+    func startWithStubbedServer(consents: [CLYConsent], onRequest: @escaping (URLRequest) -> Void) {
+        MockURLProtocol.requestHandler = { request in
+            onRequest(request)
+            let url = request.url ?? URL(fileURLWithPath: "/")
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)
+            return (Data("{\"result\":\"Success\"}".utf8), response, nil)
+        }
+        let config = TestUtils.createBaseConfig()
+        config.requiresConsent = false
+        config.consents = consents
+        let sessionConfig = URLSessionConfiguration.default
+        sessionConfig.protocolClasses = [MockURLProtocol.self]
+        config.urlSessionConfiguration = sessionConfig
+        Countly.sharedInstance().start(with: config)
+    }
+
+    /// Whether a request is a chunk upload.
+    func isChunkUpload(_ request: URLRequest) -> Bool {
+        return request.url?.path.hasSuffix("/v2/session-replays/chunk") == true
+    }
 }
 
 /// A screen to read: a window with a card that holds a title and a field, and a list that holds a row.

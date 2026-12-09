@@ -108,17 +108,6 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
         XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "a second call changes nothing")
     }
 
-    /// The tap events in the event queue.
-    private func actionEvents() -> [CountlyEvent] {
-        return (TestUtils.getCurrentEQ() ?? []).filter { $0.key == "[CLY]_action" }
-    }
-
-    /// A study answer that runs for another hour, with the given interaction flag.
-    private func studyAnswer(collectsInteractions: Any) -> [String: Any] {
-        let until = Int64(Date().timeIntervalSince1970 * 1000) + 3_600_000
-        return ["id": "study1", "until": until, "ia": collectsInteractions]
-    }
-
     func test_study_anInteractionFlagOfAnotherTypeCollectsNoTapsAndNeverCrashes() {
         startRecording(["rec_st": studyAnswer(collectsInteractions: NSNull())])
         XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the study records")
@@ -178,32 +167,6 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
 
         replay.seal()
         XCTAssertEqual((replay.value(forKey: "buffer") as? [Any])?.count, 1, "keeps what it reads from now on")
-    }
-
-    /// The waiting chunks an uploader keeps in a directory.
-    private func chunkFiles(_ directory: URL) -> [URL] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == "srjob" }
-    }
-
-    /// Queues a small chunk of one recording.
-    private func addChunk(_ uploader: CountlySessionReplayUploader, sequence: Int) {
-        uploader.addChunk(Data([1, 2, 3]), deviceID: "device", recordingID: "r1", stream: "s1", sequence: sequence,
-                          isFinal: false, chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"])
-    }
-
-    /// The waiting chunks of the uploader session replay uses now, read from their files, oldest first.
-    private func waitingJobs(_ directory: URL) -> [[String: Any]] {
-        return chunkFiles(directory).sorted { $0.lastPathComponent < $1.lastPathComponent }.compactMap {
-            (try? PropertyListSerialization.propertyList(from: Data(contentsOf: $0), format: nil)) as? [String: Any]
-        }
-    }
-
-    /// The directory the uploader of session replay keeps its waiting chunks in.
-    private func uploaderDirectory() throws -> URL {
-        let replay = CountlySessionReplayInternal.sharedInstance()
-        let uploader = try XCTUnwrap(replay.value(forKey: "uploader") as? NSObject)
-        return try XCTUnwrap(uploader.value(forKey: "directory") as? URL)
     }
 
     func test_consent_withdrawnDeletesTheChunksWaitingToBeSent() throws {
