@@ -29,6 +29,17 @@ final class CountlySessionReplayEventTests: CountlySessionReplayTestCase {
         XCTAssertEqual(second.peid, first.id, "the app's next event follows its own last event, not the tap")
     }
 
+    func test_tap_needsOnlyTheSessionReplayConsent() {
+        startRecording(["rec_st": studyAnswer(collectsInteractions: true)], requiresConsent: true)
+        let replay = CountlySessionReplayInternal.sharedInstance()
+        replay.recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 1)
+        Countly.sharedInstance().recordEvent("app event")
+
+        XCTAssertEqual(actionEvents().count, 1, "a study tap needs the session replay consent and no other")
+        let appEvent = (TestUtils.getCurrentEQ() ?? []).first { $0.key == "app event" }
+        XCTAssertNil(appEvent, "the events consent is not given")
+    }
+
     func test_viewTrigger_matchesTheNameTheAppGaveAlsoPastTheKeyLimit() {
         let name = "Checkout_" + String(repeating: "x", count: 30)
         CountlyConfig().sdkInternalLimits().setMaxKeyLength(20)

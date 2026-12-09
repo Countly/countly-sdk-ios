@@ -15,11 +15,12 @@ import XCTest
 /// Replay on.
 class CountlySessionReplayTestCase: CountlyBaseTestCase {
 
-    /// Starts the SDK with session replay on, its consent given and the given behavior settings.
+    /// Starts the SDK with session replay on, its consent given and the given behavior settings. When consent is
+    /// required, no other consent is given.
     @discardableResult
-    func startRecording(_ behaviorSettings: [String: Any]) -> CountlyConfig {
+    func startRecording(_ behaviorSettings: [String: Any], requiresConsent: Bool = false) -> CountlyConfig {
         let config = TestUtils.createBaseConfig()
-        config.requiresConsent = false
+        config.requiresConsent = requiresConsent
         config.consents = [CLYConsent.sessionReplay]
         CountlySessionReplay.sharedInstance().enable(with: nil)
         let settings = (try? JSONSerialization.data(withJSONObject: ["v": 1, "t": 1, "c": behaviorSettings])) ?? Data()
