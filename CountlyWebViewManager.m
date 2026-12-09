@@ -38,6 +38,19 @@ static const NSTimeInterval kCLYDefaultLoadTimeout = 60.0;
 // per-navigation stall timer shrinks under reload-on-stall).
 static const NSTimeInterval kCLYContentShownDeadline = 60.0;
 
+/// A web view that reports to the page it shows only the safe area the SDK does not already leave out.
+///
+/// The SDK leaves the screen's cutout, and in the safe area display option its system bars, out of the size it reports to the server, and places the web view clear of them. A page reading env(safe-area-inset-*) would leave them out a second time, by insets that depend on where the web view sat when the page read them. A status bar the SDK does not move content below stays reported, so the page keeps its content clear of it.
+@interface CLYContentWebView : WKWebView
+@end
+
+@implementation CLYContentWebView
+- (UIEdgeInsets)safeAreaInsets {
+    UIEdgeInsets windowInsets = self.window ? self.window.safeAreaInsets : UIEdgeInsetsZero;
+    return [CountlyCommon.sharedInstance contentPageSafeAreaInsetsForViewInsets:super.safeAreaInsets windowSafeAreaInsets:windowInsets];
+}
+@end
+
 // TODO: improve logging, check edge cases
 @interface CountlyWebViewManager ()
 
@@ -177,7 +190,7 @@ static const NSTimeInterval kCLYContentShownDeadline = 60.0;
     configuration.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
     configuration.userContentController = contentController;
 
-    WKWebView *webView = [[WKWebView alloc] initWithFrame:frame configuration:configuration];
+    WKWebView *webView = [self makeWebViewWithFrame:frame configuration:configuration];
     if (@available(iOS 11.0, *)) {
         webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     }
@@ -213,6 +226,11 @@ static const NSTimeInterval kCLYContentShownDeadline = 60.0;
     self.backgroundView.dismissButton = dismissButton;
 }
 
+/// Creates the web view that shows a content or a feedback widget page, one that reports no safe area to the page.
+- (WKWebView *)makeWebViewWithFrame:(CGRect)frame configuration:(WKWebViewConfiguration *)configuration {
+    return [[CLYContentWebView alloc] initWithFrame:frame configuration:configuration];
+}
+
 // An interface size change (rotation, split view). The page is the authority on the new geometry.
 - (void)handleInterfaceSizeChange:(CGSize)newSize {
     if (self.webViewClosed || !self.backgroundView.webView) {
@@ -241,10 +259,6 @@ static const NSTimeInterval kCLYContentShownDeadline = 60.0;
 }
 
 - (void)configureWebView:(WKWebView *)webView {
-    webView.layer.shadowColor = UIColor.blackColor.CGColor;
-    webView.layer.shadowOpacity = 0.5;
-    webView.layer.shadowOffset = CGSizeMake(0.0f, 5.0f);
-    webView.layer.masksToBounds = NO;
     webView.opaque = NO;
     webView.scrollView.bounces = NO;
     // Native backstop for the opt-in viewport zoom disable: turn off the scroll view's pinch

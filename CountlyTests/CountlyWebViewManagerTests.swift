@@ -18,6 +18,27 @@ private final class ResizePromptSpy: PassThroughBackgroundView {
     override func updateWindowSize() { promptCount += 1 }
 }
 
+/// A window reporting the safe area of a device with the given insets, so a case placed for a cutout
+/// runs alike on a phone with one and on one without.
+private final class InsetWindow: UIWindow {
+    private let insets: UIEdgeInsets
+
+    /// A window of the given frame that reports `insets` as its safe area.
+    init(frame: CGRect, insets: UIEdgeInsets) {
+        self.insets = insets
+        super.init(frame: frame)
+    }
+
+    /// Not used: the tests build the window in code.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override var safeAreaInsets: UIEdgeInsets {
+        insets
+    }
+}
+
 class CountlyWebViewManagerTests: XCTestCase {
 
     var manager: CountlyWebViewManager!
@@ -880,6 +901,104 @@ class CountlyWebViewManagerTests: XCTestCase {
 
         contentController.removeScriptMessageHandler(forName: "resourceLoadError")
         contentController.removeScriptMessageHandler(forName: "resourceVerifyResult")
+    }
+
+    // MARK: - Appearance
+
+    /// The page draws everything the content shows, shadows included, so the web view adds no shadow of its own.
+    func testConfigureWebView_drawsNoNativeShadow() {
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
+
+        manager.configureWebView(webView)
+
+        XCTAssertEqual(webView.layer.shadowOpacity, 0)
+        XCTAssertFalse(webView.isOpaque, "the web view must stay transparent so the app shows around the content")
+    }
+
+    // MARK: - Placement
+
+    /// The controller moves content past the left inset of the safe area it is shown in, and never by the right one.
+    func testPlacement_movesContentPastTheLeftInsetOnly() {
+        let controller = CountlyWebViewController()
+        let background = PassThroughBackgroundView(frame: CGRect(x: 0, y: 0, width: 874, height: 402))
+        background.webView = WKWebView(frame: .zero)
+        background.baseWebViewFrame = CGRect(x: 10, y: 20, width: 300, height: 200)
+        controller.contentView = background
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 874, height: 402))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        controller.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 62)
+        controller.view.layoutIfNeeded()
+
+        let insets = controller.view.safeAreaInsets
+        guard insets.right >= 62 else {
+            XCTFail("the view did not take the right inset, so the placement cannot be checked: \(insets)")
+            return
+        }
+
+        controller.updatePlacementRespectToSafeAreas()
+
+        let topClearance: CGFloat = insets.top >= 44 ? insets.top : 0
+        XCTAssertEqual(background.webView.frame,
+                       CGRect(x: 10 + insets.left, y: 20 + topClearance, width: 300, height: 200))
+    }
+
+    /// The safe area a web view made by the manager reports, and that of a plain view at the same frame,
+    /// inside a controller with the given insets.
+    private func safeAreas(frame: CGRect, bounds: CGSize,
+                           insets: UIEdgeInsets) -> (webView: UIEdgeInsets, plainView: UIEdgeInsets) {
+        let controller = UIViewController()
+        let window = InsetWindow(frame: CGRect(origin: .zero, size: bounds), insets: insets)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        controller.additionalSafeAreaInsets = insets
+
+        let manager = CountlyWebViewManager()
+        let webView: WKWebView = manager.makeWebView(withFrame: frame, configuration: WKWebViewConfiguration())
+        let plainView = UIView(frame: frame)
+        controller.view.addSubview(webView)
+        controller.view.addSubview(plainView)
+        controller.view.layoutIfNeeded()
+
+        return (webView.safeAreaInsets, plainView.safeAreaInsets)
+    }
+
+    /// Upright, a web view placed from the top of the screen reports no safe area, so a page reading
+    /// env(safe-area-inset-*) does not leave the cutout out a second time.
+    func testWebView_reportsNoSafeAreaUpright() {
+        let insets = UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
+        let frame = CGRect(x: 0, y: 0, width: 402, height: 812)
+        let areas = safeAreas(frame: frame, bounds: CGSize(width: 402, height: 874), insets: insets)
+
+        let proof = "a plain view at the same frame must be under the inset, or the case proves nothing"
+        XCTAssertGreaterThanOrEqual(areas.plainView.top, 62, proof)
+        XCTAssertEqual(areas.webView, .zero)
+    }
+
+    /// Placed below the cutout and over the home indicator, the web view still reports no safe area,
+    /// so the page does not move its content up off the bottom inset.
+    func testWebView_reportsNoSafeAreaOverTheHomeIndicator() {
+        let insets = UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0)
+        let frame = CGRect(x: 0, y: 62, width: 402, height: 812)
+        let areas = safeAreas(frame: frame, bounds: CGSize(width: 402, height: 874), insets: insets)
+
+        let proof = "a plain view at the same frame must be over the inset, or the case proves nothing"
+        XCTAssertGreaterThanOrEqual(areas.plainView.bottom, 34, proof)
+        XCTAssertEqual(areas.webView, .zero)
+    }
+
+    /// Held sideways, the web view reports no side insets either.
+    func testWebView_reportsNoSafeAreaSideways() {
+        let insets = UIEdgeInsets(top: 0, left: 62, bottom: 21, right: 62)
+        let frame = CGRect(x: 0, y: 0, width: 874, height: 402)
+        let areas = safeAreas(frame: frame, bounds: CGSize(width: 874, height: 402), insets: insets)
+
+        let proof = "a plain view at the same frame must be beside the inset, or the case proves nothing"
+        XCTAssertGreaterThanOrEqual(areas.plainView.left, 62, proof)
+        XCTAssertEqual(areas.webView, .zero)
     }
 
     // MARK: - Rotation

@@ -1538,26 +1538,61 @@ void CountlyRunOnMainThread(dispatch_block_t block)
 
     if (!window) return CGSizeZero;
 
-    CGSize size = window.bounds.size;
-
-    if (@available(iOS 11.0, *)) {
-        UIEdgeInsets safeArea = window.safeAreaInsets;
-        if([self hasTopNotch:safeArea] || CountlyContentBuilderInternal.sharedInstance.webViewDisplayOption == SAFE_AREA){
-            size.height -= (safeArea.top); // always respect notch
-        }
-        if(CountlyContentBuilderInternal.sharedInstance.webViewDisplayOption == SAFE_AREA){
-            size.height -= safeArea.bottom;
-        }
-        size.width -= MAX(safeArea.left, safeArea.right); // regardles of given safe area, act for cutout
-    }
-
-    return size;
+    return [self contentSizeInBounds:window.bounds.size safeAreaInsets:window.safeAreaInsets];
 #else
     return CGSizeZero;
 #endif
 }
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
+- (CGSize)contentSizeInBounds:(CGSize)bounds safeAreaInsets:(UIEdgeInsets)safeArea
+{
+    CGSize size = bounds;
+    if([self hasTopNotch:safeArea] || CountlyContentBuilderInternal.sharedInstance.webViewDisplayOption == SAFE_AREA){
+        size.height -= (safeArea.top); // always respect notch
+    }
+    if(CountlyContentBuilderInternal.sharedInstance.webViewDisplayOption == SAFE_AREA){
+        size.height -= safeArea.bottom;
+    }
+    // Held sideways, both sides are left clear: the cutout is on one side and the screen's rounded corners on the other.
+    size.width -= safeArea.left + safeArea.right;
+    return size;
+}
+
+- (CGPoint)contentOffsetForSafeAreaInsets:(UIEdgeInsets)safeArea
+{
+    CGPoint offset = CGPointZero;
+    if ([self hasTopNotch:safeArea] || CountlyContentBuilderInternal.sharedInstance.webViewDisplayOption == SAFE_AREA)
+    {
+        offset.y = safeArea.top;
+    }
+    offset.x = safeArea.left;
+    return offset;
+}
+
+- (UIEdgeInsets)contentPageSafeAreaInsetsForViewInsets:(UIEdgeInsets)viewInsets windowSafeAreaInsets:(UIEdgeInsets)windowInsets
+{
+    if ([self contentOffsetForSafeAreaInsets:windowInsets].y > 0)
+    {
+        return UIEdgeInsetsZero;
+    }
+    return UIEdgeInsetsMake(viewInsets.top, 0, 0, 0);
+}
+
+- (CGSize)otherOrientationContentSize:(CGSize)size safeAreaInsets:(UIEdgeInsets)safeArea isLandscape:(BOOL)isLandscape
+{
+    CGSize other = CGSizeMake(size.height, size.width);
+    if (isLandscape)
+    {
+        other.height += MAX(safeArea.left, safeArea.right);
+    }
+    else if ([self hasTopNotch:safeArea])
+    {
+        other.width -= safeArea.top;
+    }
+    return other;
+}
+
 - (UIInterfaceOrientation)interfaceOrientation
 {
     if (@available(iOS 13.0, *))
