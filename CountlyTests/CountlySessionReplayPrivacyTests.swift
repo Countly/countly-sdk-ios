@@ -85,5 +85,18 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
         XCTAssertEqual(actionEvents().count, 1)
         XCTAssertNil(actionEvents().first?.segmentation?["txt"])
     }
+
+    func test_background_requestsNameNoStreamUntilTheAppIsBack() {
+        startRecording([:])
+        let stream = CountlyConnectionManager.sharedInstance().recordingStreamID
+        XCTAssertNotNil(stream)
+
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        let inBackground = CountlyConnectionManager.sharedInstance().recordingStreamID
+        XCTAssertNil(inBackground, "nothing is recorded in the background")
+
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(CountlyConnectionManager.sharedInstance().recordingStreamID, stream, "the stream goes on")
+    }
 }
 #endif

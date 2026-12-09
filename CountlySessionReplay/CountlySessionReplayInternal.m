@@ -568,6 +568,8 @@ static NSString* CountlySRToday(void)
     _currentChunk = nil;
     _recorder = nil;
     _studyRecording = nil;
+    // nothing is recorded in the background, so the requests made there name no stream; it is named again on return
+    CountlyConnectionManager.sharedInstance.recordingStreamID = nil;
 }
 
 /// Starts recording again when the app comes back, when it is allowed to.
