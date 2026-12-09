@@ -50,6 +50,9 @@ extern NSString* const kCountlySRRecorderVersion;
 + (void)setView:(UIView *)view blocked:(BOOL)blocked;
 /// Whether the text of a view is hidden in recordings: it or one of its superviews is masked or blocked.
 + (BOOL)isViewMasked:(nullable UIView *)view;
+/// Whether a view holds text that recordings never show: it or a view inside it is masked, blocked or a field the user
+/// types in.
++ (BOOL)holdsHiddenText:(nullable UIView *)view;
 
 @end
 

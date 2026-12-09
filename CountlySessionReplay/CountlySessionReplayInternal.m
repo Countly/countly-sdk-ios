@@ -1181,10 +1181,8 @@ static NSString* CountlySRToday(void)
 /// The visible label of a control, never what a user typed, and nothing where the recording hides text.
 - (NSString *)labelOfView:(UIView *)view
 {
-    if ([_settings[kCountlySRSettingMaskAllText] boolValue] || [CountlySessionReplayRecorder isViewMasked:view] || [_recorder isViewUnderMarker:view])
-        return nil;
-
-    if ([view isKindOfClass:UITextField.class] || [view isKindOfClass:UITextView.class])
+    // a label read from a view that holds other views, such as its accessibility label, can carry their text
+    if ([_settings[kCountlySRSettingMaskAllText] boolValue] || [CountlySessionReplayRecorder isViewMasked:view] || [CountlySessionReplayRecorder holdsHiddenText:view] || [_recorder isViewUnderMarker:view])
         return nil;
 
     NSString* label = nil;

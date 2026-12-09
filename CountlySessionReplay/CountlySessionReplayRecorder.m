@@ -228,6 +228,28 @@ static NSString* CountlySRShadow(CALayer *layer)
     return NO;
 }
 
++ (BOOL)holdsHiddenText:(UIView *)view
+{
+    NSMutableArray<UIView *>* pending = view ? [NSMutableArray arrayWithObject:view] : NSMutableArray.new;
+    NSUInteger visited = 0;
+    while (pending.count)
+    {
+        // a view holding too many to look through is taken to hold hidden text
+        if (++visited > kCountlySRMaxNodes)
+            return YES;
+
+        UIView* current = pending.lastObject;
+        [pending removeLastObject];
+        if (objc_getAssociatedObject(current, &kCountlySRMaskedKey) || objc_getAssociatedObject(current, &kCountlySRBlockedKey) ||
+            [current isKindOfClass:UITextField.class] || [current isKindOfClass:UITextView.class])
+            return YES;
+
+        [pending addObjectsFromArray:current.subviews];
+    }
+
+    return NO;
+}
+
 + (CGSize)screenSize
 {
     return [CountlyCommon screenBounds].size;
