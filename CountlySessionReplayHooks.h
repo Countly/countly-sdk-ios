@@ -9,7 +9,6 @@
 NS_ASSUME_NONNULL_BEGIN
 
 extern NSString* const kCountlyReservedEventRecordingStart;
-extern NSString* const kCountlyReservedEventAction;
 
 /// What the SDK tells the Session Replay package once the app has added the package and turned it on. The package is a
 /// separate library, so the SDK never names its classes and calls it only through this protocol.

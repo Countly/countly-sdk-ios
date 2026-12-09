@@ -10,6 +10,8 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+extern NSString* const kCountlyReservedEventAction;
+
 extern NSString* const kCountlySRSettingEnabled;
 extern NSString* const kCountlySRSettingSampleRate;
 extern NSString* const kCountlySRSettingWindow;

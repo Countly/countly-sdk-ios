@@ -1100,7 +1100,7 @@ static dispatch_once_t onceToken;
     filtered = [filtered cly_truncated:@"Event segmentation"];
     segmentation = [filtered cly_limited:@"Event segmentation"];
 
-    [self recordEvent:key segmentation:segmentation count:count sum:sum duration:duration ID:nil timestamp:CountlyCommon.sharedInstance.uniqueTimestamp];
+    [self recordEvent:key segmentation:segmentation count:count sum:sum duration:duration ID:nil timestamp:CountlyCommon.sharedInstance.uniqueTimestamp reserved:isReservedEvent != nil];
 }
 
 /// The segmentation the behavior settings let through, empty for an event they drop, for log lines that log gathering may upload.
@@ -1132,22 +1132,24 @@ static dispatch_once_t onceToken;
 
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation
 {
-    [self recordEvent:key segmentation:segmentation count:1 sum:0 duration:0 ID:nil timestamp:CountlyCommon.sharedInstance.uniqueTimestamp];
+    [self recordEvent:key segmentation:segmentation count:1 sum:0 duration:0 ID:nil timestamp:CountlyCommon.sharedInstance.uniqueTimestamp reserved:YES];
 }
 
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation ID:(NSString *)ID
 {
-    [self recordEvent:key segmentation:segmentation count:1 sum:0 duration:0 ID:ID timestamp:CountlyCommon.sharedInstance.uniqueTimestamp];
+    [self recordEvent:key segmentation:segmentation count:1 sum:0 duration:0 ID:ID timestamp:CountlyCommon.sharedInstance.uniqueTimestamp reserved:YES];
 }
 
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp
 {
-    [self recordEvent:key segmentation:segmentation count:count sum:sum duration:duration ID:ID timestamp:timestamp];
+    [self recordEvent:key segmentation:segmentation count:count sum:sum duration:duration ID:ID timestamp:timestamp reserved:YES];
 }
 
 #pragma mark -
 
-- (void)recordEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp
+/// Records an event. A reserved one, which an SDK feature records through recordReservedEvent or the app records under a reserved key,
+/// is kept out of the chain of the app's own events.
+- (void)recordEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp reserved:(BOOL)isReservedEvent
 {
     if (key.length == 0) {
         CLY_LOG_W(@"%s omitting the call, the event key is nil or empty", __FUNCTION__);
@@ -1185,9 +1187,6 @@ static dispatch_once_t onceToken;
     {
         event.CVID = CountlyViewTrackingInternal.sharedInstance.currentViewID ?: @"";
     }
-
-    // Check if the event is a reserved event
-    BOOL isReservedEvent = [self isReservedEvent:key] != nil;
 
     NSMutableDictionary *filteredSegmentations = segmentation.cly_filterSupportedDataTypes;
     if(filteredSegmentations == nil)
@@ -1310,7 +1309,6 @@ static dispatch_once_t onceToken;
         kCountlyReservedEventPushAction: @(CountlyConsentManager.sharedInstance.consentForPushNotifications),
         kCountlyReservedEventView: @(CountlyConsentManager.sharedInstance.consentForViewTracking),
         kCountlyReservedEventRecordingStart: @(CountlyConsentManager.sharedInstance.consentForSessionReplay),
-        kCountlyReservedEventAction: @(CountlyConsentManager.sharedInstance.consentForSessionReplay),
     };
 
     NSNumber* aReservedEvent = reservedEvents[key];
