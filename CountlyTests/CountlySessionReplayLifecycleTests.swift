@@ -46,5 +46,24 @@ final class CountlySessionReplayLifecycleTests: CountlySessionReplayTestCase {
         replay.seal()
         XCTAssertGreaterThan(recorder.captureMs, 0, "the keyframe that starts the next chunk counts for that chunk")
     }
+
+    func test_uploader_aChunkTheServerTakesAfterTheStopIsNotKept() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let arrived = DispatchSemaphore(value: 0)
+        startWithStubbedServer(consents: [CLYConsent.sessionReplay]) { request in
+            guard self.isChunkUpload(request) else { return }
+            arrived.signal()
+            // the answer comes after the uploader stopped
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let uploader = CountlySessionReplayUploader(directory: directory)
+
+        addChunk(uploader, sequence: 0)
+        XCTAssertEqual(arrived.wait(timeout: .now() + 5), .success, "the chunk is being sent")
+        uploader.stopRemovingChunks(false)
+        XCTAssertTrue(TestUtils.waitUntil("the chunk the server took is deleted") { chunkFiles(directory).isEmpty })
+    }
 }
 #endif

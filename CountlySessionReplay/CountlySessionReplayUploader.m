@@ -363,7 +363,14 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
         dispatch_async(self->_queue, ^
         {
             if (generation != self->_generation)
+            {
+                // the queue was stopped meanwhile: a chunk the server took is not left on disk for the next start
+                NSURL* file = job[kCountlySRJobFile];
+                if (delay == 0 && file)
+                    [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+
                 return;
+            }
 
             self->_sendingTask = nil;
             if (delay > 0)
