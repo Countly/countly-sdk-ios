@@ -78,7 +78,6 @@ let package = Package(
 
             exclude:
             [
-                "CHANGELOG.md",
                 "README.md"
             ],
 

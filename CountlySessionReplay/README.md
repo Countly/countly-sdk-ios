@@ -101,5 +101,5 @@ let recordingID = CountlySessionReplay.sharedInstance().sendRecording(withReason
 
 ## Releases
 
-The library is released together with the SDK, under the same tags, and lists its own changes in
-[CHANGELOG.md](CHANGELOG.md).
+The library is released together with the SDK, under the same tags, and its changes are listed in the
+SDK's [CHANGELOG.md](../CHANGELOG.md).

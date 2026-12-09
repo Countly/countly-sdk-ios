@@ -1,5 +1,10 @@
 ## XX.XX.XX
-* Added support for Session Replay, a separate library released with the SDK under the same tags: "CountlySessionReplay" in the Swift package and the "Countly/SessionReplay" subspec. Its changes are listed in "CountlySessionReplay/CHANGELOG.md". An app that does not add it carries none of its code. (Experimental!)
+* Added Session Replay as a separate library, "CountlySessionReplay" in the Swift package and the "Countly/SessionReplay" subspec, released with the SDK under the same tags. An app that does not add it carries none of its code. (Experimental!)
+  * It records what the app's screens show as boxes, colors and text, never as pictures of the screen, together with touches, and sends a recording for a Behaviour study or when a trigger set in the SDK behavior settings fires.
+  * Typed text is never recorded, and a secure text field, a password or a code, is recorded with the same number of placeholders whatever its length.
+  * Turn it on with "enableWithConfig:" of "CountlySessionReplay", before or after the SDK starts, and control it with "start", "stop", "sendRecordingWithReason:", "maskView:" and "blockView:".
+  * SwiftUI screens are recorded as their layout: where texts, pictures, shapes and canvases are, and the colors of shapes and backgrounds, never what a text says. This also holds on iOS 26 and later, where SwiftUI draws without views.
+* Added the "CountlySessionReplaySwiftUI" library with the "countlyMask()" and "countlyBlock()" view modifiers, and "CountlySessionReplayMarkerView", an invisible view that masks or blocks the part of the screen it covers. (Experimental!)
 * Added the "CLYConsentSessionReplay" consent. Session Replay records only after it is given, also when consents are not required. The consent state sent to the server now includes "session_replay".
 * Added the "rsid" parameter to the requests created while the screen is recorded.
 
