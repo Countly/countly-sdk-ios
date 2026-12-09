@@ -120,6 +120,14 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     });
 }
 
+- (void)sendWaitingChunks
+{
+    dispatch_async(_queue, ^
+    {
+        [self sendNext];
+    });
+}
+
 - (void)removeWaitingChunks
 {
     dispatch_async(_queue, ^
@@ -277,11 +285,18 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     });
 }
 
-/// Sends the first waiting chunk, unless one is being sent. Upload queue only.
+/// Sends the first waiting chunk, unless one is being sent. Without the session replay consent nothing is sent, also
+/// not the chunks an earlier run left; they wait for the consent. Upload queue only.
 - (void)sendNext
 {
     if (_isStopped || _isSending || !_jobs.count)
         return;
+
+    if (!CountlyConsentManager.sharedInstance.consentForSessionReplay)
+    {
+        CLY_LOG_D(@"%s recording chunks wait for the session replay consent, count: [%lu]", __FUNCTION__, (unsigned long)_jobs.count);
+        return;
+    }
 
     _isSending = YES;
     NSMutableDictionary* job = _jobs.firstObject;

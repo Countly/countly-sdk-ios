@@ -26,6 +26,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Deletes every chunk waiting to be sent, also from disk, and cancels the one being sent. Takes chunks again at once.
 - (void)removeWaitingChunks;
 
+/// Sends the waiting chunks now, as when the session replay consent is given; they wait while it is not.
+- (void)sendWaitingChunks;
+
 /// Stops sending and takes no more chunks. With @c removeChunks the waiting chunks are deleted, also from disk; without
 /// it they stay on disk for the uploader of the next start.
 - (void)stopRemovingChunks:(BOOL)removeChunks;

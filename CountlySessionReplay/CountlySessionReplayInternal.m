@@ -386,6 +386,7 @@ static NSString* CountlySRToday(void)
         if (given)
         {
             [self applyCaptureState];
+            [self->_uploader sendWaitingChunks];
             return;
         }
 
