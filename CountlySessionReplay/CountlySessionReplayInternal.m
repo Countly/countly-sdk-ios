@@ -113,6 +113,9 @@ static NSString* CountlySRToday(void)
     NSUInteger _generation;
     // the daily limit of the settings in use, also read off the main thread
     NSInteger _maxPerDay;
+    // a reset halt asked for off the main thread that has not run yet, set and read under @synchronized
+    BOOL _isResetPending;
+    BOOL _resetClearsStorage;
 }
 
 + (instancetype)sharedInstance
@@ -294,6 +297,7 @@ static NSString* CountlySRToday(void)
     BOOL maskAllText = config.getEnableTextMasking;
     CountlyRunOnMainThread(^
     {
+        [self resetIfPending];
         if (self->_isEnabledByDeveloper)
         {
             CLY_LOG_W(@"%s omitting the call, session replay is already enabled", __FUNCTION__);
@@ -319,6 +323,7 @@ static NSString* CountlySRToday(void)
 {
     CountlyRunOnMainThread(^
     {
+        [self resetIfPending];
         if (self->_isEnabledByDeveloper)
             [self prepareForRecording];
     });
@@ -344,18 +349,42 @@ static NSString* CountlySRToday(void)
 {
     CLY_LOG_I(@"%s resetting the session replay state, clearStorage: [%@]", __FUNCTION__, clearStorage ? @"YES" : @"NO");
     [NSNotificationCenter.defaultCenter removeObserver:self];
+    @synchronized (self)
+    {
+        _isResetPending = YES;
+        _resetClearsStorage = _resetClearsStorage || clearStorage;
+    }
+
     CountlyRunOnMainThread(^
     {
-        [self stopCapture];
-        self->_isEnabledByDeveloper = NO;
-        self->_maskAllTextByDeveloper = NO;
-        self->_isStopped = NO;
-        self->_studyEndedIdle = NO;
-        self->_settings = nil;
-        self->_lastRecordingID = nil;
-        [self->_uploader stopRemovingChunks:clearStorage];
-        self->_uploader = nil;
+        [self resetIfPending];
     });
+}
+
+/// Runs the reset halt asked for, unless it ran already. Halt called off the main thread leaves it for the main thread,
+/// so an enable or a start that follows it runs it first instead of being undone by it later. Main thread only.
+- (void)resetIfPending
+{
+    BOOL clearStorage = NO;
+    @synchronized (self)
+    {
+        if (!_isResetPending)
+            return;
+
+        _isResetPending = NO;
+        clearStorage = _resetClearsStorage;
+        _resetClearsStorage = NO;
+    }
+
+    [self stopCapture];
+    _isEnabledByDeveloper = NO;
+    _maskAllTextByDeveloper = NO;
+    _isStopped = NO;
+    _studyEndedIdle = NO;
+    _settings = nil;
+    _lastRecordingID = nil;
+    [_uploader stopRemovingChunks:clearStorage];
+    _uploader = nil;
 }
 
 - (void)start
