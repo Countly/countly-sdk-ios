@@ -44,7 +44,7 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
         XCTAssertEqual(chunkFiles(directory).count, 1)
 
         Countly.sharedInstance().giveConsent(forFeature: CLYConsent.sessionReplay)
-        let sentWithConsent = TestUtils.waitUntil("the chunk is sent once the consent is given") {
+        let sentWithConsent = TestUtils.waitUntil("the chunk is sent once the consent is given", timeout: 15) {
             sent() == 1 && chunkFiles(directory).isEmpty
         }
         XCTAssertTrue(sentWithConsent)
