@@ -28,5 +28,18 @@ final class CountlySessionReplayEventTests: CountlySessionReplayTestCase {
         XCTAssertEqual(actionEvents().count, 1)
         XCTAssertEqual(second.peid, first.id, "the app's next event follows its own last event, not the tap")
     }
+
+    func test_viewTrigger_matchesTheNameTheAppGaveAlsoPastTheKeyLimit() {
+        let name = "Checkout_" + String(repeating: "x", count: 30)
+        CountlyConfig().sdkInternalLimits().setMaxKeyLength(20)
+        startRecording(["rec_tv": [name]])
+
+        Countly.sharedInstance().views().startView(name)
+        let replay = CountlySessionReplayInternal.sharedInstance()
+        let started = TestUtils.waitUntil("a recording is triggered", timeout: 2) {
+            (replay.value(forKey: "triggeredRecordings") as? [Any] ?? []).count == 1
+        }
+        XCTAssertTrue(started, "the view as the app named it starts a recording")
+    }
 }
 #endif

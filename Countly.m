@@ -1236,20 +1236,26 @@ static dispatch_once_t onceToken;
         event.key = key;
         event.segmentation = [self processSegmentation:filteredSegmentations eventKey:key];
         [CountlyPersistency.sharedInstance recordEvent:event];
+        NSDictionary* triggerSegmentation = event.segmentation;
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
         if ([key isEqualToString:kCountlyReservedEventView])
         {
             // the view name is matched as the app passed it, before the internal limits cut it
             NSString* viewName = [CountlyViewTrackingInternal.sharedInstance viewNameAsGivenForViewID:event.ID] ?: event.segmentation[kCountlyVTKeyName];
             if ([viewName isKindOfClass:NSString.class])
+            {
                 [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:key viewName:viewName viewEnd:event.segmentation[kCountlyVTKeyVisit] == nil properties:nil customEvent:NO];
+                NSMutableDictionary* asGiven = event.segmentation.mutableCopy;
+                asGiven[kCountlyVTKeyName] = viewName;
+                triggerSegmentation = asGiven;
+            }
         }
         else
         {
             [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:key viewName:nil viewEnd:NO properties:nil customEvent:NO];
         }
 #endif
-        [CountlySessionReplayHooksCurrent() eventRecorded:key segmentation:event.segmentation];
+        [CountlySessionReplayHooksCurrent() eventRecorded:key segmentation:triggerSegmentation];
     }
 }
 
