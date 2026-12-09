@@ -83,6 +83,14 @@ Text(balance).countlyMask(isPrivate)     // follows the app's state
 
 Put the modifier on a `drawingGroup()` or a `Canvas` itself, not on something inside it.
 
+A recording can not read what a SwiftUI text says. To show one in recordings anyway, give the text the view shows; it
+is drawn in place of the placeholder, and masking still applies to it. Give only text that may leave the device:
+
+```swift
+Text(product.name).countlyText(product.name)   // recorded as this text
+Text(price).countlyText(nil)                   // nil or empty keeps the placeholder
+```
+
 Send the last seconds of the screen when your own code decides it:
 
 ```swift

@@ -766,6 +766,45 @@
             "declAttributes": [
               "ObjC"
             ]
+          },
+          {
+            "kind": "Var",
+            "name": "text",
+            "printedName": "text",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(CountlySessionReplay.CountlySessionReplayMarkerMode.Type) -> CountlySessionReplay.CountlySessionReplayMarkerMode",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CountlySessionReplayMarkerMode",
+                    "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode",
+                    "usr": "c:@E@CountlySessionReplayMarkerMode"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "CountlySessionReplayMarkerMode",
+                        "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode",
+                        "usr": "c:@E@CountlySessionReplayMarkerMode"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "c:@E@CountlySessionReplayMarkerMode@CountlySessionReplayMarkerModeText",
+            "moduleName": "CountlySessionReplay",
+            "declAttributes": [
+              "ObjC"
+            ]
           }
         ],
         "declKind": "Enum",
@@ -1017,6 +1056,113 @@
                 "moduleName": "CountlySessionReplay",
                 "isOpen": true,
                 "objc_name": "setActive:",
+                "declAttributes": [
+                  "ObjC",
+                  "Dynamic"
+                ],
+                "accessorKind": "set"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
+            "name": "text",
+            "printedName": "text",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "Optional",
+                "printedName": "Swift.String?",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "String",
+                    "printedName": "Swift.String",
+                    "usr": "s:SS"
+                  }
+                ],
+                "usr": "s:Sq"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "c:objc(cs)CountlySessionReplayMarkerView(py)text",
+            "moduleName": "CountlySessionReplay",
+            "isOpen": true,
+            "objc_name": "text",
+            "declAttributes": [
+              "ObjC",
+              "Dynamic"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "Swift.String?",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "String",
+                        "printedName": "Swift.String",
+                        "usr": "s:SS"
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "c:objc(cs)CountlySessionReplayMarkerView(im)text",
+                "moduleName": "CountlySessionReplay",
+                "isOpen": true,
+                "objc_name": "text",
+                "declAttributes": [
+                  "DiscardableResult",
+                  "ObjC",
+                  "Dynamic"
+                ],
+                "accessorKind": "get"
+              },
+              {
+                "kind": "Accessor",
+                "name": "Set",
+                "printedName": "Set()",
+                "children": [
+                  {
+                    "kind": "TypeNameAlias",
+                    "name": "Void",
+                    "printedName": "Swift.Void",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Void",
+                        "printedName": "()"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Optional",
+                    "printedName": "Swift.String?",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "String",
+                        "printedName": "Swift.String",
+                        "usr": "s:SS"
+                      }
+                    ],
+                    "usr": "s:Sq"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "c:objc(cs)CountlySessionReplayMarkerView(im)setText:",
+                "moduleName": "CountlySessionReplay",
+                "isOpen": true,
+                "objc_name": "setText:",
                 "declAttributes": [
                   "ObjC",
                   "Dynamic"

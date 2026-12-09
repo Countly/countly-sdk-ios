@@ -25,6 +25,15 @@ public extension View {
     func countlyBlock(_ isEnabled: Bool = true) -> some View {
         overlay(CountlySessionReplayMarker(mode: .block, isEnabled: isEnabled))
     }
+
+    /// This is an experimental feature and it can have breaking changes.
+    /// Records this text in Session Replay recordings where the view is, in place of the placeholders SwiftUI texts
+    /// become, since recordings can not read what a SwiftUI text says. Pass only text that may leave the device: text
+    /// masking still applies to it.
+    /// - Parameter text: What the view says. Nil or empty keeps the placeholders.
+    func countlyText(_ text: String?) -> some View {
+        overlay(CountlySessionReplayMarker(mode: .text, isEnabled: !(text ?? "").isEmpty, text: text))
+    }
 }
 
 /// The invisible marker the modifiers lay over their content. The recorder finds it by where it is on the screen, since
@@ -32,10 +41,11 @@ public extension View {
 struct CountlySessionReplayMarker: View {
     let mode: CountlySessionReplayMarkerMode
     let isEnabled: Bool
+    var text: String?
 
     /// The marker, which takes no touches and is hidden from accessibility.
     var body: some View {
-        CountlySessionReplayMarkerRepresentable(mode: mode, isEnabled: isEnabled)
+        CountlySessionReplayMarkerRepresentable(mode: mode, isEnabled: isEnabled, text: text)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -45,6 +55,7 @@ struct CountlySessionReplayMarker: View {
 struct CountlySessionReplayMarkerRepresentable: UIViewRepresentable {
     let mode: CountlySessionReplayMarkerMode
     let isEnabled: Bool
+    let text: String?
 
     /// Makes the marker view.
     func makeUIView(context: Context) -> CountlySessionReplayMarkerView {
@@ -57,6 +68,7 @@ struct CountlySessionReplayMarkerRepresentable: UIViewRepresentable {
     func updateUIView(_ marker: CountlySessionReplayMarkerView, context: Context) {
         marker.mode = mode
         marker.isActive = isEnabled
+        marker.text = text
     }
 }
 #endif

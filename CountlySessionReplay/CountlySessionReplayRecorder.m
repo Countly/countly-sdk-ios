@@ -143,10 +143,13 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSMutableDictionary<Class, NSNumber *> *_hostingClasses;
     // above zero while what a SwiftUI hosting view holds is read
     NSUInteger _hostingDepth;
-    // the window being read, and the places on the screen the markers in effect mask or block
+    // the window being read, and the places on the screen the markers in effect mask, block or give a text for
     __weak UIWindow *_readWindow;
     NSArray<NSValue *> *_maskRects;
     NSArray<NSValue *> *_blockRects;
+    NSArray<NSValue *> *_textRects;
+    // the font each text marker's text fits its box in, since the same texts are read at every capture
+    NSCache<NSString *, UIFont *> *_fittedFonts;
     NSArray<NSValue *> *_visibleBlockRects;
     NSArray<CountlySessionReplayMarkerView *> *_blockMarkers;
     BOOL _hasMarkerNotLaidOut;
@@ -161,6 +164,8 @@ static NSString* CountlySRShadow(CALayer *layer)
         _specialKinds = NSMutableDictionary.new;
         _drawnContents = NSMutableDictionary.new;
         _hostingClasses = NSMutableDictionary.new;
+        _fittedFonts = NSCache.new;
+        _fittedFonts.countLimit = 256;
         _mediaViewClasses = [self existingClasses:@[@"MKMapView", @"SCNView", @"SKView", @"ARSCNView", @"ARSKView", @"GLKView", @"MTKView", @"PKCanvasView"]];
         _mediaLayerClasses = [self existingClasses:@[@"CAMetalLayer", @"CAEAGLLayer", @"AVPlayerLayer", @"AVCaptureVideoPreviewLayer", @"AVSampleBufferDisplayLayer"]];
         _visibleCharacters = [NSRegularExpression regularExpressionWithPattern:@"\\S" options:0 error:nil];
@@ -590,14 +595,16 @@ static NSString* CountlySRShadow(CALayer *layer)
     return [CountlySessionReplayRecorder text:text cutTo:kCountlySRMaxText];
 }
 
-/// Finds the markers in effect in the windows read now: the places on the screen whose texts they mask and the ones
-/// they block. A marker that has no size yet, before its first layout, masks every text of the frame instead.
+/// Finds the markers in effect in the windows read now: the places on the screen whose texts they mask, the ones they
+/// block and the ones they give a text for. A mask or a block that has no size yet, before its first layout, masks
+/// every text of the frame instead.
 - (void)collectMarkersInWindows:(NSArray<UIWindow *> *)windows
 {
     NSMutableArray<NSValue *>* maskRects = NSMutableArray.new;
     NSMutableArray<NSValue *>* blockRects = NSMutableArray.new;
     NSMutableArray<NSValue *>* visibleBlockRects = NSMutableArray.new;
     NSMutableArray<CountlySessionReplayMarkerView *>* blockMarkers = NSMutableArray.new;
+    NSMutableArray<NSValue *>* textRects = NSMutableArray.new;
     _hasMarkerNotLaidOut = NO;
 
     for (CountlySessionReplayMarkerView* marker in CountlySessionReplayMarkerView.markersInWindows)
@@ -606,15 +613,25 @@ static NSString* CountlySRShadow(CALayer *layer)
         if (!marker.isActive || marker.isHidden || !window || ![windows containsObject:window])
             continue;
 
+        BOOL givesText = marker.mode == CountlySessionReplayMarkerModeText;
+        if (givesText && !marker.text.length)
+            continue;
+
         CGRect inWindow = [marker convertRect:marker.bounds toView:nil];
         if (CGRectIsEmpty(inWindow))
         {
-            _hasMarkerNotLaidOut = YES;
+            // a text marker hides nothing, so one not laid out yet leaves the other texts of the frame as they are
+            if (!givesText)
+                _hasMarkerNotLaidOut = YES;
             continue;
         }
 
         CGRect onScreen = CGRectOffset(inWindow, window.frame.origin.x, window.frame.origin.y);
-        if (marker.mode == CountlySessionReplayMarkerModeBlock)
+        if (givesText)
+        {
+            [textRects addObject:[NSValue valueWithCGRect:onScreen]];
+        }
+        else if (marker.mode == CountlySessionReplayMarkerModeBlock)
         {
             [blockRects addObject:[NSValue valueWithCGRect:onScreen]];
             [visibleBlockRects addObject:[NSValue valueWithCGRect:[self visibleRectOfView:marker onScreenIn:window]]];
@@ -630,6 +647,52 @@ static NSString* CountlySRShadow(CALayer *layer)
     _blockRects = blockRects.copy;
     _visibleBlockRects = visibleBlockRects.copy;
     _blockMarkers = blockMarkers.copy;
+    _textRects = textRects.copy;
+}
+
+/// Whether a text marker covers a layer of the window being read, so that what SwiftUI drew there is recorded as the
+/// marker's text instead of a placeholder.
+- (BOOL)isTextMarkerOverLayer:(CALayer *)layer
+{
+    if (!_textRects.count)
+        return NO;
+
+    CGRect inWindow = [layer convertRect:layer.bounds toLayer:_readWindow.layer];
+    CGRect onScreen = CGRectOffset(inWindow, _readWindow.frame.origin.x, _readWindow.frame.origin.y);
+    for (NSValue* text in _textRects)
+    {
+        // a little play, since SwiftUI draws a text a fraction past the frame its overlay gets
+        if (CGRectContainsRect(CGRectInset(text.CGRectValue, -2, -2), onScreen))
+            return YES;
+    }
+
+    return NO;
+}
+
+/// The system font at the largest size, up to a title's, that fits a text into a box. The recorder can not read the
+/// font SwiftUI draws a text in, so a text a marker gives is drawn as large as its place allows.
+- (UIFont *)fontFittingText:(NSString *)text inSize:(CGSize)size
+{
+    NSString* key = [NSString stringWithFormat:@"%ld %ld %@", lround(size.width), lround(size.height), text];
+    UIFont* fitted = [_fittedFonts objectForKey:key];
+    if (fitted)
+        return fitted;
+
+    NSInteger smallest = 8;
+    NSInteger largest = MAX(smallest, MIN(34, (NSInteger)floor(size.height / 1.2)));
+    while (smallest < largest)
+    {
+        NSInteger middle = (smallest + largest + 1) / 2;
+        CGRect needed = [text boundingRectWithSize:CGSizeMake(size.width, CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:middle]} context:nil];
+        if (ceil(needed.size.height) <= size.height)
+            smallest = middle;
+        else
+            largest = middle - 1;
+    }
+
+    fitted = [UIFont systemFontOfSize:smallest];
+    [_fittedFonts setObject:fitted forKey:key];
+    return fitted;
 }
 
 /// The part of a view the views above it that clip leave visible, on the screen.
@@ -749,14 +812,36 @@ static NSString* CountlySRShadow(CALayer *layer)
         kind = CLYSRKindBlocked;
         leaf = YES;
     }
+    else if ([view isKindOfClass:CountlySessionReplayMarkerView.class] && ((CountlySessionReplayMarkerView *)view).mode == CountlySessionReplayMarkerModeText)
+    {
+        CountlySessionReplayMarkerView* marker = (CountlySessionReplayMarkerView *)view;
+        leaf = YES;
+        if (marker.isActive && marker.text.length)
+        {
+            kind = CLYSRKindText;
+            flags |= CLYSRFlagClip;
+            text = [self cutText:marker.text];
+            font = [self fontFittingText:text inSize:frame.size];
+            textColor = UIColor.labelColor;
+            if (masksText)
+            {
+                text = [self maskedText:text];
+                flags |= CLYSRFlagMasked;
+            }
+        }
+    }
     else if ((kind = [self specialKindForView:view]) != CLYSRKindSurface)
     {
         leaf = YES;
     }
     else if (_hostingDepth && [self drawnContentOfLayer:view.layer] != CLYSRDrawnContentNone)
     {
+        CLYSRDrawnContent content = [self drawnContentOfLayer:view.layer];
+        if (content == CLYSRDrawnContentText && [self isTextMarkerOverLayer:view.layer])
+            return;
+
         leaf = YES;
-        kind = [self kindOfDrawnContent:[self drawnContentOfLayer:view.layer] frame:frame background:&background radius:&radius];
+        kind = [self kindOfDrawnContent:content frame:frame background:&background radius:&radius];
     }
     else if ([view isKindOfClass:UITextField.class])
     {
@@ -1027,6 +1112,9 @@ static NSString* CountlySRShadow(CALayer *layer)
     UIColor* background = layer.backgroundColor ? [UIColor colorWithCGColor:layer.backgroundColor] : nil;
     CGFloat radius = layer.cornerRadius;
     CLYSRDrawnContent content = [self drawnContentOfLayer:layer];
+    if (content == CLYSRDrawnContentText && [self isTextMarkerOverLayer:layer])
+        return;
+
     BOOL leaf = content != CLYSRDrawnContentNone;
     if (leaf)
         kind = [self kindOfDrawnContent:content frame:frame background:&background radius:&radius];

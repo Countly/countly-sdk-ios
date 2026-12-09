@@ -392,6 +392,45 @@
             "declAttributes": [
               "ObjC"
             ]
+          },
+          {
+            "kind": "Var",
+            "name": "text",
+            "printedName": "text",
+            "children": [
+              {
+                "kind": "TypeFunc",
+                "name": "Function",
+                "printedName": "(CountlySessionReplay.CountlySessionReplayMarkerMode.Type) -> CountlySessionReplay.CountlySessionReplayMarkerMode",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CountlySessionReplayMarkerMode",
+                    "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode",
+                    "usr": "c:@E@CountlySessionReplayMarkerMode"
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "Metatype",
+                    "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode.Type",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "CountlySessionReplayMarkerMode",
+                        "printedName": "CountlySessionReplay.CountlySessionReplayMarkerMode",
+                        "usr": "c:@E@CountlySessionReplayMarkerMode"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "declKind": "EnumElement",
+            "usr": "c:@E@CountlySessionReplayMarkerMode@CountlySessionReplayMarkerModeText",
+            "moduleName": "CountlySessionReplay",
+            "declAttributes": [
+              "ObjC"
+            ]
           }
         ],
         "declKind": "Enum",
