@@ -6,6 +6,7 @@
   * SwiftUI screens are recorded as their layout: where texts, pictures, shapes and canvases are, and the colors of shapes and backgrounds, never what a text says unless the app gives it with "countlyText(_:)". This also holds on iOS 26 and later, where SwiftUI draws without views.
 * Added the "CountlySessionReplaySwiftUI" library with the "countlyMask()", "countlyBlock()" and "countlyText(_:)" view modifiers, and "CountlySessionReplayMarkerView", an invisible view that masks or blocks the part of the screen it covers, or records there a text the app gives. (Experimental!)
 * Added the "CLYConsentSessionReplay" consent. Session Replay records only after it is given, also when consents are not required. The consent state sent to the server now includes "session_replay".
+* Added the "CLYConsentClicks" consent. The taps a Behaviour study records need it on top of "CLYConsentSessionReplay", and the consent state sent to the server includes it.
 * Added the "rsid" parameter to the requests created while the screen is recorded.
 
 * Mitigated an issue where the orientation was recorded once, when the SDK started, instead of at every session begin. With manual sessions or after a device ID change, later sessions had no orientation event.

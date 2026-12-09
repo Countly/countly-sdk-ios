@@ -20,6 +20,7 @@ CLYConsent const CLYConsentRemoteConfig         = @"remote-config";
 CLYConsent const CLYConsentContent              = @"content";
 CLYConsent const CLYConsentMetrics              = @"metrics";
 CLYConsent const CLYConsentSessionReplay        = @"session_replay";
+CLYConsent const CLYConsentClicks               = @"clicks";
 
 
 @implementation CountlyConsentManager
@@ -38,6 +39,7 @@ CLYConsent const CLYConsentSessionReplay        = @"session_replay";
 @synthesize consentForContent = _consentForContent;
 @synthesize consentForMetrics = _consentForMetrics;
 @synthesize consentForSessionReplay = _consentForSessionReplay;
+@synthesize consentForClicks = _consentForClicks;
 
 #pragma mark -
 
@@ -158,6 +160,9 @@ static dispatch_once_t onceToken;
     if ([features containsObject:CLYConsentSessionReplay] && !self.consentForSessionReplay)
         self.consentForSessionReplay = YES;
 
+    if ([features containsObject:CLYConsentClicks] && !self.consentForClicks)
+        self.consentForClicks = YES;
+
     [self sendConsents];
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
     [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:kCountlyContentTriggerKeyConsent viewName:nil viewEnd:NO properties:nil customEvent:NO];
@@ -258,6 +263,9 @@ static dispatch_once_t onceToken;
     if ([features containsObject:CLYConsentSessionReplay] && self.consentForSessionReplay)
         self.consentForSessionReplay = NO;
 
+    if ([features containsObject:CLYConsentClicks] && self.consentForClicks)
+        self.consentForClicks = NO;
+
     if (!shouldSkipSendingConsentsRequest)
     {
         [self sendConsents];
@@ -288,6 +296,7 @@ static dispatch_once_t onceToken;
         CLYConsentContent: @(self.consentForContent),
         CLYConsentMetrics: @(self.consentForMetrics),
         CLYConsentSessionReplay: @(self.consentForSessionReplay),
+        CLYConsentClicks: @(self.consentForClicks),
     };
 
     CLY_LOG_D(@"%s consents state will be sent to the server, feature count: [%lu]", __FUNCTION__, (unsigned long)consents.count);
@@ -337,6 +346,7 @@ static dispatch_once_t onceToken;
         CLYConsentContent,
         CLYConsentMetrics,
         CLYConsentSessionReplay,
+        CLYConsentClicks,
     ];
 }
 
@@ -357,7 +367,8 @@ static dispatch_once_t onceToken;
     self.consentForRemoteConfig ||
     self.consentForContent ||
     self.consentForMetrics ||
-    self.consentForSessionReplay;
+    self.consentForSessionReplay ||
+    self.consentForClicks;
 }
 
 
@@ -604,6 +615,17 @@ static dispatch_once_t onceToken;
     [CountlySessionReplayHooksCurrent() consentChanged:consentForSessionReplay];
 }
 
+/// Keeps the clicks consent, which the taps a Behaviour study records need on top of the session replay consent.
+- (void)setConsentForClicks:(BOOL)consentForClicks
+{
+    _consentForClicks = consentForClicks;
+
+    if (consentForClicks)
+        CLY_LOG_D(@"%s consent granted, feature: [%@], the taps of a study can be recorded", __FUNCTION__, CLYConsentClicks);
+    else
+        CLY_LOG_D(@"%s consent cancelled, feature: [%@], the taps of a study will not be recorded", __FUNCTION__, CLYConsentClicks);
+}
+
 - (void)setConsentForContent:(BOOL)consentForContent
 {
     _consentForContent = consentForContent;
@@ -739,6 +761,15 @@ static dispatch_once_t onceToken;
 {
     // never implied: it is asked for also when no consent is required
     return _consentForSessionReplay;
+}
+
+/// Whether the taps a Behaviour study records may be sent, given with the other consents when none is required.
+- (BOOL)consentForClicks
+{
+    if (!self.requiresConsent)
+        return YES;
+
+    return _consentForClicks;
 }
 
 @end

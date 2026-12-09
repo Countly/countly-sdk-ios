@@ -12,6 +12,8 @@ same without it.
 - iOS 15 or newer. The library builds for the other platforms of the SDK and does nothing there.
 - The Countly iOS SDK of the same release, which comes in as a dependency.
 - The `CLYConsentSessionReplay` consent. Recording starts only after it is given, also when consents are not required.
+- The `CLYConsentClicks` consent too, for the taps a Behaviour study records. Like the other consents, it is given
+  when consents are not required.
 
 ## Installation
 

@@ -29,15 +29,26 @@ final class CountlySessionReplayEventTests: CountlySessionReplayTestCase {
         XCTAssertEqual(second.peid, first.id, "the app's next event follows its own last event, not the tap")
     }
 
-    func test_tap_needsOnlyTheSessionReplayConsent() {
+    func test_tap_needsTheClicksConsentOnTopOfSessionReplay() {
         startRecording(["rec_st": studyAnswer(collectsInteractions: true)], requiresConsent: true)
         let replay = CountlySessionReplayInternal.sharedInstance()
         replay.recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 1)
-        Countly.sharedInstance().recordEvent("app event")
 
-        XCTAssertEqual(actionEvents().count, 1, "a study tap needs the session replay consent and no other")
-        let appEvent = (TestUtils.getCurrentEQ() ?? []).first { $0.key == "app event" }
-        XCTAssertNil(appEvent, "the events consent is not given")
+        XCTAssertEqual(actionEvents().count, 0, "a study tap needs the clicks consent too")
+        let recordingStart = (TestUtils.getCurrentEQ() ?? []).first { $0.key == "[CLY]_recording_start" }
+        XCTAssertNotNil(recordingStart, "the recording itself needs the session replay consent alone")
+
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.clicks)
+        replay.recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 2000)
+        XCTAssertEqual(actionEvents().count, 1)
+    }
+
+    func test_tap_goesWithTheSessionReplayConsentWhenNoConsentIsRequired() {
+        startRecording(["rec_st": studyAnswer(collectsInteractions: true)])
+        let replay = CountlySessionReplayInternal.sharedInstance()
+        replay.recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 1)
+
+        XCTAssertEqual(actionEvents().count, 1, "clicks is given with the other consents when none is required")
     }
 
     func test_viewTrigger_matchesTheNameTheAppGaveAlsoPastTheKeyLimit() {

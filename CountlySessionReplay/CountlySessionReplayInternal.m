@@ -1233,12 +1233,18 @@ static NSString* CountlySRToday(void)
     return [CountlySessionReplayRecorder text:label cutTo:kCountlySRMaxLabelLength];
 }
 
-/// Records a tap as an event while a study that collects interactions is recording.
+/// Records a tap as an event while a study that collects interactions is recording, when the clicks consent is given.
 - (void)recordTapAt:(CGPoint)point onView:(UIView *)view at:(long long)timestamp
 {
     id collectsInteractions = _studyRecording[@"studyAnswer"][@"ia"];
     if (!_studyRecording || ![collectsInteractions isKindOfClass:NSNumber.class] || ![collectsInteractions boolValue])
         return;
+
+    if (!CountlyConsentManager.sharedInstance.consentForClicks)
+    {
+        CLY_LOG_V(@"%s the tap is not recorded, the clicks consent is not given", __FUNCTION__);
+        return;
+    }
 
     UIView* target = [self actionTargetOfView:view];
     CGSize screen = [CountlySessionReplayRecorder screenSize];

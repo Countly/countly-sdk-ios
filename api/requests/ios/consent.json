@@ -6,6 +6,7 @@
       "consent" : {
         "apm" : false,
         "attribution" : false,
+        "clicks" : false,
         "content" : false,
         "crashes" : false,
         "events" : false,
@@ -55,6 +56,7 @@
       "consent" : {
         "apm" : false,
         "attribution" : false,
+        "clicks" : false,
         "content" : false,
         "crashes" : false,
         "events" : true,
@@ -145,6 +147,7 @@
       "consent" : {
         "apm" : false,
         "attribution" : false,
+        "clicks" : false,
         "content" : false,
         "crashes" : false,
         "events" : false,

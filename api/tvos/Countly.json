@@ -1075,6 +1075,49 @@
                 "accessorKind": "get"
               }
             ]
+          },
+          {
+            "kind": "Var",
+            "name": "clicks",
+            "printedName": "clicks",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CLYConsent",
+                "printedName": "Countly.CLYConsent",
+                "usr": "c:CountlyConfig.h@T@CLYConsent"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "c:@CLYConsentClicks",
+            "moduleName": "Countly",
+            "static": true,
+            "isFromExtension": true,
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CLYConsent",
+                    "printedName": "Countly.CLYConsent",
+                    "usr": "c:CountlyConfig.h@T@CLYConsent"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:So10CLYConsenta6clicksABvgZ",
+                "mangledName": "$sSo10CLYConsenta6clicksABvgZ",
+                "moduleName": "Countly",
+                "static": true,
+                "implicit": true,
+                "isFromExtension": true,
+                "accessorKind": "get"
+              }
+            ]
           }
         ],
         "declKind": "Struct",
