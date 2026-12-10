@@ -644,6 +644,8 @@ static NSString* CountlySRToday(void)
     }.mutableCopy;
 
     _lastScreenSize = [CountlySessionReplayRecorder screenSize];
+    // a chunk says where it starts, as a turn of the screen between two chunks is in neither
+    [self addOverlayEntry:@[@(now), @(lround(_lastScreenSize.width)), @(lround(_lastScreenSize.height))] toTrack:@"viewport"];
     NSArray* keyframe = [_recorder captureFrame:YES timestamp:now];
     if (keyframe)
         [(NSMutableArray *)_currentChunk[@"frames"] addObject:keyframe];
@@ -1028,7 +1030,16 @@ static NSString* CountlySRToday(void)
         return;
     }
 
-    [upload[@"uploader"] addChunk:packed deviceID:upload[@"deviceID"] recordingID:upload[@"rid"] stream:upload[@"stream"] sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:upload[@"meta"]];
+    // the screen named with a chunk is the one it starts on, not the one it is sent on
+    NSDictionary* meta = upload[@"meta"];
+    if (chunk[@"screen"])
+    {
+        NSMutableDictionary* ownMeta = meta.mutableCopy;
+        ownMeta[@"screen"] = chunk[@"screen"];
+        meta = ownMeta;
+    }
+
+    [upload[@"uploader"] addChunk:packed deviceID:upload[@"deviceID"] recordingID:upload[@"rid"] stream:upload[@"stream"] sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:meta];
 }
 
 #pragma mark - Triggers
