@@ -133,6 +133,8 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
         config.deviceID = "parity-device-001"
         config.manualSessionHandling = true
         config.enableOrientationTracking = false
+        // the tests run inside xctest, which the SDK reports as automation; the agent signal tests turn it back on
+        config.disableAgentSignals = true
         config.enableDebug = true
         let sessionConfig = URLSessionConfiguration.default
         sessionConfig.protocolClasses = [MockURLProtocol.self]

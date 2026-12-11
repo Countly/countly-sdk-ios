@@ -19,6 +19,8 @@ final class EventRaceReproTests: CountlyBaseTestCase {
         config.host = "https://127.0.0.1"
         config.enableDebug = true
         config.requiresConsent = false
+        // the tests run inside xctest, which the SDK reports as automation; the agent signal tests turn it back on
+        config.disableAgentSignals = true
         config.eventSendThreshold = UInt(10_000)
         config.experimental().enablePreviousNameRecording = true;
         // `CountlyConfig.experimental` is a process-wide shared object, so leaving the flag

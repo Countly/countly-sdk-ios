@@ -922,8 +922,16 @@ static dispatch_once_t onceToken;
         return;
     }
 
+    if (CountlyAgentSignals.sharedInstance.isIgnored)
+    {
+        CLY_LOG_D(@"%s crash report is dropped, reason: runs with agent evidence are ignored, crash report length: [%lu]", __FUNCTION__, (unsigned long)report.length);
+        return;
+    }
+
     NSString* queryString = [[self queryEssentials] stringByAppendingFormat:@"&%@=%@",
                              kCountlyQSKeyCrash, report];
+    // an immediate report is sent without the queue, which adds the metric to every other request
+    queryString = [CountlyAgentSignals.sharedInstance queryStringByAddingMetric:queryString];
 
     if (!immediately)
     {

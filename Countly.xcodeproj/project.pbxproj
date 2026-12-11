@@ -98,6 +98,8 @@
 		965A2E9C2DDDCDAC00F28F6A /* CountlyHealthTracker.m in Sources */ = {isa = PBXBuildFile; fileRef = 965A2E9B2DDDCDAC00F28F6A /* CountlyHealthTracker.m */; };
 		2E45BD6E9775428C9ACA156B /* CountlyConnectionTest.m in Sources */ = {isa = PBXBuildFile; fileRef = 346E56EF0A3F4C1591EF3048 /* CountlyConnectionTest.m */; };
 		F50FB0BC77B4448496B04291 /* CountlyConnectionTest.h in Headers */ = {isa = PBXBuildFile; fileRef = 188C63D9258A4759A4DDD025 /* CountlyConnectionTest.h */; };
+		5FB8DE1EC868456AA1200B8B /* CountlyAgentSignals.m in Sources */ = {isa = PBXBuildFile; fileRef = 14BBA02BB9AA4AC783102CA4 /* CountlyAgentSignals.m */; };
+		C3BC93EBC79D40B49CE1721F /* CountlyAgentSignals.h in Headers */ = {isa = PBXBuildFile; fileRef = 558A55B2ECF146EE99728100 /* CountlyAgentSignals.h */; };
 		DA78BF04FF874F7794E91EBF /* CountlyConnectionTestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EDE46466C384B6198600E66 /* CountlyConnectionTestTests.swift */; };
 		965A2E9D2DDDCDAC00F28F6A /* CountlyHealthTracker.h in Headers */ = {isa = PBXBuildFile; fileRef = 965A2E9A2DDDCDAC00F28F6A /* CountlyHealthTracker.h */; };
 		9673567F2EC60CD400C742D8 /* TestURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9673567E2EC60CD400C742D8 /* TestURLProtocol.swift */; };
@@ -237,6 +239,8 @@
 		965A2E9B2DDDCDAC00F28F6A /* CountlyHealthTracker.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyHealthTracker.m; sourceTree = "<group>"; };
 		188C63D9258A4759A4DDD025 /* CountlyConnectionTest.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyConnectionTest.h; sourceTree = "<group>"; };
 		346E56EF0A3F4C1591EF3048 /* CountlyConnectionTest.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyConnectionTest.m; sourceTree = "<group>"; };
+		558A55B2ECF146EE99728100 /* CountlyAgentSignals.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyAgentSignals.h; sourceTree = "<group>"; };
+		14BBA02BB9AA4AC783102CA4 /* CountlyAgentSignals.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyAgentSignals.m; sourceTree = "<group>"; };
 		9EDE46466C384B6198600E66 /* CountlyConnectionTestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyConnectionTestTests.swift; sourceTree = "<group>"; };
 		96681A9B2D97D9B300A4845A /* CountlyTests.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = CountlyTests.xctestplan; sourceTree = "<group>"; };
 		9673567E2EC60CD400C742D8 /* TestURLProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestURLProtocol.swift; sourceTree = "<group>"; };
@@ -416,6 +420,8 @@
 				965A2E9B2DDDCDAC00F28F6A /* CountlyHealthTracker.m */,
 				188C63D9258A4759A4DDD025 /* CountlyConnectionTest.h */,
 				346E56EF0A3F4C1591EF3048 /* CountlyConnectionTest.m */,
+				558A55B2ECF146EE99728100 /* CountlyAgentSignals.h */,
+				14BBA02BB9AA4AC783102CA4 /* CountlyAgentSignals.m */,
 				3B20A9862245225A00E3D7AE /* Info.plist */,
 				1A5C4C952B35B0850032EE1F /* CountlyTests */,
 				3B20A9832245225A00E3D7AE /* Products */,
@@ -454,6 +460,7 @@
 				96095A5F2F20105600FDE933 /* TouchDelegatingView.h in Headers */,
 				965A2E9D2DDDCDAC00F28F6A /* CountlyHealthTracker.h in Headers */,
 				F50FB0BC77B4448496B04291 /* CountlyConnectionTest.h in Headers */,
+				C3BC93EBC79D40B49CE1721F /* CountlyAgentSignals.h in Headers */,
 				3961C6B72C6633C000DD38BA /* PassThroughBackgroundView.h in Headers */,
 				3B20A9CA2245228700E3D7AE /* CountlyConfig.h in Headers */,
 				3B20A9872245225A00E3D7AE /* Countly.h in Headers */,
@@ -665,6 +672,7 @@
 				1A3A576329ED47A20041B7BE /* CountlyServerConfig.m in Sources */,
 				965A2E9C2DDDCDAC00F28F6A /* CountlyHealthTracker.m in Sources */,
 				2E45BD6E9775428C9ACA156B /* CountlyConnectionTest.m in Sources */,
+				5FB8DE1EC868456AA1200B8B /* CountlyAgentSignals.m in Sources */,
 				D219374C248AC71C00E5798B /* CountlyPerformanceMonitoring.m in Sources */,
 				3B20A9B42245228700E3D7AE /* CountlyPushNotifications.m in Sources */,
 				3B20A9C92245228700E3D7AE /* CountlyUserDetails.m in Sources */,

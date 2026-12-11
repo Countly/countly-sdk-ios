@@ -405,6 +405,7 @@ static dispatch_once_t onceToken;
     metricsDictionary[CLYMetricKeyResolution] = CountlyDeviceInfo.resolution;
     metricsDictionary[CLYMetricKeyDensity] = CountlyDeviceInfo.density;
     metricsDictionary[CLYMetricKeyLocale] = CountlyDeviceInfo.locale;
+    metricsDictionary[kCountlyMetricKeyAgent] = CountlyAgentSignals.sharedInstance.metricValue;
 
     [metricsDictionary addEntriesFromDictionary:CountlyDeviceInfo.sharedInstance.customMetrics];
 
