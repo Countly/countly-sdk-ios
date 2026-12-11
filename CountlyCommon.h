@@ -33,6 +33,7 @@
 #import "CountlyExperimentalConfig.h"
 #import "CountlyHealthTracker.h"
 #import "CountlyConnectionTest.h"
+#import "CountlyAgentSignals.h"
 
 //NOTE: Error and Warning call through unconditionally, because CountlyInternalLog also increments the
 //health tracker's error and warning counters, which must keep counting even when logging is disabled.

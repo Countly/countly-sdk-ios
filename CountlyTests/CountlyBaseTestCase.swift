@@ -49,6 +49,8 @@ class CountlyBaseTestCase: XCTestCase {
         config.features = [CLYFeature.crashReporting];
         // Hostless simulator runs can never report an orientation; off keeps hosted runs (device farm) identical.
         config.enableOrientationTracking = false
+        // the tests run inside xctest, which the SDK reports as automation; the agent signal tests turn it back on
+        config.disableAgentSignals = true
         return config
     }
     

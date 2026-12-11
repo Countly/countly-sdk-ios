@@ -441,6 +441,12 @@ void CountlyHealthTrackerResumeRecordingAfterCrash(void)
         return;
     }
 
+    if (CountlyAgentSignals.sharedInstance.isIgnored)
+    {
+        CLY_LOG_D(@"%s health check send skipped, runs with agent evidence are ignored", __FUNCTION__);
+        return;
+    }
+
     @synchronized (self) {
         if (!_healthCheckEnabled || _healthCheckSent) {
             CLY_LOG_D(@"%s health check send skipped, healthCheckSent: [%@], healthCheckEnabled: [%@]", __FUNCTION__, _healthCheckSent ? @"YES" : @"NO", _healthCheckEnabled ? @"YES" : @"NO");

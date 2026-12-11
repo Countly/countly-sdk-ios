@@ -644,6 +644,21 @@ typedef enum : NSUInteger
  */
 @property(nonatomic) BOOL disableViewRestartForManualRecording;
 
+/**
+ * For not sending the @c _agent metric.
+ * @discussion By default, requests from a run that software drives carry an @c _agent key in their metrics, so the server can tell automation and AI agents from people: @c ag when a test framework runs inside the app, as in a hosted XCTest run, @c th when the app was launched with the @c -CountlyAutomation argument or the @c COUNTLY_AUTOMATION environment variable, and the label given to @c setAgent:. Runs without any of them send nothing extra.
+ * @discussion UI tests that drive the app from outside, such as XCUITest, leave nothing in the app; pass the launch argument or the environment variable to have their runs labelled.
+ * @discussion The @c _agent metric needs the metrics consent. The "ags" key of the SDK behavior settings overrides this option.
+ */
+@property (nonatomic) BOOL disableAgentSignals;
+
+/**
+ * For sending nothing from a run that shows automation or AI agent evidence, or that @c setAgent: labelled.
+ * @discussion While it is set and the run shows evidence, the SDK queues no new requests and sends no health check. Requests already queued are still sent. Remote config, feedback widgets and content keep working.
+ * @discussion The "iga" key of the SDK behavior settings overrides this option.
+ */
+@property (nonatomic) BOOL ignoreAgents;
+
 #if (TARGET_OS_IOS)
 /**
  * Variable to access content configurations.

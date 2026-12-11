@@ -1,4 +1,11 @@
 ## XX.XX.XX
+* ! Minor breaking change ! Requests from a run that software drives, such as unit tests that run inside the app, now carry an "_agent" key in their metrics. Requests from other runs are unchanged.
+
+* Added the "_agent" metric, which tells the server that software or an AI agent drives the app: "ag" when a test framework runs inside the app, "th" when the app was launched with "-CountlyAutomation" or "COUNTLY_AUTOMATION". It needs the metrics consent.
+* Added "disableAgentSignals" to the init config and support for the "ags" SDK behavior setting, which turn the "_agent" metric off.
+* Added "setAgent:" for reporting the app's own verdict that an AI agent drives the run. The label goes out in the "_agent" metric after "d:", and passing nil clears it.
+* Added "ignoreAgents" to the init config and support for the "iga" SDK behavior setting. With either on, a run that shows automation evidence or a "setAgent:" label queues no new requests and sends no health check.
+
 * Mitigated an issue where the orientation was recorded once, when the SDK started, instead of at every session begin. With manual sessions or after a device ID change, later sessions had no orientation event.
 * Mitigated an issue where content and feedback widgets were drawn with an extra shadow under them, which also darkened the backdrop of legacy modal content.
 * Mitigated an issue where, on an iPhone held sideways, content and feedback widgets kept clear of the camera side of the screen only, so a close button at their top right could sit in the rounded corner of the screen, where it could not be tapped. They now keep clear of both sides.

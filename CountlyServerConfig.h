@@ -49,6 +49,10 @@ extern NSString* const kCountlySCKeySC;
 - (NSInteger)bomRequestAge;
 - (NSInteger)bomDuration;
 - (NSInteger)requestTimeoutDuration;
+/// Whether the "_agent" metric is sent: the "ags" setting, or without it the developer's @c disableAgentSignals turned around.
+- (BOOL)agentSignalsEnabled;
+/// Whether runs with agent evidence are ignored: the "iga" setting, or without it the developer's @c ignoreAgents.
+- (BOOL)agentsIgnored;
 
 #pragma mark - Listing Filters
 

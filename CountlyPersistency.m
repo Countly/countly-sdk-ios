@@ -96,9 +96,16 @@ static dispatch_once_t onceToken;
         CLY_LOG_D(@"%s request is not queued, reason: query string is nil or empty", __FUNCTION__);
         return NO;
     }
+
+    if (CountlyAgentSignals.sharedInstance.isIgnored)
+    {
+        CLY_LOG_D(@"%s request is not queued, reason: runs with agent evidence are ignored, query string length: [%lu]", __FUNCTION__, (unsigned long)queryString.length);
+        return NO;
+    }
     
     queryString = [queryString stringByAppendingFormat:@"&%@=%@",
                    kCountlyAppVersionKey, CountlyDeviceInfo.appVersion];
+    queryString = [CountlyAgentSignals.sharedInstance queryStringByAddingMetric:queryString];
 
     @synchronized (self)
     {

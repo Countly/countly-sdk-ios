@@ -108,6 +108,15 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)recordMetrics:(NSDictionary<NSString *, NSString *> *_Nullable)metricsOverride;
 
 /**
+ * Reports the app's own verdict that an AI agent drives this run, such as the label its backend gives an agent it authenticated.
+ * @discussion The label goes out after @c d: in the @c _agent metric of the requests queued from then on, so the server counts the traffic as an AI agent's. It lasts until it is cleared or the SDK is halted.
+ * @discussion Commas and control characters in the label become spaces, and a label longer than the value size limit is cut. An empty label is ignored with a warning.
+ * @discussion The @c _agent metric needs the metrics consent, and @c disableAgentSignals or the "ags" SDK behavior setting turns it off. With @c ignoreAgents, nothing more is queued in this run.
+ * @param label The agent or its operator, such as @c "acme-concierge"; @c nil clears it
+ */
+- (void)setAgent:(NSString * _Nullable)label;
+
+/**
  * To add new header key/value pairs or override existing ones.
  * A nil or empty map is ignored. nil or empty keys, as well as nil values, are ignored.
  * Subsequent requests (including those created after overriding) will contain the updated header set.
