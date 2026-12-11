@@ -25,6 +25,13 @@ Pod::Spec.new do |s|
     core.visionos.frameworks = ['Foundation', 'UIKit', 'UserNotifications', 'CoreLocation', 'WebKit']
   end
 
+  s.subspec 'SessionReplay' do |sr|
+    sr.dependency 'Countly/Core'
+    sr.source_files = 'CountlySessionReplay/**/*.{h,m}'
+    sr.public_header_files = 'CountlySessionReplay/include/*.h'
+    sr.ios.frameworks = ['UIKit', 'WebKit']
+  end
+
   s.subspec 'NotificationService' do |ns|
     ns.source_files = 'CountlyNotificationService.{m,h}'
     ns.ios.deployment_target = '15.0'

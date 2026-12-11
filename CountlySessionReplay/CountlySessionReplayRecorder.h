@@ -1,0 +1,60 @@
+// CountlySessionReplayRecorder.h
+//
+// This code is provided under the MIT License.
+//
+// Please visit www.count.ly for more information.
+
+#import <Foundation/Foundation.h>
+
+#if (TARGET_OS_IOS)
+#import <UIKit/UIKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+extern NSString* const kCountlySRFormat;
+extern NSString* const kCountlySRRecorderName;
+extern NSString* const kCountlySRRecorderVersion;
+
+/// Reads the app's windows as a scene of boxes, colors and text, without taking a picture of the screen.
+/// Positions are relative to the parent node, and a scroll view keeps its own offset.
+@interface CountlySessionReplayRecorder : NSObject
+
+/// Replaces every visible text with same length placeholders.
+@property (nonatomic) BOOL maskAllText;
+
+/// Time spent reading the screen since the last packed chunk, in milliseconds.
+@property (nonatomic, readonly) double captureMs;
+
+/// Reads the screen now. A keyframe holds every node, any other frame only what changed since the last read.
+/// Returns nil when nothing changed. Main thread only.
+- (nullable NSArray *)captureFrame:(BOOL)keyframe timestamp:(long long)timestamp;
+
+/// The frames of one chunk as its data: the styles they use, once, and the frames pointing into them.
+- (NSDictionary *)packChunk:(NSArray<NSArray *> *)frames;
+
+/// Whether a view lies, in the last read frame, where a marker masks or blocks the screen. Main thread only.
+- (BOOL)isViewUnderMarker:(nullable UIView *)view;
+
+/// The node of the view in the last read scene, or of its nearest ancestor that is in it. 0 when none is.
+- (NSInteger)nodeIDForView:(nullable UIView *)view;
+
+/// The size of the screen the windows are placed on, in points.
++ (CGSize)screenSize;
+
+/// The text cut to at most the given length, never inside a character made of several code units, such as an emoji.
++ (NSString *)text:(NSString *)text cutTo:(NSUInteger)limit;
+
+/// Marks a view so that its text, and the text of the views inside it, is masked in recordings, or removes the mark.
++ (void)setView:(UIView *)view masked:(BOOL)masked;
+/// Marks a view so that it and the views inside it are recorded as an empty box, or removes the mark.
++ (void)setView:(UIView *)view blocked:(BOOL)blocked;
+/// Whether the text of a view is hidden in recordings: it or one of its superviews is masked or blocked.
++ (BOOL)isViewMasked:(nullable UIView *)view;
+/// Whether a view holds text that recordings never show: it or a view inside it is masked, blocked or a field the user
+/// types in.
++ (BOOL)holdsHiddenText:(nullable UIView *)view;
+
+@end
+
+NS_ASSUME_NONNULL_END
+#endif

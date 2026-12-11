@@ -55,6 +55,7 @@
 
 @property (nonatomic) NSInteger bomAcceptedTimeoutSeconds;
 @property (nonatomic) double bomRQPercentage;
+@property (atomic, copy) NSDictionary *sessionReplaySettings;
 @property (nonatomic) NSInteger bomRequestAge;
 @property (nonatomic) NSInteger bomDuration;
 
@@ -151,6 +152,21 @@ NSString *const kRGzip = @"gzip";
 // content triggers key, a top level sibling of c, the same for every user of the app, so stored with c
 NSString *const kRContentTriggers = @"jt";
 
+NSString *const kRSessionReplay = @"rec";
+NSString *const kRSessionReplayRecorders = @"rec_r";
+NSString *const kRSessionReplaySampleRate = @"rec_sr";
+NSString *const kRSessionReplayWindow = @"rec_w";
+NSString *const kRSessionReplayAfter = @"rec_a";
+NSString *const kRSessionReplayMaxDuration = @"rec_md";
+NSString *const kRSessionReplayMaxBytes = @"rec_mb";
+NSString *const kRSessionReplayMaxPerDay = @"rec_pd";
+NSString *const kRSessionReplayTriggerFatalCrash = @"rec_tcf";
+NSString *const kRSessionReplayTriggerNonfatalCrash = @"rec_tcn";
+NSString *const kRSessionReplayTriggerEvents = @"rec_te";
+NSString *const kRSessionReplayTriggerViews = @"rec_tv";
+NSString *const kRSessionReplayMask = @"rec_mask";
+NSString *const kRSessionReplayStudy = @"rec_st";
+
 static CountlyServerConfig *s_sharedInstance = nil;
 static dispatch_once_t onceToken;
 
@@ -236,6 +252,7 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     [self restoreDeveloperValuesInto:_startConfig];
     _startConfig = nil;
     _lastAppliedAutomaticViewTracking = nil;
+    self.sessionReplaySettings = nil;
     _developerValues = nil;
     _writtenValues = nil;
     _appliedSettingKeys = nil;
@@ -667,6 +684,7 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         kRJourneyTriggerEvents,
         kRJourneyTriggerViews
     ]];
+    [knownKeys addObjectsFromArray:[self sessionReplaySettingTypes].allKeys];
 
     // Remove unknown keys
     for (NSString *key in dictionary.allKeys)
@@ -713,7 +731,13 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
 
     [self updateListingFilters:dictionary logString:logString];
 
+    [self readSessionReplaySettings:dictionary];
+
     [self revertSettingsMissingFrom:dictionary];
+
+    // session replay also follows the tracking switch, so it reads the settings once all of them are applied
+    if (CountlyCommon.sharedInstance.hasFinishedInit)
+        [CountlySessionReplayHooksCurrent() ensureCapture];
 
     // Update the config dictionary with cleaned values
     serverConfig[kRConfig] = dictionary;
@@ -733,6 +757,75 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
               _trackingEnabled ? @"YES" : @"NO", _networkingEnabled ? @"YES" : @"NO", _crashReportingEnabled ? @"YES" : @"NO", _sessionTrackingEnabled ? @"YES" : @"NO", _viewTrackingEnabled ? @"YES" : @"NO", _automaticSessionTrackingEnabled ? @"YES" : @"NO", _automaticViewTrackingEnabled ? @"YES" : @"NO", _automaticCrashReportingEnabled ? @"YES" : @"NO", _customEventTrackingEnabled ? @"YES" : @"NO", _locationTracking ? @"YES" : @"NO", _refreshContentZone ? @"YES" : @"NO", _enterContentZone ? @"YES" : @"NO", _consentRequired ? @"YES" : @"NO", _backoffMechanism ? @"YES" : @"NO", _loggingEnabled ? @"YES" : @"NO",
               (long)_limitKeyLength, (long)_limitValueSize, (long)_limitSegValues, (long)_limitBreadcrumb, (long)_limitTraceLine, (long)_limitTraceLength, (long)_sessionInterval, (long)_eventQueueSize, (long)_requestQueueSize, (long)_contentZoneInterval, (long)_dropOldRequestTime, (long)_serverConfigUpdateInterval, (long)_userPropertyCacheLimit,
               (long)_bomAcceptedTimeoutSeconds, _bomRQPercentage, (long)_bomRequestAge, (long)_bomDuration);
+}
+
+/// The session replay settings and the type each one has to have.
+- (NSDictionary<NSString *, Class> *)sessionReplaySettingTypes
+{
+    return @{
+        kRSessionReplay: NSNumber.class,
+        kRSessionReplayRecorders: NSDictionary.class,
+        kRSessionReplaySampleRate: NSNumber.class,
+        kRSessionReplayWindow: NSNumber.class,
+        kRSessionReplayAfter: NSNumber.class,
+        kRSessionReplayMaxDuration: NSNumber.class,
+        kRSessionReplayMaxBytes: NSNumber.class,
+        kRSessionReplayMaxPerDay: NSNumber.class,
+        kRSessionReplayTriggerFatalCrash: NSNumber.class,
+        kRSessionReplayTriggerNonfatalCrash: NSNumber.class,
+        kRSessionReplayTriggerEvents: NSArray.class,
+        kRSessionReplayTriggerViews: NSArray.class,
+        kRSessionReplayMask: NSString.class,
+        kRSessionReplayStudy: NSDictionary.class,
+    };
+}
+
+/// The range the dashboard lets each number of the session replay settings have.
+- (NSDictionary<NSString *, NSArray<NSNumber *> *> *)sessionReplaySettingRanges
+{
+    return @{
+        kRSessionReplaySampleRate: @[@0, @1],
+        kRSessionReplayWindow: @[@5, @600],
+        kRSessionReplayAfter: @[@0, @600],
+        kRSessionReplayMaxDuration: @[@10, @3600],
+        kRSessionReplayMaxBytes: @[@100000, @50000000],
+        kRSessionReplayMaxPerDay: @[@1, @1000],
+    };
+}
+
+/// Keeps the session replay settings of the behavior settings, dropping a value of the wrong type or, for a number, out
+/// of its range, so that a wrong value can not keep a whole session in memory.
+- (void)readSessionReplaySettings:(NSMutableDictionary *)dictionary
+{
+    NSDictionary<NSString *, NSArray<NSNumber *> *> *ranges = [self sessionReplaySettingRanges];
+    NSMutableDictionary *settings = NSMutableDictionary.new;
+    [[self sessionReplaySettingTypes] enumerateKeysAndObjectsUsingBlock:^(NSString *key, Class type, BOOL *stop) {
+        id value = dictionary[key];
+        if (!value)
+            return;
+
+        if (![value isKindOfClass:type])
+        {
+            CLY_LOG_W(@"%s dropping behavior setting, the value has an unexpected type, key: [%@], receivedType: [%@]", __FUNCTION__, key, [value class]);
+            [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
+            [dictionary removeObjectForKey:key];
+            return;
+        }
+
+        NSArray<NSNumber *> *range = ranges[key];
+        double number = range ? [value doubleValue] : 0;
+        if (range && (isnan(number) || number < range[0].doubleValue || number > range[1].doubleValue))
+        {
+            CLY_LOG_W(@"%s dropping behavior setting, the value is out of its range, key: [%@], value: [%@], min: [%@], max: [%@]", __FUNCTION__, key, value, range[0], range[1]);
+            [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
+            [dictionary removeObjectForKey:key];
+            return;
+        }
+
+        settings[key] = value;
+    }];
+
+    self.sessionReplaySettings = settings.copy;
 }
 
 - (void)notifySdkConfigChange:(CountlyConfig *)config

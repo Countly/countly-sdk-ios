@@ -1,0 +1,69 @@
+//
+//  CountlySessionReplayLifecycleTests.swift
+//  CountlyTests
+//
+//  This code is provided under the MIT License.
+//
+//  Please visit www.count.ly for more information.
+//
+
+import XCTest
+@testable import Countly
+
+#if os(iOS)
+/// How Session Replay follows the life of the SDK and of its chunks: a halt from another thread, the reading time of
+/// each chunk, and a chunk the server takes after the uploader stopped.
+final class CountlySessionReplayLifecycleTests: CountlySessionReplayTestCase {
+
+    func test_halt_offTheMainThreadLeavesAnEnableThatFollowsItOn() {
+        startRecording([:])
+        let halted = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            Countly.sharedInstance().halt(true)
+            halted.signal()
+        }
+        halted.wait()
+
+        let config = TestUtils.createBaseConfig()
+        config.requiresConsent = false
+        config.consents = [CLYConsent.sessionReplay]
+        Countly.sharedInstance().start(with: config)
+        CountlySessionReplay.sharedInstance().enable(with: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        let stream = CountlyConnectionManager.sharedInstance().recordingStreamID
+        XCTAssertNotNil(stream, "enabled after the halt, it records")
+    }
+
+    func test_seal_countsTheNextKeyframeForTheNextChunk() throws {
+        startRecording([:])
+        let replay = CountlySessionReplayInternal.sharedInstance()
+        let recorder = try XCTUnwrap(replay.value(forKey: "recorder") as? CountlySessionReplayRecorder)
+        let screen = CountlySessionReplayTestScreen.make()
+        recorder.windowsOverride = [screen.window]
+
+        // the first seal starts a chunk with a keyframe of the screen, the second one packs it
+        replay.seal()
+        replay.seal()
+        XCTAssertGreaterThan(recorder.captureMs, 0, "the keyframe that starts the next chunk counts for that chunk")
+    }
+
+    func test_uploader_aChunkTheServerTakesAfterTheStopIsNotKept() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let arrived = DispatchSemaphore(value: 0)
+        startWithStubbedServer(consents: [CLYConsent.sessionReplay]) { request in
+            guard self.isChunkUpload(request) else { return }
+            arrived.signal()
+            // the answer comes after the uploader stopped
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let uploader = CountlySessionReplayUploader(directory: directory)
+
+        addChunk(uploader, sequence: 0)
+        XCTAssertEqual(arrived.wait(timeout: .now() + 5), .success, "the chunk is being sent")
+        uploader.stopRemovingChunks(false)
+        XCTAssertTrue(TestUtils.waitUntil("the chunk the server took is deleted") { chunkFiles(directory).isEmpty })
+    }
+}
+#endif

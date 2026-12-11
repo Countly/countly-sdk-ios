@@ -31,6 +31,22 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
      * 3. Location is properly handled with empty value
      * 4. After giveAllConsent call, consent request sent as all given
      */
+    func test_clicksConsent_isAFeatureOfItsOwn() {
+        let config = TestUtils.createBaseConfig()
+        config.requiresConsent = true
+        config.consents = [CLYConsent.clicks]
+        Countly.sharedInstance().start(with: config)
+
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().consentForClicks)
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForEvents, "clicks gives no other feature")
+        let consentRequest = (TestUtils.getCurrentRQ() ?? []).first { $0.contains("consent=") } ?? ""
+        let sent = TestUtils.parseQueryString(consentRequest)["consent"] as? [String: Int]
+        XCTAssertEqual(sent?["clicks"], 1)
+
+        Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.clicks)
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForClicks)
+    }
+
     func test_giveAllConsents() {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = true
@@ -52,7 +68,9 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
             "sessions": 0,
             "attribution": 0,
             "views": 0,
-            "metrics": 0
+            "metrics": 0,
+            "clicks": 0,
+            "session_replay": 0
         ]
 
         TestUtils.validateRequest(["consent": consents], 0)

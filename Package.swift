@@ -20,6 +20,12 @@ let package = Package(
         .library(
             name: "Countly",
             targets: ["Countly"]),
+        .library(
+            name: "CountlySessionReplay",
+            targets: ["CountlySessionReplay"]),
+        .library(
+            name: "CountlySessionReplaySwiftUI",
+            targets: ["CountlySessionReplaySwiftUI"])
     ],
         
     targets: 
@@ -41,6 +47,8 @@ let package = Package(
                 "CHANGELOG.md",
                 "SECURITY.md",
                 "CountlyTests/",
+                "CountlySessionReplay/",
+                "CountlySessionReplaySwiftUI/",
                 "api/",
                 "Benchmarks/"
             ],
@@ -63,6 +71,31 @@ let package = Package(
                 .linkedFramework("WebKit", .when(platforms: [.iOS, .visionOS])),
                 .linkedFramework("CoreTelephony", .when(platforms: [.iOS])),
             ]),
+        .target(
+            name: "CountlySessionReplay",
+            dependencies: ["Countly"],
+            path: "CountlySessionReplay",
+
+            exclude:
+            [
+                "README.md"
+            ],
+
+            cSettings:
+            [
+                // the recorder uses the SDK's own internals, which ship with it at the same version
+                .headerSearchPath("..")
+            ],
+
+            linkerSettings:
+            [
+                .linkedFramework("UIKit", .when(platforms: [.iOS])),
+                .linkedFramework("WebKit", .when(platforms: [.iOS]))
+            ]),
+        .target(
+            name: "CountlySessionReplaySwiftUI",
+            dependencies: ["CountlySessionReplay"],
+            path: "CountlySessionReplaySwiftUI"),
         .testTarget(
             name: "CountlyTests",
             dependencies: ["Countly"]

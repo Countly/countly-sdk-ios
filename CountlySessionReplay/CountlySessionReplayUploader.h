@@ -1,0 +1,40 @@
+// CountlySessionReplayUploader.h
+//
+// This code is provided under the MIT License.
+//
+// Please visit www.count.ly for more information.
+
+#import <Foundation/Foundation.h>
+
+#if (TARGET_OS_IOS)
+
+NS_ASSUME_NONNULL_BEGIN
+
+/// Sends recording chunks to the server one at a time and in order, apart from the request queue, so a chunk never
+/// holds up events. Waiting chunks are kept on disk and sent after a restart.
+@interface CountlySessionReplayUploader : NSObject
+
+/// @param directory where waiting chunks are kept, nil keeps them in memory only
+- (instancetype)initWithDirectory:(nullable NSURL *)directory;
+
+/// Queues one chunk.
+/// @param chunk the gzip compressed chunk
+/// @param deviceID the device ID of the user who was recorded, nil while it is temporary; the chunk is sent under it
+/// @param meta the fields of the recording, the same for each of its chunks
+- (void)addChunk:(NSData *)chunk deviceID:(nullable NSString *)deviceID recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta;
+
+/// Deletes every chunk waiting to be sent, also from disk, and cancels the one being sent. Takes chunks again at once.
+- (void)removeWaitingChunks;
+
+/// Stops sending and takes no more chunks. With @c removeChunks the waiting chunks are deleted, also from disk; without
+/// it they stay on disk for the uploader of the next start.
+- (void)stopRemovingChunks:(BOOL)removeChunks;
+
+/// How long to wait before the next try, in seconds, for what the server answered. 0 means the chunk is done and
+/// a negative value that the recording is refused and its waiting chunks are dropped.
++ (NSTimeInterval)retryDelayForStatus:(NSInteger)status reply:(nullable NSDictionary *)reply;
+
+@end
+
+NS_ASSUME_NONNULL_END
+#endif

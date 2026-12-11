@@ -49,6 +49,8 @@ extern NSString* const kCountlySCKeySC;
 - (NSInteger)bomRequestAge;
 - (NSInteger)bomDuration;
 - (NSInteger)requestTimeoutDuration;
+/// The session replay settings the behavior settings carry, by their keys ("rec", "rec_w", "rec_st" and so on). Empty or nil when they carry none.
+- (NSDictionary *)sessionReplaySettings;
 
 #pragma mark - Listing Filters
 
