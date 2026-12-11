@@ -55,6 +55,7 @@ typedef NS_OPTIONS(NSInteger, CLYSRFlag)
 
 static const NSUInteger kCountlySRMaxNodes = 1500;
 static const NSUInteger kCountlySRMaxText = 300;
+static const NSUInteger kCountlySRMaxSiblingsCompared = 200;
 // a field that holds a secret is recorded with this many placeholders whatever its length, so a length never tells
 static const NSUInteger kCountlySRSecretMaskLength = 8;
 // views this far outside the visible area are still read, so a scroll does not uncover blanks between two reads
@@ -132,6 +133,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSInteger _nextID;
     NSDictionary<NSNumber *, NSArray *> *_lastScene;
     NSArray<NSNumber *> *_lastOrder;
+    /// The nodes in the order a player draws them in: as the last whole scene had them, with nodes sent since drawn last.
+    NSArray<NSNumber *> *_shownOrder;
     NSMutableDictionary<Class, NSNumber *> *_specialKinds;
     NSArray<Class> *_mediaViewClasses;
     NSArray<Class> *_mediaLayerClasses;
@@ -319,7 +322,58 @@ static NSString* CountlySRShadow(CALayer *layer)
 
         upserts = changed;
         removes = gone;
+
+        // what changed does not say where a node is among the nodes beside it, so a player draws a node that is new
+        // over them; the nodes that are to be drawn over it are sent again, which draws them last
+        // the same nodes in the same order are drawn as they were
+        BOOL sameOrder = [order isEqualToArray:_lastOrder];
+        NSArray<NSNumber *>* shown = sameOrder ? _shownOrder : [self orderShownAfterRemoving:gone.count > 0 current:current order:order];
+        NSMutableArray<NSNumber *>* again = NSMutableArray.new;
+        NSSet<NSNumber *>* redrawn = sameOrder ? nil : [self nodesToDrawAgainFor:shown order:order current:current roots:again];
+        if (redrawn.count)
+        {
+            NSMutableArray<NSArray *>* withRedrawn = NSMutableArray.new;
+            NSMutableArray<NSNumber *>* kept = NSMutableArray.new;
+            NSMutableArray<NSNumber *>* last = NSMutableArray.new;
+            NSMutableSet<NSNumber *>* changedIDs = [NSMutableSet setWithCapacity:changed.count];
+            for (NSArray* node in changed)
+                [changedIDs addObject:node[kCountlySRNodeID]];
+
+            NSMutableSet<NSNumber *>* keptIDs = NSMutableSet.new;
+            for (NSNumber* nodeID in shown)
+            {
+                if (![redrawn containsObject:nodeID] && _lastScene[nodeID] && !(gone.count && [self wasUnderRemovedNode:_lastScene[nodeID] current:current]))
+                {
+                    [kept addObject:nodeID];
+                    [keptIDs addObject:nodeID];
+                }
+            }
+
+            for (NSArray* node in scene)
+            {
+                NSNumber* nodeID = node[kCountlySRNodeID];
+                if ([redrawn containsObject:nodeID] || [changedIDs containsObject:nodeID])
+                    [withRedrawn addObject:node];
+
+                if (![keptIDs containsObject:nodeID])
+                    [last addObject:nodeID];
+            }
+
+            for (NSNumber* nodeID in again)
+            {
+                if (_lastScene[nodeID])
+                    [gone addObject:nodeID];
+            }
+
+            upserts = withRedrawn;
+            shown = [kept arrayByAddingObjectsFromArray:last];
+        }
+
+        _shownOrder = shown;
     }
+
+    if (keyframe)
+        _shownOrder = order;
 
     _lastScene = current;
     _lastOrder = order;
@@ -333,6 +387,117 @@ static NSString* CountlySRShadow(CALayer *layer)
 }
 
 /// Whether a node that is still there sat under one that is gone, and so has to be sent again.
+/// The order a player draws the nodes in once it has what changed: the nodes it keeps in the order it had them, then the rest.
+- (NSArray<NSNumber *> *)orderShownAfterRemoving:(BOOL)anyRemoved current:(NSDictionary<NSNumber *, NSArray *> *)current order:(NSArray<NSNumber *> *)order
+{
+    NSMutableArray<NSNumber *>* shown = [NSMutableArray arrayWithCapacity:order.count];
+    NSMutableSet<NSNumber *>* kept = [NSMutableSet setWithCapacity:order.count];
+    for (NSNumber* nodeID in _shownOrder)
+    {
+        NSArray* before = _lastScene[nodeID];
+        if (!current[nodeID] || !before || (anyRemoved && [self wasUnderRemovedNode:before current:current]))
+            continue;
+
+        [shown addObject:nodeID];
+        [kept addObject:nodeID];
+    }
+
+    for (NSNumber* nodeID in order)
+    {
+        if (![kept containsObject:nodeID])
+            [shown addObject:nodeID];
+    }
+
+    return shown;
+}
+
+/// The nodes a player would draw under a node beside them that they are over on the screen, with what is inside them.
+/// Only nodes that overlap count, as the order of the others can not be seen.
+- (NSSet<NSNumber *> *)nodesToDrawAgainFor:(NSArray<NSNumber *> *)shown order:(NSArray<NSNumber *> *)order current:(NSDictionary<NSNumber *, NSArray *> *)current roots:(NSMutableArray<NSNumber *> *)roots
+{
+    NSMutableDictionary<NSNumber *, NSNumber *>* place = [NSMutableDictionary dictionaryWithCapacity:shown.count];
+    for (NSUInteger index = 0; index < shown.count; index++)
+        place[shown[index]] = @(index);
+
+    // the children of every node in the order they are drawn in, and whether a player has them in another order
+    NSMutableDictionary<NSNumber *, NSMutableArray<NSNumber *> *>* children = NSMutableDictionary.new;
+    NSMutableSet<NSNumber *>* mixed = NSMutableSet.new;
+    for (NSNumber* nodeID in order)
+    {
+        NSNumber* parent = current[nodeID][kCountlySRNodeParent];
+        NSMutableArray<NSNumber *>* list = children[parent];
+        if (!list)
+            children[parent] = list = NSMutableArray.new;
+
+        if (list.count && place[list.lastObject].unsignedIntegerValue > place[nodeID].unsignedIntegerValue)
+            [mixed addObject:parent];
+
+        [list addObject:nodeID];
+    }
+
+    NSMutableSet<NSNumber *>* redrawn = NSMutableSet.new;
+    if (!mixed.count)
+        return redrawn;
+
+    NSMutableDictionary<NSNumber *, NSNumber *>* firstAgain = NSMutableDictionary.new;
+    for (NSNumber* nodeID in order)
+    {
+        NSNumber* parent = current[nodeID][kCountlySRNodeParent];
+        if ([redrawn containsObject:parent])
+        {
+            [redrawn addObject:nodeID];
+            continue;
+        }
+
+        if (![mixed containsObject:parent])
+            continue;
+
+        NSArray<NSNumber *>* list = children[parent];
+        NSNumber* from = firstAgain[parent];
+        if (!from)
+            firstAgain[parent] = from = @([self firstChildToDrawAgainOf:list place:place current:current]);
+
+        if ([list indexOfObject:nodeID] >= from.unsignedIntegerValue)
+        {
+            [redrawn addObject:nodeID];
+            [roots addObject:nodeID];
+        }
+    }
+
+    return redrawn;
+}
+
+/// Where in the children of a node those start that are to be sent again: after the first one a player draws over
+/// a later one that it overlaps. The count of the children when there is none.
+- (NSUInteger)firstChildToDrawAgainOf:(NSArray<NSNumber *> *)list place:(NSDictionary<NSNumber *, NSNumber *> *)place current:(NSDictionary<NSNumber *, NSArray *> *)current
+{
+    for (NSUInteger under = 0; under + 1 < list.count; under++)
+    {
+        NSUInteger underPlace = place[list[under]].unsignedIntegerValue;
+        NSArray* underNode = current[list[under]];
+        for (NSUInteger over = under + 1; over < list.count; over++)
+        {
+            if (place[list[over]].unsignedIntegerValue > underPlace)
+                continue;
+
+            // with very many children the boxes are not compared, every wrong order counts
+            if (list.count > kCountlySRMaxSiblingsCompared || [self node:underNode overlaps:current[list[over]]])
+                return under + 1;
+        }
+    }
+
+    return list.count;
+}
+
+/// Whether the boxes of two nodes of one parent overlap.
+- (BOOL)node:(NSArray *)first overlaps:(NSArray *)second
+{
+    CGRect one = CGRectMake([first[3] doubleValue], [first[4] doubleValue], [first[5] doubleValue], [first[6] doubleValue]);
+    CGRect other = CGRectMake([second[3] doubleValue], [second[4] doubleValue], [second[5] doubleValue], [second[6] doubleValue]);
+    CGRect both = CGRectIntersection(one, other);
+    return !CGRectIsNull(both) && both.size.width > 0 && both.size.height > 0;
+}
+
 - (BOOL)wasUnderRemovedNode:(NSArray *)node current:(NSDictionary<NSNumber *, NSArray *> *)current
 {
     NSNumber* parent = node[kCountlySRNodeParent];
@@ -482,6 +647,11 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSString* className = NSStringFromClass(viewClass);
     if ([view isKindOfClass:WKWebView.class])
     {
+        kind = CLYSRKindFrame;
+    }
+    else if ([className containsString:@"SFSafariView"])
+    {
+        // a web page shown by the system in the app, drawn by another process
         kind = CLYSRKindFrame;
     }
     else if ([className containsString:@"FlutterView"] || [className containsString:@"ComposeView"])
@@ -688,11 +858,6 @@ static NSString* CountlySRShadow(CALayer *layer)
     _visibleBlockRects = visibleBlockRects.copy;
     _blockMarkers = blockMarkers.copy;
     _textRects = textRects.copy;
-    else if ([className containsString:@"SFSafariView"])
-    {
-        // a web page shown by the system in the app, drawn by another process
-        kind = CLYSRKindFrame;
-    }
 }
 
 /// Whether a text marker covers a layer of the window being read, so that what SwiftUI drew there is recorded as the
@@ -1165,6 +1330,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         kind = [self kindOfDrawnContent:content frame:frame background:&background radius:&radius];
 
     NSString* backgroundColor = CountlySRColor(background, nil, 1);
+    CGRect nodeFrame = frame;
     if (!backgroundColor.length && !leaf)
     {
         // a shape is painted where its path is, which need not be the whole layer
@@ -1285,4 +1451,3 @@ static NSString* CountlySRShadow(CALayer *layer)
 
 @end
 #endif
-    CGRect nodeFrame = frame;
