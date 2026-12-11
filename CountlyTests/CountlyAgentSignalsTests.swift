@@ -1,0 +1,181 @@
+//
+//  CountlyAgentSignalsTests.swift
+//  CountlyTests
+//
+//  This code is provided under the MIT License.
+//
+//  Please visit www.count.ly for more information.
+//
+
+import XCTest
+@testable import Countly
+
+/// The "_agent" metric: the evidence a run shows, the app's own label, and the requests that carry them.
+final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
+    private let executable = "/path/to/app"
+
+    /// XCTest runs inside this process, so every request of the run says "ag": the session start inside its metrics,
+    /// an event request and a handled crash in a metrics parameter of their own.
+    func test_testFrameworkInTheProcess_labelsEveryRequest() {
+        start()
+        Countly.sharedInstance().beginSession()
+        let event = queueEvent("agent_event")
+        Countly.sharedInstance().record(NSException(name: NSExceptionName("AgentCrash"), reason: "handled", userInfo: nil),
+                                        isFatal: false, stackTrace: nil, segmentation: nil)
+
+        let session = metrics(of: queuedRequest(with: "begin_session"))
+        XCTAssertEqual("ag", session?["_agent"] as? String, "the session start carries the evidence")
+        XCTAssertNotNil(session?["_os"], "next to the device metrics")
+        XCTAssertEqual(1, metricsParameterCount(inRequestWith: "begin_session"), "in its one metrics parameter")
+        XCTAssertEqual(["_agent": "ag"] as NSDictionary, metrics(of: event) as NSDictionary?, "an event request too")
+        XCTAssertEqual(["_agent": "ag"] as NSDictionary, metrics(of: queuedRequest(with: "crash")) as NSDictionary?,
+                       "and a crash report")
+    }
+
+    /// A crash report sent at once, outside the queue, carries the metric too.
+    func test_immediateCrashReport_carriesTheAgentMetric() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        start()
+        CountlyConnectionManager.sharedInstance().sendCrashReport("{}", immediately: true)
+
+        let crash = sentParameters.map { TestUtils.parseQueryString($0) }.first { $0["crash"] != nil }
+        XCTAssertEqual(["_agent": "ag"] as NSDictionary, metrics(of: crash) as NSDictionary?)
+    }
+
+    /// The launch argument and the environment variable declare an automated run; "NO", "0", "false" and an empty
+    /// value do not, and neither does a run without them.
+    func test_evidenceForArguments_findsOnlyTheDeclarationsAndTheTestFramework() {
+        let cases: [(arguments: [String], environment: [String: String], loaded: Bool, expected: [String])] = [
+            ([executable], [:], false, []),
+            ([executable], [:], true, ["ag"]),
+            ([executable, "-CountlyAutomation"], [:], false, ["th"]),
+            ([executable, "-CountlyAutomation", "YES"], [:], false, ["th"]),
+            ([executable, "-CountlyAutomation", "1"], [:], false, ["th"]),
+            ([executable, "-CountlyAutomation", "-Other"], [:], false, ["th"]),
+            ([executable, "-CountlyAutomation", "NO"], [:], false, []),
+            ([executable, "-CountlyAutomation", "0"], [:], false, []),
+            ([executable, "-CountlyAutomation", "False"], [:], false, []),
+            ([executable, "-CountlyAutomationOff"], [:], false, []),
+            (["-CountlyAutomation"], [:], false, []),
+            ([executable], ["COUNTLY_AUTOMATION": "1"], false, ["th"]),
+            ([executable], ["COUNTLY_AUTOMATION": "yes"], false, ["th"]),
+            ([executable], ["COUNTLY_AUTOMATION": "0"], false, []),
+            ([executable], ["COUNTLY_AUTOMATION": "NO"], false, []),
+            ([executable], ["COUNTLY_AUTOMATION": "false"], false, []),
+            ([executable], ["COUNTLY_AUTOMATION": ""], false, []),
+            ([executable], ["OTHER_AUTOMATION": "1"], false, []),
+            ([executable, "-CountlyAutomation", "YES"], ["COUNTLY_AUTOMATION": "1"], true, ["ag", "th"]),
+        ]
+        for testCase in cases {
+            let found = CountlyAgentSignals.evidence(forArguments: testCase.arguments, environment: testCase.environment,
+                                                     testFrameworkLoaded: testCase.loaded)
+            XCTAssertEqual(testCase.expected, found, "arguments: \(testCase.arguments), environment: \(testCase.environment)")
+        }
+    }
+
+    /// The environment variable of the running process is read at start.
+    func test_declarationInTheEnvironment_addsThAfterTheTestFramework() {
+        setenv("COUNTLY_AUTOMATION", "1", 1)
+        defer { unsetenv("COUNTLY_AUTOMATION") }
+        start()
+        Countly.sharedInstance().beginSession()
+
+        XCTAssertEqual("ag,th", metrics(of: queuedRequest(with: "begin_session"))?["_agent"] as? String)
+    }
+
+    /// Commas and control characters become spaces, spaces collapse, the ends are trimmed and a long label is cut;
+    /// an empty or non-string label changes nothing, nil clears it, and a device ID change keeps it.
+    func test_setAgent_cleansCutsAndClearsTheLabel() {
+        start()
+        Countly.sharedInstance().setAgent("  Acme,\u{7}concierge\n\tbot  ")
+        XCTAssertEqual("ag,d:Acme concierge bot", metrics(of: queueEvent("cleaned"))?["_agent"] as? String)
+
+        Countly.sharedInstance().setAgent(", \n")
+        Countly.sharedInstance().perform(NSSelectorFromString("setAgent:"), with: NSNumber(value: 5))
+        XCTAssertEqual("ag,d:Acme concierge bot", metrics(of: queueEvent("kept"))?["_agent"] as? String,
+                       "an empty or non-string label is ignored")
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        XCTAssertEqual("ag,d:Acme concierge bot", metrics(of: queueEvent("next_user"))?["_agent"] as? String,
+                       "the label describes the run, not the user")
+
+        Countly.sharedInstance().setAgent(String(repeating: "x", count: 300))
+        let cut = metrics(of: queueEvent("cut"))?["_agent"] as? String
+        XCTAssertEqual("ag,d:" + String(repeating: "x", count: 256), cut, "cut to the value size limit")
+
+        Countly.sharedInstance().setAgent(nil)
+        XCTAssertEqual("ag", metrics(of: queueEvent("cleared"))?["_agent"] as? String)
+    }
+
+    /// The label cleaning on its own, as the server reads the label to the end of the value.
+    func test_cleanedLabel_keepsNoSeparator() {
+        XCTAssertEqual("a b c", CountlyAgentSignals.cleanedLabel("a,b,,c"))
+        XCTAssertEqual("a b", CountlyAgentSignals.cleanedLabel("\u{0}a\u{1F}\u{7F}b\r\n"))
+        XCTAssertEqual("d: agent", CountlyAgentSignals.cleanedLabel("d:,agent"))
+        XCTAssertEqual("", CountlyAgentSignals.cleanedLabel(" ,\t"))
+    }
+
+    /// The developer turns the metric off: nothing carries it, also with a label, and requests without metrics of
+    /// their own stay without them.
+    func test_disableAgentSignals_sendsNoAgentMetric() {
+        start { $0.disableAgentSignals = true }
+        Countly.sharedInstance().setAgent("acme")
+        Countly.sharedInstance().beginSession()
+        let event = queueEvent("no_agent")
+
+        XCTAssertNil(metrics(of: queuedRequest(with: "begin_session"))?["_agent"])
+        XCTAssertNil(event?["metrics"], "an event request has no metrics parameter")
+        XCTAssertFalse(queueCarriesAgentMetric(), "\(queue())")
+    }
+
+    /// The metric needs the metrics consent: without it no request carries it, once it is given the next ones do.
+    func test_metricsConsent_gatesTheAgentMetric() {
+        start {
+            $0.requiresConsent = true
+            $0.consents = [CLYConsent.sessions, CLYConsent.events]
+        }
+        Countly.sharedInstance().beginSession()
+        XCTAssertNil(metrics(of: queuedRequest(with: "begin_session"))?["_agent"], "no metrics consent")
+        XCTAssertNil(queueEvent("before_consent")?["metrics"])
+
+        Countly.sharedInstance().giveConsent(forFeatures: [CLYConsent.metrics])
+        XCTAssertEqual("ag", metrics(of: queueEvent("after_consent"))?["_agent"] as? String)
+
+        Countly.sharedInstance().cancelConsent(forFeatures: [CLYConsent.metrics])
+        XCTAssertNil(queueEvent("withdrawn")?["metrics"])
+    }
+
+    /// Requests with metrics of their own carry the metric once, inside them, and a developer's override of it wins.
+    func test_requestWithItsOwnMetrics_carriesTheMetricInsideThem() {
+        start()
+        Countly.sharedInstance().recordMetrics(["_custom": "1"])
+        XCTAssertEqual("ag", metrics(of: queuedRequest(with: "metrics"))?["_agent"] as? String)
+        XCTAssertEqual(1, metricsParameterCount(inRequestWith: "metrics"))
+
+        CountlyPersistency.sharedInstance().flushQueue()
+        Countly.sharedInstance().recordMetrics(["_agent": "custom"])
+        XCTAssertEqual("custom", metrics(of: queuedRequest(with: "metrics"))?["_agent"] as? String)
+    }
+
+    /// The health check keeps only the app version in its metrics.
+    func test_healthCheck_carriesNoAgentMetric() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        start()
+        TestUtils.waitUntil("the health check is sent") { self.sentRequests.contains { $0.url?.query?.contains("hc=") == true } }
+
+        let healthCheck = sentRequests.first { $0.url?.query?.contains("hc=") == true }
+        let sentMetrics = TestUtils.parseQueryString(healthCheck?.url?.query ?? "")["metrics"] as? [String: Any]
+        XCTAssertNotNil(healthCheck)
+        XCTAssertEqual(["_app_version"], sentMetrics.map { Array($0.keys) })
+    }
+
+    /// Halt forgets the label; the evidence is read again at the next start.
+    func test_halt_forgetsTheLabel() {
+        start()
+        Countly.sharedInstance().setAgent("acme")
+        Countly.sharedInstance().halt(true)
+
+        start()
+        XCTAssertEqual("ag", metrics(of: queueEvent("after_halt"))?["_agent"] as? String)
+    }
+}
