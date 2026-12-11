@@ -649,6 +649,11 @@ static NSString* CountlySRShadow(CALayer *layer)
     _visibleBlockRects = visibleBlockRects.copy;
     _blockMarkers = blockMarkers.copy;
     _textRects = textRects.copy;
+    else if ([className containsString:@"SFSafariView"])
+    {
+        // a web page shown by the system in the app, drawn by another process
+        kind = CLYSRKindFrame;
+    }
 }
 
 /// Whether a text marker covers a layer of the window being read, so that what SwiftUI drew there is recorded as the
