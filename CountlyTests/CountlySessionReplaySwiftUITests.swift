@@ -95,6 +95,50 @@ final class CountlySessionReplaySwiftUITests: CountlySessionReplayTestCase {
         XCTAssertLessThan(backgroundIndex, fieldIndex, "the layer drawn first comes first")
     }
 
+    func test_recorder_aShapeIsPaintedWhereItsPathIsAndAFreeShapeIsNot() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let hosting = FakeUIHostingView(frame: window.bounds)
+        window.addSubview(hosting)
+
+        // a box drawn inside a larger layer
+        let box = CAShapeLayer()
+        box.frame = CGRect(x: 10, y: 100, width: 300, height: 300)
+        box.path = UIBezierPath(rect: CGRect(x: 20, y: 30, width: 100, height: 50)).cgPath
+        box.fillColor = UIColor.red.cgColor
+        hosting.layer.addSublayer(box)
+        let circle = CAShapeLayer()
+        circle.frame = CGRect(x: 10, y: 450, width: 80, height: 80)
+        circle.path = UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 80, height: 80)).cgPath
+        circle.fillColor = UIColor.blue.cgColor
+        hosting.layer.addSublayer(circle)
+        // a thin diagonal stroke of a drawing: its box would cover what it does not
+        let free = CAShapeLayer()
+        free.frame = CGRect(x: 10, y: 550, width: 200, height: 200)
+        let stroke = UIBezierPath()
+        stroke.move(to: CGPoint(x: 0, y: 0))
+        stroke.addLine(to: CGPoint(x: 10, y: 0))
+        stroke.addLine(to: CGPoint(x: 200, y: 190))
+        stroke.addLine(to: CGPoint(x: 200, y: 200))
+        stroke.addLine(to: CGPoint(x: 190, y: 200))
+        stroke.addLine(to: CGPoint(x: 0, y: 10))
+        stroke.close()
+        free.path = stroke.cgPath
+        hosting.layer.addSublayer(free)
+        window.isHidden = false
+
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [window]
+        let frame = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
+
+        let boxNode = try XCTUnwrap(node(frame, id: recorder.nodeID(forObject: box).intValue))
+        XCTAssertEqual(Array(boxNode[3...6]) as? [Int], [30, 130, 100, 50])
+        XCTAssertEqual((boxNode[7] as? [String])?[0], "rgb(255, 0, 0)")
+        XCTAssertEqual((boxNode[7] as? [String])?[3], "")
+        let circleNode = try XCTUnwrap(node(frame, id: recorder.nodeID(forObject: circle).intValue))
+        XCTAssertEqual((circleNode[7] as? [String])?[3], "40px")
+        XCTAssertNil(node(frame, id: recorder.nodeID(forObject: free).intValue))
+    }
+
     func test_recorder_aRealSwiftUIScreenIsReadWithoutItsTexts() throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         let host = UIHostingController(rootView: SwiftUIFixture())

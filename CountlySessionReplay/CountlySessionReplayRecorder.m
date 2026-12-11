@@ -569,8 +569,10 @@ static NSString* CountlySRShadow(CALayer *layer)
 }
 
 /// The color a gradient or a shape layer is filled with, its first color for a gradient, or an empty string for any
-/// other layer.
-- (NSString *)fillOfLayer:(CALayer *)layer
+/// other layer. A shape counts only where its fill covers a box or an ellipse: that box, in the layer's own
+/// coordinates, is given back, and whether it is round. Without a place to give the box back, the fill has to cover
+/// the whole layer.
+- (NSString *)fillOfLayer:(CALayer *)layer box:(CGRect *)box round:(BOOL *)round
 {
     if ([layer isKindOfClass:CAGradientLayer.class])
     {
@@ -578,10 +580,47 @@ static NSString* CountlySRShadow(CALayer *layer)
         return first ? CountlySRColor([UIColor colorWithCGColor:(__bridge CGColorRef)first], nil, 1) : @"";
     }
 
-    if ([layer isKindOfClass:CAShapeLayer.class] && ((CAShapeLayer *)layer).fillColor)
-        return CountlySRColor([UIColor colorWithCGColor:((CAShapeLayer *)layer).fillColor], nil, 1);
+    if (![layer isKindOfClass:CAShapeLayer.class])
+        return @"";
 
-    return @"";
+    CAShapeLayer* shape = (CAShapeLayer *)layer;
+    if (shape.animationKeys.count && shape.presentationLayer)
+        shape = shape.presentationLayer;
+
+    CGPathRef path = shape.path;
+    if (!shape.fillColor || !path)
+        return @"";
+
+    CGRect filled = CGPathGetBoundingBox(path);
+    if (CGRectIsEmpty(filled) || CGRectIsInfinite(filled))
+        return @"";
+
+    bool evenOdd = [shape.fillRule isEqualToString:kCAFillRuleEvenOdd];
+    CGFloat insetX = filled.size.width * 0.15, insetY = filled.size.height * 0.15;
+    CGPoint inside[] = {
+        CGPointMake(CGRectGetMidX(filled), CGRectGetMidY(filled)),
+        CGPointMake(CGRectGetMinX(filled) + insetX, CGRectGetMidY(filled)),
+        CGPointMake(CGRectGetMaxX(filled) - insetX, CGRectGetMidY(filled)),
+        CGPointMake(CGRectGetMidX(filled), CGRectGetMinY(filled) + insetY),
+        CGPointMake(CGRectGetMidX(filled), CGRectGetMaxY(filled) - insetY),
+    };
+    for (NSUInteger i = 0; i < 5; i++)
+        if (!CGPathContainsPoint(path, NULL, inside[i], evenOdd))
+            return @"";
+
+    if (box)
+        *box = filled;
+    else if (fabs(filled.origin.x - layer.bounds.origin.x) > 1 || fabs(filled.origin.y - layer.bounds.origin.y) > 1
+        || fabs(filled.size.width - layer.bounds.size.width) > 1 || fabs(filled.size.height - layer.bounds.size.height) > 1)
+        return @"";
+
+    if (round)
+    {
+        CGPoint corner = CGPointMake(CGRectGetMinX(filled) + filled.size.width * 0.08, CGRectGetMinY(filled) + filled.size.height * 0.08);
+        *round = !CGPathContainsPoint(path, NULL, corner, evenOdd);
+    }
+
+    return CountlySRColor([UIColor colorWithCGColor:shape.fillColor], nil, 1);
 }
 
 /// The text with every visible character replaced by an asterisk, keeping spaces and line breaks.
@@ -990,7 +1029,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         backgroundColor = CountlySRColor([UIColor colorWithCGColor:view.layer.backgroundColor], nil, 1);
 
     if (!backgroundColor.length && !background)
-        backgroundColor = [self fillOfLayer:view.layer];
+        backgroundColor = [self fillOfLayer:view.layer box:NULL round:NULL];
 
     NSString* border = CountlySRBorder(view.layer);
     NSString* shadow = CountlySRShadow(view.layer);
@@ -1127,7 +1166,21 @@ static NSString* CountlySRShadow(CALayer *layer)
 
     NSString* backgroundColor = CountlySRColor(background, nil, 1);
     if (!backgroundColor.length && !leaf)
-        backgroundColor = [self fillOfLayer:layer];
+    {
+        // a shape is painted where its path is, which need not be the whole layer
+        BOOL alone = layer.sublayers.count == 0;
+        CGRect box = CGRectNull;
+        BOOL round = NO;
+        backgroundColor = [self fillOfLayer:layer box:alone ? &box : NULL round:&round];
+        if (backgroundColor.length && !CGRectIsNull(box) && bounds.size.width > 0 && bounds.size.height > 0)
+        {
+            CGFloat scaleX = frame.size.width / bounds.size.width, scaleY = frame.size.height / bounds.size.height;
+            nodeFrame = CGRectMake(frame.origin.x + (box.origin.x - bounds.origin.x) * scaleX, frame.origin.y + (box.origin.y - bounds.origin.y) * scaleY,
+                box.size.width * scaleX, box.size.height * scaleY);
+            if (round)
+                radius = MIN(nodeFrame.size.width, nodeFrame.size.height) / 2;
+        }
+    }
 
     NSString* border = CountlySRBorder(layer);
     NSString* shadow = CountlySRShadow(layer);
@@ -1144,7 +1197,7 @@ static NSString* CountlySRShadow(CALayer *layer)
 
         nodeID = [self nodeIDForObject:layer].integerValue;
         [scene addObject:@[@(nodeID), @(parentID), @(kind),
-            @(lround(offset.x + frame.origin.x)), @(lround(offset.y + frame.origin.y)), @(lround(frame.size.width)), @(lround(frame.size.height)),
+            @(lround(offset.x + nodeFrame.origin.x)), @(lround(offset.y + nodeFrame.origin.y)), @(lround(nodeFrame.size.width)), @(lround(nodeFrame.size.height)),
             style, NSNull.null, @(clips ? CLYSRFlagClip : 0)]];
         childOffset = CGPointMake(-bounds.origin.x, -bounds.origin.y);
     }
@@ -1232,3 +1285,4 @@ static NSString* CountlySRShadow(CALayer *layer)
 
 @end
 #endif
+    CGRect nodeFrame = frame;
