@@ -146,6 +146,45 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertEqual(removed[5] as? [Int], [cardID])
     }
 
+    func test_recorder_aNewViewUnderOthersHasThemSentAgainToBeDrawnOverIt() throws {
+        let screen = CountlySessionReplayTestScreen.make()
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [screen.window]
+        _ = recorder.captureFrame(true, timestamp: 1000)
+        let cardID = recorder.nodeID(for: screen.card)
+
+        // a view added over the others is drawn last, which a change says by itself
+        let banner = UIView(frame: CGRect(x: 0, y: 700, width: 390, height: 40))
+        banner.backgroundColor = .blue
+        screen.window.addSubview(banner)
+        let over = try XCTUnwrap(recorder.captureFrame(false, timestamp: 1250))
+        XCTAssertEqual((over[4] as? [[Any]])?.count, 1)
+        XCTAssertEqual((over[5] as? [Any])?.count, 0)
+
+        // a view added under one it overlaps is not: the one over it is taken away and sent again after it
+        let backdrop = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 300))
+        backdrop.backgroundColor = .green
+        screen.window.insertSubview(backdrop, at: 0)
+        let under = try XCTUnwrap(recorder.captureFrame(false, timestamp: 1500))
+        XCTAssertEqual(under[1] as? Int, 0)
+        XCTAssertTrue((under[5] as? [Int] ?? []).contains(cardID))
+        let ids = (under[4] as? [[Any]] ?? []).compactMap { $0[0] as? Int }
+        let backdropAt = try XCTUnwrap(ids.firstIndex(of: recorder.nodeID(for: backdrop)))
+        let cardAt = try XCTUnwrap(ids.firstIndex(of: cardID))
+        XCTAssertLessThan(backdropAt, cardAt)
+        XCTAssertTrue(ids.contains(recorder.nodeID(for: screen.title)), "with what is inside it")
+
+        XCTAssertNil(recorder.captureFrame(false, timestamp: 1750), "nothing changed")
+
+        // a view added under others it does not overlap changes nothing that can be seen
+        let footer = UIView(frame: CGRect(x: 0, y: 760, width: 390, height: 20))
+        footer.backgroundColor = .red
+        screen.window.insertSubview(footer, at: 0)
+        let apart = try XCTUnwrap(recorder.captureFrame(false, timestamp: 2000))
+        XCTAssertEqual((apart[4] as? [[Any]])?.count, 1)
+        XCTAssertEqual((apart[5] as? [Any])?.count, 0)
+    }
+
     func test_recorder_aViewMovedOutOfARemovedParentIsSentAgainWithWhatIsInsideIt() throws {
         let screen = CountlySessionReplayTestScreen.make()
         let recorder = CountlySessionReplayRecorder()
