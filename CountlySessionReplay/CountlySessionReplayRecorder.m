@@ -50,6 +50,7 @@ typedef NS_OPTIONS(NSInteger, CLYSRFlag)
     CLYSRFlagField = 4,
     CLYSRFlagChecked = 8,
     CLYSRFlagClip = 16,
+    CLYSRFlagKeyboard = 32,
 };
 
 static const NSUInteger kCountlySRMaxNodes = 1500;
@@ -465,7 +466,7 @@ static NSString* CountlySRShadow(CALayer *layer)
     if (!CGRectIsEmpty(keyboard) && scene.count < kCountlySRMaxNodes)
     {
         NSArray* style = @[@"", @"", @"", @"", @"", @"", @"", @"", @"1", @"", @""];
-        [scene addObject:@[[self nodeIDForObject:_keyboardKey], @0, @(CLYSRKindBlocked), @(lround(keyboard.origin.x)), @(lround(keyboard.origin.y)), @(lround(keyboard.size.width)), @(lround(keyboard.size.height)), style, NSNull.null, @0]];
+        [scene addObject:@[[self nodeIDForObject:_keyboardKey], @0, @(CLYSRKindBlocked), @(lround(keyboard.origin.x)), @(lround(keyboard.origin.y)), @(lround(keyboard.size.width)), @(lround(keyboard.size.height)), style, NSNull.null, @(CLYSRFlagKeyboard)]];
     }
 }
 
