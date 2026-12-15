@@ -1,4 +1,6 @@
 ## XX.XX.XX
+* Added OpenTelemetry support as an optional library, "CountlyOtel" in Swift Package Manager and the "Countly/Otel" subspec in CocoaPods. "CountlyOtel.sharedInstance" records traces, metrics and logs and sends them to the Countly server, or to an OpenTelemetry collector of your own. It needs the performance monitoring consent when consent is required. With "autoInstrument", it also records network requests, UIKit screens, the app start, uncaught exceptions and the memory and CPU use of the app. An app that does not add the library is not affected. (Experimental!)
+
 * Mitigated an issue where the orientation was recorded once, when the SDK started, instead of at every session begin. With manual sessions or after a device ID change, later sessions had no orientation event.
 * Mitigated an issue where content and feedback widgets were drawn with an extra shadow under them, which also darkened the backdrop of legacy modal content.
 * Mitigated an issue where, on an iPhone held sideways, content and feedback widgets kept clear of the camera side of the screen only, so a close button at their top right could sit in the rounded corner of the screen, where it could not be tapped. They now keep clear of both sides.

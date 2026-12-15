@@ -31,4 +31,11 @@ Pod::Spec.new do |s|
     ns.ios.frameworks = ['Foundation', 'UserNotifications']
   end
 
+  s.subspec 'Otel' do |otel|
+    otel.source_files = 'CountlyOtel/**/*.{h,m}'
+    otel.public_header_files = 'CountlyOtel/include/*.h'
+    otel.resource_bundles = { 'CountlyOtel' => ['CountlyOtel/PrivacyInfo.xcprivacy'] }
+    otel.dependency 'Countly/Core'
+  end
+
 end

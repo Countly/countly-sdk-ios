@@ -20,6 +20,10 @@ let package = Package(
         .library(
             name: "Countly",
             targets: ["Countly"]),
+        // optional, OpenTelemetry traces, metrics and logs
+        .library(
+            name: "CountlyOtel",
+            targets: ["CountlyOtel"]),
     ],
         
     targets: 
@@ -41,6 +45,7 @@ let package = Package(
                 "CHANGELOG.md",
                 "SECURITY.md",
                 "CountlyTests/",
+                "CountlyOtel/",
                 "api/",
                 "Benchmarks/"
             ],
@@ -62,6 +67,21 @@ let package = Package(
                 .linkedFramework("CoreLocation"),
                 .linkedFramework("WebKit", .when(platforms: [.iOS, .visionOS])),
                 .linkedFramework("CoreTelephony", .when(platforms: [.iOS])),
+            ]),
+        .target(
+            name: "CountlyOtel",
+            dependencies: ["Countly"],
+            path: "CountlyOtel",
+
+            resources:
+            [
+                .copy("PrivacyInfo.xcprivacy")
+            ],
+
+            cSettings:
+            [
+                // the headers of the SDK that are not public, which ship at the same tag
+                .headerSearchPath("..")
             ]),
         .testTarget(
             name: "CountlyTests",
