@@ -21,7 +21,8 @@ final class CountlyOtelConsentTests: CountlyOtelTestCase {
     }
 
     private var received: [String] {
-        spans.compactMap(\.name) + metrics.compactMap(\.name) + logs.compactMap { ($0["body"] as? [String: String])?["stringValue"] }
+        spans.compactMap(\.name) + metrics.compactMap(\.name)
+            + logs.compactMap { ($0["body"] as? [String: String])?["stringValue"] }
     }
 
     // MARK: - Consent

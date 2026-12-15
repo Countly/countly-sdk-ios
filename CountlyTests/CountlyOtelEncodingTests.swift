@@ -25,7 +25,9 @@ final class CountlyOtelEncodingTests: XCTestCase {
     }
 
     func test_exportDelay_isLongerInLowPowerMode() throws {
-        let method = try XCTUnwrap(class_getInstanceMethod(type(of: ProcessInfo.processInfo), #selector(getter: ProcessInfo.isLowPowerModeEnabled)))
+        let method = try XCTUnwrap(
+            class_getInstanceMethod(
+                type(of: ProcessInfo.processInfo), #selector(getter: ProcessInfo.isLowPowerModeEnabled)))
         func setLowPowerMode(_ isOn: Bool) -> IMP {
             let answer: @convention(block) (ProcessInfo) -> Bool = { _ in isOn }
             return method_setImplementation(method, imp_implementationWithBlock(answer))
@@ -66,7 +68,8 @@ final class CountlyOtelEncodingTests: XCTestCase {
         XCTAssertEqual(encoded(1.5), ["doubleValue": 1.5])
         XCTAssertEqual(encoded(2.0), ["doubleValue": 2.0])
         XCTAssertEqual(encoded(NSDecimalNumber(string: "3.25")), ["doubleValue": 3.25])
-        XCTAssertEqual(encoded(["a", 1] as [Any]), ["arrayValue": ["values": [["stringValue": "a"], ["intValue": "1"]]]])
+        XCTAssertEqual(
+            encoded(["a", 1] as [Any]), ["arrayValue": ["values": [["stringValue": "a"], ["intValue": "1"]]]])
         XCTAssertEqual(encoded(["k": true]), ["kvlistValue": ["values": [["key": "k", "value": ["boolValue": true]]]]])
     }
 
@@ -77,7 +80,9 @@ final class CountlyOtelEncodingTests: XCTestCase {
         XCTAssertNil(encoded(-Double.infinity))
         XCTAssertNil(encoded(NSNull()))
         XCTAssertNil(encoded(Date()))
-        XCTAssertEqual(encoded(["a", NSNull(), Date(), "b"] as [Any]), ["arrayValue": ["values": [["stringValue": "a"], ["stringValue": "b"]]]])
+        XCTAssertEqual(
+            encoded(["a", NSNull(), Date(), "b"] as [Any]),
+            ["arrayValue": ["values": [["stringValue": "a"], ["stringValue": "b"]]]])
     }
 
     func test_anyValue_stopsAtAContainerThatHoldsItself() {
@@ -105,7 +110,8 @@ final class CountlyOtelEncodingTests: XCTestCase {
             "https://example.com/a?page=2&token=abc": "https://example.com/a?page=2&token=REDACTED",
             "https://example.com/a?Access-Token=abc#top": "https://example.com/a?Access-Token=REDACTED#top",
             "https://example.com/a?client_secret=abc&x=1": "https://example.com/a?client_secret=REDACTED&x=1",
-            "https://example.com/a?X-Amz-Signature=abc&X-Amz-Date=1": "https://example.com/a?X-Amz-Signature=REDACTED&X-Amz-Date=1",
+            "https://example.com/a?X-Amz-Signature=abc&X-Amz-Date=1":
+                "https://example.com/a?X-Amz-Signature=REDACTED&X-Amz-Date=1",
             "https://example.com/a?api%5Fkey=abc": "https://example.com/a?api%5Fkey=REDACTED",
             "https://example.com/cb#access_token=abc&state=1": "https://example.com/cb#access_token=REDACTED&state=1",
             "https://example.com/#/route?password=abc": "https://example.com/#/route?password=REDACTED",
@@ -114,7 +120,7 @@ final class CountlyOtelEncodingTests: XCTestCase {
             "https://example.com/a?token=&token": "https://example.com/a?token=&token",
             "https://example.com/tokens/a?q=token=1": "https://example.com/tokens/a?q=token=1",
             "https://example.com": "https://example.com",
-            "/path?sig=abc;b=2": "/path?sig=REDACTED;b=2",
+            "/path?sig=abc;b=2": "/path?sig=REDACTED;b=2"
         ]
         for (url, expected) in cases {
             XCTAssertEqual(CLYOtelRedactedURL(url, false), expected)
@@ -158,14 +164,19 @@ final class CountlyOtelEncodingTests: XCTestCase {
     }
 
     func test_traceparent_isReadOnlyWhenValid() {
-        let context = CountlyOtelSpanContext.init(fromTraceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+        let context = CountlyOtelSpanContext.init(
+            fromTraceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
         XCTAssertEqual(context?.traceID, "4bf92f3577b34da6a3ce929d0e0e4736")
         XCTAssertEqual(context?.spanID, "00f067aa0ba902b7")
         XCTAssertEqual(context?.isSampled, true)
-        XCTAssertEqual(CountlyOtelSpanContext.init(fromTraceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00")?.isSampled, false)
+        XCTAssertEqual(
+            CountlyOtelSpanContext.init(fromTraceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00")?
+                .isSampled, false)
         XCTAssertNil(CountlyOtelSpanContext.init(fromTraceparent: nil))
         XCTAssertNil(CountlyOtelSpanContext.init(fromTraceparent: "nonsense"))
-        XCTAssertNil(CountlyOtelSpanContext.init(fromTraceparent: "00-00000000000000000000000000000000-00f067aa0ba902b7-01"))
-        XCTAssertNil(CountlyOtelSpanContext.init(fromTraceparent: "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"))
+        XCTAssertNil(
+            CountlyOtelSpanContext.init(fromTraceparent: "00-00000000000000000000000000000000-00f067aa0ba902b7-01"))
+        XCTAssertNil(
+            CountlyOtelSpanContext.init(fromTraceparent: "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"))
     }
 }

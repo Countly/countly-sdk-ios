@@ -17,7 +17,8 @@ import XCTest
     final class CountlyOtelTopLevelViewController: UIViewController {}
 #endif
 
-/// What the automatic instrumentation sees of the app itself: its start, its screens, its use of the device, and what it changes in the process.
+/// What the automatic instrumentation sees of the app itself: its start, its screens, its use of the device, and what
+/// it changes in the process.
 final class CountlyOtelAppTests: CountlyOtelTestCase {
 
     override func setUpWithError() throws {
@@ -67,7 +68,9 @@ final class CountlyOtelAppTests: CountlyOtelTestCase {
             $0.instrumentNetwork = false
             $0.instrumentScreens = false
         }
-        assertEventually("the CPU use, which needs two samples") { self.metrics.contains { $0.name == "device.cpu.usage" } }
+        assertEventually("the CPU use, which needs two samples") {
+            self.metrics.contains { $0.name == "device.cpu.usage" }
+        }
 
         func value(_ name: String) throws -> Double {
             let metric = try XCTUnwrap(metrics.first { $0.name == name }, "no metric \(name)")
@@ -159,9 +162,14 @@ final class CountlyOtelAppTests: CountlyOtelTestCase {
         }
 
         func test_screenNames_areReadableOrNotUsed() {
-            XCTAssertEqual(CountlyOtelScreenInstrumentation.screenName(of: CountlyOtelHomeViewController.self), "CountlyOtelHomeViewController")
-            XCTAssertEqual(CountlyOtelScreenInstrumentation.screenName(of: PrivateViewController.self), "PrivateViewController")
-            XCTAssertEqual(CountlyOtelScreenInstrumentation.screenName(of: CountlyOtelTopLevelViewController.self), "CountlyOtelTopLevelViewController")
+            XCTAssertEqual(
+                CountlyOtelScreenInstrumentation.screenName(of: CountlyOtelHomeViewController.self),
+                "CountlyOtelHomeViewController")
+            XCTAssertEqual(
+                CountlyOtelScreenInstrumentation.screenName(of: PrivateViewController.self), "PrivateViewController")
+            XCTAssertEqual(
+                CountlyOtelScreenInstrumentation.screenName(of: CountlyOtelTopLevelViewController.self),
+                "CountlyOtelTopLevelViewController")
             XCTAssertNil(CountlyOtelScreenInstrumentation.screenName(of: GenericViewController<Int>.self))
             XCTAssertNil(CountlyOtelScreenInstrumentation.screenName(of: UITableViewController.self))
             XCTAssertNil(CountlyOtelScreenInstrumentation.screenName(of: UIHostingController<Text>.self))
@@ -188,7 +196,8 @@ final class CountlyOtelAppTests: CountlyOtelTestCase {
                 waitForFlush()
                 XCTAssertEqual(screenNames(), ["CountlyOtelHomeViewController"])
                 let views = (TestUtils.getCurrentEQ() ?? []).filter { event in
-                    event.key == "[CLY]_view" && ("\(event.segmentation?["name"] ?? "")").contains("CountlyOtelHomeViewController")
+                    event.key == "[CLY]_view"
+                        && ("\(event.segmentation?["name"] ?? "")").contains("CountlyOtelHomeViewController")
                         && event.segmentation?["visit"] != nil
                 }
                 XCTAssertEqual(views.count, 1)

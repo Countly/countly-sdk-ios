@@ -8,7 +8,8 @@ import XCTest
 @testable import Countly
 @testable import CountlyOtel
 
-/// An uncaught exception, stored when it ends the app and sent by the next launch. The handler is called directly, since a real one would end the tests.
+/// An uncaught exception, stored when it ends the app and sent by the next launch. The handler is called directly,
+/// since a real one would end the tests.
 final class CountlyOtelExceptionTests: CountlyOtelTestCase {
 
     /// An exception that was raised, as far as its stack trace tells.
@@ -18,7 +19,9 @@ final class CountlyOtelExceptionTests: CountlyOtelTestCase {
 
     /// What the handler that was there before got. A C function cannot carry it along.
     private static var passedOn: [String] = []
-    private static let earlierHandler: @convention(c) (NSException) -> Void = { CountlyOtelExceptionTests.passedOn.append($0.name.rawValue) }
+    private static let earlierHandler: @convention(c) (NSException) -> Void = {
+        CountlyOtelExceptionTests.passedOn.append($0.name.rawValue)
+    }
 
     private var handlerBefore: (@convention(c) (NSException) -> Void)?
     private var file: URL { CountlyOtelExceptionCapture.fileURL() }
@@ -53,7 +56,8 @@ final class CountlyOtelExceptionTests: CountlyOtelTestCase {
 
     /// Hands an exception to the live handler, as the system does right before it ends the app.
     private func endWithException(_ name: String = "ShopException") {
-        NSGetUncaughtExceptionHandler()?(RaisedException(name: NSExceptionName(name), reason: "cart is empty", userInfo: nil))
+        NSGetUncaughtExceptionHandler()?(
+            RaisedException(name: NSExceptionName(name), reason: "cart is empty", userInfo: nil))
     }
 
     /// Ends the running SDK and telemetry the way the next launch finds them: gone, with only the storage left.
@@ -85,7 +89,7 @@ final class CountlyOtelExceptionTests: CountlyOtelTestCase {
             log.attributes as? [String: String],
             [
                 "exception.type": "ShopException", "exception.message": "cart is empty",
-                "exception.stacktrace": "0   Shop   checkout + 12\n1   Shop   main + 4",
+                "exception.stacktrace": "0   Shop   checkout + 12\n1   Shop   main + 4"
             ])
         XCTAssertEqual(log.resource["device.id"] as? String, "user-1")
         let time = try XCTUnwrap((log["timeUnixNano"] as? String).flatMap(Double.init)) / 1e9
@@ -191,7 +195,10 @@ final class CountlyOtelExceptionTests: CountlyOtelTestCase {
         old["time"] = Date().timeIntervalSince1970 - 25 * 60 * 60
         var damaged = stored
         damaged["log"] = "text"
-        let contents = try [otherApp, old, damaged].map { try JSONSerialization.data(withJSONObject: $0) } + [Data("{".utf8), Data("[]".utf8), Data()]
+        let contents =
+            try [otherApp, old, damaged].map { try JSONSerialization.data(withJSONObject: $0) } + [
+                Data("{".utf8), Data("[]".utf8), Data()
+            ]
         for content in contents {
             relaunch()
             try content.write(to: file)
@@ -240,7 +247,9 @@ final class CountlyOtelExceptionTests: CountlyOtelTestCase {
 
     /// The crash reports the server got.
     private var crashRequestCount: Int {
-        server.requests(to: "/i").filter { $0.path.contains("crash=") || String(decoding: $0.body, as: UTF8.self).contains("crash=") }.count
+        server.requests(to: "/i").filter {
+            $0.path.contains("crash=") || String(decoding: $0.body, as: UTF8.self).contains("crash=")
+        }.count
     }
 
     func test_captureErrorsOff_leavesTheHandlerAlone() {

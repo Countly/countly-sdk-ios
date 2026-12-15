@@ -16,7 +16,9 @@ final class CountlyOtelMetricTests: CountlyOtelTestCase {
         startCountly()
     }
 
-    private func record(_ name: String, _ value: Double, type: CLYOtelMetricType = .gauge, attributes: [String: Any]? = nil) {
+    private func record(
+        _ name: String, _ value: Double, type: CLYOtelMetricType = .gauge, attributes: [String: Any]? = nil
+    ) {
         let options = CountlyOtelMetricOptions()
         options.type = type
         options.attributes = attributes
@@ -58,7 +60,8 @@ final class CountlyOtelMetricTests: CountlyOtelTestCase {
         waitForFlush()
         waitForFlush()
 
-        XCTAssertEqual(values("taps"), [3.5, 4], "each export starts again from 0, and one without values sends nothing")
+        XCTAssertEqual(
+            values("taps"), [3.5, 4], "each export starts again from 0, and one without values sends nothing")
         let sums = metrics.compactMap { $0["sum"] as? [String: Any] }
         XCTAssertEqual(sums.compactMap { $0["aggregationTemporality"] as? Int }, [1, 1])
         XCTAssertEqual(sums.compactMap { $0["isMonotonic"] as? Bool }, [true, true])
@@ -83,7 +86,8 @@ final class CountlyOtelMetricTests: CountlyOtelTestCase {
         let points = Self.points(metrics.first)
         let sums = points.map { point -> String in
             let attributes = Self.plain(point["attributes"])
-            return "\(attributes["button"] ?? "") \(attributes["page"] is Int ? "number" : "text") \(point["asDouble"] ?? "")"
+            let page = attributes["page"] is Int ? "number" : "text"
+            return "\(attributes["button"] ?? "") \(page) \(point["asDouble"] ?? "")"
         }
         XCTAssertEqual(Set(sums), ["buy number 2", "cancel number 1", "buy text 1"])
     }
@@ -182,11 +186,22 @@ final class CountlyOtelLogTests: CountlyOtelTestCase {
 
     func test_severities_haveTheNumbersOfOTLP() throws {
         startOtel()
-        let severities: [(CLYOtelSeverity, Int, String)] = [
-            (.trace, 1, "TRACE"), (.debug, 5, "DEBUG"), (.info, 9, "INFO"), (.warn, 13, "WARN"), (.error, 17, "ERROR"), (.fatal, 21, "FATAL"),
-            (CLYOtelSeverity(rawValue: "ERROR"), 17, "ERROR"), (CLYOtelSeverity(rawValue: "loud"), 9, "INFO"),
+        struct Case {
+            let severity: CLYOtelSeverity
+            let number: Int
+            let text: String
+        }
+        let cases = [
+            Case(severity: .trace, number: 1, text: "TRACE"),
+            Case(severity: .debug, number: 5, text: "DEBUG"),
+            Case(severity: .info, number: 9, text: "INFO"),
+            Case(severity: .warn, number: 13, text: "WARN"),
+            Case(severity: .error, number: 17, text: "ERROR"),
+            Case(severity: .fatal, number: 21, text: "FATAL"),
+            Case(severity: CLYOtelSeverity(rawValue: "ERROR"), number: 17, text: "ERROR"),
+            Case(severity: CLYOtelSeverity(rawValue: "loud"), number: 9, text: "INFO")
         ]
-        for (severity, _, _) in severities { emit("severity \(severity.rawValue)") { $0.severity = severity } }
+        for item in cases { emit("severity \(item.severity.rawValue)") { $0.severity = item.severity } }
         otel.emitLog("plain")
         emit("number") {
             $0.severity = .info
@@ -198,9 +213,9 @@ final class CountlyOtelLogTests: CountlyOtelTestCase {
         }
         waitForFlush()
 
-        for (severity, number, text) in severities {
-            XCTAssertEqual(try log("severity \(severity.rawValue)")["severityNumber"] as? Int, number)
-            XCTAssertEqual(try log("severity \(severity.rawValue)")["severityText"] as? String, text)
+        for item in cases {
+            XCTAssertEqual(try log("severity \(item.severity.rawValue)")["severityNumber"] as? Int, item.number)
+            XCTAssertEqual(try log("severity \(item.severity.rawValue)")["severityText"] as? String, item.text)
         }
         XCTAssertEqual(try log("plain")["severityNumber"] as? Int, 9)
         XCTAssertEqual(try log("number")["severityNumber"] as? Int, 18)

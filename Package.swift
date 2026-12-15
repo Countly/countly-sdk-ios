@@ -23,7 +23,7 @@ let package = Package(
         // optional, OpenTelemetry traces, metrics and logs
         .library(
             name: "CountlyOtel",
-            targets: ["CountlyOtel"]),
+            targets: ["CountlyOtel"])
     ],
         
     targets: 

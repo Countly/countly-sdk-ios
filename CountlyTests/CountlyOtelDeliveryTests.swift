@@ -145,10 +145,14 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
         }
         for code in [429, 502, 503, 504] {
             let countBefore = traceRequests.count
-            server.handler = { [server] _ in .init(status: server.requests(to: "/v2/v1/traces").count < countBefore + 3 ? code : 200) }
+            server.handler = { [server] _ in
+                .init(status: server.requests(to: "/v2/v1/traces").count < countBefore + 3 ? code : 200)
+            }
             recordSpans(["\(code)"])
             waitForFlush()
-            assertEventually("the third try after \(code)") { self.traceRequests.count == countBefore + 3 && self.pipeline?.waitingCount == 0 }
+            assertEventually("the third try after \(code)") {
+                self.traceRequests.count == countBefore + 3 && self.pipeline?.waitingCount == 0
+            }
             XCTAssertEqual(batches.suffix(3), [["\(code)"], ["\(code)"], ["\(code)"]])
         }
         XCTAssertEqual(traceRequests.count, 12)
@@ -156,7 +160,8 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
 
     func test_retryAfter_isWaitedForAlsoByAFlush() throws {
         server.handler = { [server] _ in
-            server.requests(to: "/v2/v1/traces").count == 1 ? .init(status: 503, headers: ["Retry-After": "2"]) : .init()
+            server.requests(to: "/v2/v1/traces").count == 1
+                ? .init(status: 503, headers: ["Retry-After": "2"]) : .init()
         }
         startCountly()
         startOtel {
@@ -194,7 +199,9 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
     }
 
     func test_partialSuccess_isNotSentAgain() {
-        server.handler = { _ in .init(body: Data("{\"partialSuccess\":{\"rejectedSpans\":\"1\",\"errorMessage\":\"invalid spanId\"}}".utf8)) }
+        server.handler = { _ in
+            .init(body: Data("{\"partialSuccess\":{\"rejectedSpans\":\"1\",\"errorMessage\":\"invalid spanId\"}}".utf8))
+        }
         startCountly()
         startOtel { $0.retryBaseDelay = 0.01 }
         recordSpans(["1", "2"])
@@ -207,7 +214,9 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
     func test_strangeAnswers_countAsTaken() {
         startCountly()
         startOtel()
-        for body in ["", "[]", "not json", "{\"partialSuccess\":[]}", "{\"partialSuccess\":{\"rejectedSpans\":{}}}", "null"] {
+        for body in [
+            "", "[]", "not json", "{\"partialSuccess\":[]}", "{\"partialSuccess\":{\"rejectedSpans\":{}}}", "null"
+        ] {
             server.handler = { _ in .init(body: Data(body.utf8)) }
             recordSpans(["answer \(body)"])
             waitForFlush()
@@ -234,7 +243,9 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
         XCTAssertEqual(pipeline?.waitingCount, 2)
 
         try server.start()
-        assertEventually("everything that waited") { self.batches == [["offline 1"]] && self.metrics.count == 1 && self.logs.count == 1 }
+        assertEventually("everything that waited") {
+            self.batches == [["offline 1"]] && self.metrics.count == 1 && self.logs.count == 1
+        }
         waitForFlush()
         XCTAssertEqual(batches, [["offline 1"], ["offline 2"]])
     }
@@ -267,7 +278,9 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
         }
         recordSpans(["1"])
         waitForFlush()
-        assertEventually("the try that is answered") { self.pipeline?.waitingCount == 0 && self.traceRequests.count >= 3 }
+        assertEventually("the try that is answered") {
+            self.pipeline?.waitingCount == 0 && self.traceRequests.count >= 3
+        }
         XCTAssertEqual(Set(batches), [["1"]])
     }
 
@@ -290,7 +303,11 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
         let other = CountlyOtelTestServer()
         try other.start()
         defer { other.stop() }
-        server.handler = { _ in .init(status: 307, headers: ["Location": other.url.replacingOccurrences(of: "127.0.0.1", with: "localhost") + "/stolen"]) }
+        server.handler = { _ in
+            .init(
+                status: 307,
+                headers: ["Location": other.url.replacingOccurrences(of: "127.0.0.1", with: "localhost") + "/stolen"])
+        }
         startCountly()
         startOtel()
         recordSpans(["1"])
@@ -341,9 +358,12 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
             func cancel(_ challenge: URLAuthenticationChallenge) {}
         }
         // the question of a server whose certificate the app has to trust
-        let space = URLProtectionSpace(host: "127.0.0.1", port: 443, protocol: "https", realm: nil, authenticationMethod: NSURLAuthenticationMethodServerTrust)
+        let space = URLProtectionSpace(
+            host: "127.0.0.1", port: 443, protocol: "https", realm: nil,
+            authenticationMethod: NSURLAuthenticationMethodServerTrust)
         let challenge = URLAuthenticationChallenge(
-            protectionSpace: space, proposedCredential: nil, previousFailureCount: 0, failureResponse: nil, error: nil, sender: Sender())
+            protectionSpace: space, proposedCredential: nil, previousFailureCount: 0, failureResponse: nil, error: nil,
+            sender: Sender())
         func answer(_ engine: CountlyOtelEngine?) throws -> URLSession.AuthChallengeDisposition? {
             let delegate = try XCTUnwrap(engine?.transport as? URLSessionDelegate)
             var disposition: URLSession.AuthChallengeDisposition?
@@ -409,7 +429,9 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
             otel.recordMetric("metric", value: 1)
             otel.emitLog("log")
             NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
-            assertEventually("the last telemetry") { self.batches == [["span"]] && self.metrics.count == 1 && self.logs.count == 1 }
+            assertEventually("the last telemetry") {
+                self.batches == [["span"]] && self.metrics.count == 1 && self.logs.count == 1
+            }
         }
     #endif
 

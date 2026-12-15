@@ -2,7 +2,8 @@
 //  CountlyOtelTestServer.swift
 //  CountlyTests
 //
-//  An HTTP server on the loopback interface, so telemetry and the requests it measures go through the real network stack.
+//  An HTTP server on the loopback interface, so telemetry and the requests it measures go through the real network
+//  stack.
 //
 
 import Foundation
@@ -96,7 +97,8 @@ final class CountlyOtelTestServer {
 
     /// Reads a connection until it holds a whole request, then answers it.
     private func receive(on connection: NWConnection, buffer: Data) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, isComplete, error in
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) {
+            [weak self] data, _, isComplete, error in
             guard let self else { return }
             let received = buffer + (data ?? Data())
             if let request = Self.parse(received) {
@@ -111,7 +113,9 @@ final class CountlyOtelTestServer {
 
     private func answer(_ request: Request, on connection: NWConnection) {
         // the SDK itself has its own endpoints on the same server
-        let isSDKRequest = ["/i", "/o"].contains { request.path == $0 || request.path.hasPrefix($0 + "?") || request.path.hasPrefix($0 + "/") }
+        let isSDKRequest = ["/i", "/o"].contains {
+            request.path == $0 || request.path.hasPrefix($0 + "?") || request.path.hasPrefix($0 + "/")
+        }
         let handler = lock.withLock { () -> (Request) -> Response in
             receivedRequests.append(request)
             return currentHandler
@@ -122,7 +126,8 @@ final class CountlyOtelTestServer {
                 connection.cancel()
                 return
             }
-            var head = "HTTP/1.1 \(response.status) Status\r\nContent-Length: \(response.body.count)\r\nConnection: close\r\n"
+            var head =
+                "HTTP/1.1 \(response.status) Status\r\nContent-Length: \(response.body.count)\r\nConnection: close\r\n"
             if response.headers["Content-Type"] == nil { head += "Content-Type: application/json\r\n" }
             response.headers.forEach { head += "\($0.key): \($0.value)\r\n" }
             let body = request.method == "HEAD" ? Data() : response.body
@@ -141,7 +146,8 @@ final class CountlyOtelTestServer {
         var headers: [String: String] = [:]
         for line in lines.dropFirst() {
             guard let colon = line.firstIndex(of: ":") else { continue }
-            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(
+                in: .whitespaces)
         }
 
         var body = Data(data[headEnd.upperBound...])
@@ -159,7 +165,9 @@ final class CountlyOtelTestServer {
         var rest = data
         var content = Data()
         while let lineEnd = rest.range(of: Data("\r\n".utf8)) {
-            guard let size = Int(String(decoding: rest[..<lineEnd.lowerBound], as: UTF8.self), radix: 16) else { return nil }
+            guard let size = Int(String(decoding: rest[..<lineEnd.lowerBound], as: UTF8.self), radix: 16) else {
+                return nil
+            }
             if size == 0 { return content }
             guard rest.distance(from: lineEnd.upperBound, to: rest.endIndex) >= size + 2 else { return nil }
             let chunkEnd = rest.index(lineEnd.upperBound, offsetBy: size)

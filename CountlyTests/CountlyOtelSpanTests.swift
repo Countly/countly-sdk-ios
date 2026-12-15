@@ -62,7 +62,7 @@ final class CountlyOtelSpanTests: CountlyOtelTestCase {
         startOtel()
         let kinds: [(CLYOtelSpanKind, Int)] = [
             (.internal, 1), (.server, 2), (.client, 3), (.producer, 4), (.consumer, 5),
-            (CLYOtelSpanKind(rawValue: "CLIENT"), 3), (CLYOtelSpanKind(rawValue: "unknown"), 1),
+            (CLYOtelSpanKind(rawValue: "CLIENT"), 3), (CLYOtelSpanKind(rawValue: "unknown"), 1)
         ]
         for (kind, _) in kinds { startSpan(kind.rawValue) { $0.kind = kind }.end() }
         waitForFlush()
@@ -141,7 +141,9 @@ final class CountlyOtelSpanTests: CountlyOtelTestCase {
         waitForFlush()
 
         let attributes = try self.span("span").attributes
-        XCTAssertEqual(Set(attributes.keys), ["initial", "replaced", "text", "integer", "big", "double", "boolean", "list", "map", "more"])
+        XCTAssertEqual(
+            Set(attributes.keys),
+            ["initial", "replaced", "text", "integer", "big", "double", "boolean", "list", "map", "more"])
         XCTAssertEqual(attributes["initial"] as? String, "yes")
         XCTAssertEqual(attributes["replaced"] as? Int, 2)
         XCTAssertEqual(attributes["text"] as? String, "a")
@@ -249,30 +251,41 @@ final class CountlyOtelSpanTests: CountlyOtelTestCase {
             XCTAssertEqual(event["name"] as? String, "exception")
             return CountlyOtelTestCase.plain(event["attributes"])
         }
-        XCTAssertEqual(try event("exception") as? [String: String], ["exception.type": "NSRangeException", "exception.message": "index 5"])
-        XCTAssertEqual(try event("error") as? [String: String], ["exception.type": "shop:7", "exception.message": "Out of stock"])
+        XCTAssertEqual(
+            try event("exception") as? [String: String],
+            ["exception.type": "NSRangeException", "exception.message": "index 5"])
+        XCTAssertEqual(
+            try event("error") as? [String: String], ["exception.type": "shop:7", "exception.message": "Out of stock"])
         XCTAssertEqual(try span("exception")["status"] as? NSDictionary, ["code": 2, "message": "index 5"])
         XCTAssertEqual(try span("error")["status"] as? NSDictionary, ["code": 2, "message": "Out of stock"])
     }
 
     func test_status_followsTheOrderOfOpenTelemetry() throws {
         startOtel()
-        let cases: [(String, [(CLYOtelStatus, String?)], NSDictionary)] = [
-            ("ok", [(.ok, "not kept")], ["code": 1]),
-            ("error", [(.error, "why")], ["code": 2, "message": "why"]),
-            ("ok stays", [(.ok, nil), (.error, "late")], ["code": 1]),
-            ("ok after error", [(.error, "why"), (.ok, nil)], ["code": 1]),
-            ("unset changes nothing", [(.error, "why"), (.unset, nil)], ["code": 2, "message": "why"]),
-            ("unknown changes nothing", [(CLYOtelStatus(rawValue: "weird"), nil)], [:]),
+        struct Case {
+            let name: String
+            let statuses: [(CLYOtelStatus, String?)]
+            let expected: NSDictionary
+        }
+        let why: NSDictionary = ["code": 2, "message": "why"]
+        let cases = [
+            Case(name: "ok", statuses: [(.ok, "not kept")], expected: ["code": 1]),
+            Case(name: "error", statuses: [(.error, "why")], expected: why),
+            Case(name: "ok stays", statuses: [(.ok, nil), (.error, "late")], expected: ["code": 1]),
+            Case(name: "ok after error", statuses: [(.error, "why"), (.ok, nil)], expected: ["code": 1]),
+            Case(name: "unset changes nothing", statuses: [(.error, "why"), (.unset, nil)], expected: why),
+            Case(name: "unknown changes nothing", statuses: [(CLYOtelStatus(rawValue: "weird"), nil)], expected: [:])
         ]
-        for (name, statuses, _) in cases {
-            let span = otel.startSpan(name)
-            for (status, message) in statuses { span.setStatus(status, message: message) }
+        for item in cases {
+            let span = otel.startSpan(item.name)
+            for (status, message) in item.statuses { span.setStatus(status, message: message) }
             span.end()
             span.setStatus(.error)
         }
         waitForFlush()
-        for (name, _, expected) in cases { XCTAssertEqual(try span(name)["status"] as? NSDictionary, expected, name) }
+        for item in cases {
+            XCTAssertEqual(try span(item.name)["status"] as? NSDictionary, item.expected, item.name)
+        }
     }
 
     func test_endedTwice_isSentOnce() {
@@ -373,7 +386,9 @@ final class CountlyOtelSpanTests: CountlyOtelTestCase {
         otel.reportTrace(
             "/api/cart", type: "network", startTimeMs: 1_700_000_000_000, endTimeMs: 1_700_000_000_120,
             metrics: ["response_time": 120, "response_code": 200], attributes: ["region": "eu"])
-        otel.reportTrace("render", type: "device", startTimeMs: 1_700_000_000_000, endTimeMs: 1_700_000_000_005, metrics: nil, attributes: nil)
+        otel.reportTrace(
+            "render", type: "device", startTimeMs: 1_700_000_000_000, endTimeMs: 1_700_000_000_005, metrics: nil,
+            attributes: nil)
         otel.reportTrace("backwards", type: "device", startTimeMs: 10, endTimeMs: 5, metrics: nil, attributes: nil)
         waitForFlush()
 
@@ -410,7 +425,9 @@ final class CountlyOtelSpanTests: CountlyOtelTestCase {
         XCTAssertEqual(Set(ids).count, 400)
         let sharedSpans = spans.filter { $0.name == "shared" }
         XCTAssertEqual(sharedSpans.count, 1)
-        XCTAssertEqual(sharedSpans.first?.attributes as? [String: Int], Dictionary(uniqueKeysWithValues: (0..<8).map { ("\($0)", 49) }))
+        XCTAssertEqual(
+            sharedSpans.first?.attributes as? [String: Int],
+            Dictionary(uniqueKeysWithValues: (0..<8).map { ("\($0)", 49) }))
     }
 
     func test_loggerThatCallsBack_doesNotDeadlock() {

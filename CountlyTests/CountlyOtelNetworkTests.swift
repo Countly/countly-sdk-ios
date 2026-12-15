@@ -64,13 +64,20 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
         XCTAssertEqual(spans.count, count, file: file, line: line)
     }
 
+    /// What a completion handler got.
+    private struct Answer {
+        var data: Data?
+        var response: HTTPURLResponse?
+        var error: Error?
+    }
+
     /// Runs a request with a completion handler and returns what the handler got.
     @discardableResult
-    private func get(_ url: URL, with session: URLSession? = nil) -> (data: Data?, response: HTTPURLResponse?, error: Error?) {
-        var result: (Data?, HTTPURLResponse?, Error?) = (nil, nil, nil)
+    private func get(_ url: URL, with session: URLSession? = nil) -> Answer {
+        var result = Answer()
         let completed = expectation(description: "completion handler")
         (session ?? self.session).dataTask(with: url) { data, response, error in
-            result = (data, response as? HTTPURLResponse, error)
+            result = Answer(data: data, response: response as? HTTPURLResponse, error: error)
             completed.fulfill()
         }.resume()
         wait(for: [completed], timeout: TestUtils.asyncTimeout)
@@ -92,7 +99,9 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
         XCTAssertEqual((span["status"] as? [String: Any])?.count, 0)
         XCTAssertNil(span["parentSpanId"])
         let attributes = span.attributes
-        XCTAssertEqual(Set(attributes.keys), ["http.request.method", "http.response.status_code", "url.full", "server.address", "server.port"])
+        XCTAssertEqual(
+            Set(attributes.keys),
+            ["http.request.method", "http.response.status_code", "url.full", "server.address", "server.port"])
         XCTAssertEqual(attributes["http.request.method"] as? String, "GET")
         XCTAssertEqual(attributes["http.response.status_code"] as? Int, 200)
         XCTAssertEqual(attributes["url.full"] as? String, api.url + "/cart?page=2&token=REDACTED")
@@ -161,7 +170,10 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
 
         private func record(_ call: String) { lock.withLock { storedCalls.append(call) } }
 
-        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        func urlSession(
+            _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+            completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+        ) {
             record("response")
             completionHandler(.allow)
         }
@@ -169,11 +181,17 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
             self.data += data
             if !calls.contains("data") { record("data") }
         }
-        func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+            totalBytesExpectedToSend: Int64
+        ) {
             if totalBytesSent == totalBytesExpectedToSend { record("sent") }
         }
-        func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) { record("metrics") }
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics)
+        { record("metrics") }
+        func urlSession(
+            _ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL
+        ) {
             data = (try? Data(contentsOf: location)) ?? Data()
             record("file")
         }
@@ -211,13 +229,18 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
         let callbacksWithoutTelemetry = try callbacks()
         XCTAssertEqual(
             callbacksWithoutTelemetry,
-            [["complete", "data", "metrics", "response"], ["complete", "data", "metrics", "response", "sent"], ["complete", "file", "metrics"]])
+            [
+                ["complete", "data", "metrics", "response"], ["complete", "data", "metrics", "response", "sent"],
+                ["complete", "file", "metrics"]
+            ])
         startNetworkOtel()
         XCTAssertEqual(try callbacks(), callbacksWithoutTelemetry)
         XCTAssertEqual(api.requests(to: "/upload").map(\.body.count), [2000, 2000])
 
         waitForSpans(3)
-        XCTAssertEqual(Set(spans.compactMap { $0.attributes["url.full"] as? String }), Set(["/data", "/upload", "/file"].map { api.url + $0 }))
+        XCTAssertEqual(
+            Set(spans.compactMap { $0.attributes["url.full"] as? String }),
+            Set(["/data", "/upload", "/file"].map { api.url + $0 }))
         XCTAssertEqual(spans.compactMap(\.name).sorted(), ["GET", "GET", "PUT"])
     }
 
@@ -257,7 +280,9 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
     func test_asyncMethods_areRecordedAndKeepTheirDelegate() async throws {
         final class TaskDelegate: NSObject, URLSessionTaskDelegate {
             let metricsCollected = XCTestExpectation(description: "task delegate gets the metrics")
-            func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) { metricsCollected.fulfill() }
+            func urlSession(
+                _ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics
+            ) { metricsCollected.fulfill() }
         }
         api.handler = { _ in .init(body: Data("hello".utf8)) }
         startNetworkOtel()
@@ -302,11 +327,18 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
         final class Delegate: NSObject, URLSessionDataDelegate, URLSessionDownloadDelegate {
             let completed = XCTestExpectation(description: "download completes")
             var content: Data?
-            func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            func urlSession(
+                _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+            ) {
                 completionHandler(.becomeDownload)
             }
-            func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didBecome downloadTask: URLSessionDownloadTask) {}
-            func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+            func urlSession(
+                _ session: URLSession, dataTask: URLSessionDataTask, didBecome downloadTask: URLSessionDownloadTask
+            ) {}
+            func urlSession(
+                _ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL
+            ) {
                 content = try? Data(contentsOf: location)
                 completed.fulfill()
             }
@@ -414,11 +446,11 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
 
     /// Runs a request object with a completion handler.
     @discardableResult
-    private func get(_ request: URLRequest) -> (data: Data?, response: HTTPURLResponse?, error: Error?) {
-        var result: (Data?, HTTPURLResponse?, Error?) = (nil, nil, nil)
+    private func get(_ request: URLRequest) -> Answer {
+        var result = Answer()
         let completed = expectation(description: "completion handler")
         session.dataTask(with: request) { data, response, error in
-            result = (data, response as? HTTPURLResponse, error)
+            result = Answer(data: data, response: response as? HTTPURLResponse, error: error)
             completed.fulfill()
         }.resume()
         wait(for: [completed], timeout: TestUtils.asyncTimeout)
@@ -431,11 +463,15 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
         startNetworkOtel()
         let start = Int64(Date().timeIntervalSince1970 * 1000)
         XCTAssertEqual(get(try url("/api")).response?.statusCode, 200)
-        Countly.sharedInstance().recordNetworkTrace("/api", requestPayloadSize: 0, responsePayloadSize: 2, responseStatusCode: 200, startTime: start, endTime: start + 5)
+        Countly.sharedInstance().recordNetworkTrace(
+            "/api", requestPayloadSize: 0, responsePayloadSize: 2, responseStatusCode: 200, startTime: start,
+            endTime: start + 5)
         waitForSpans(1)
 
         func apmRequests() -> [CountlyOtelTestServer.Request] {
-            server.requests(to: "/i").filter { $0.path.contains("apm=") || String(decoding: $0.body, as: UTF8.self).contains("apm=") }
+            server.requests(to: "/i").filter {
+                $0.path.contains("apm=") || String(decoding: $0.body, as: UTF8.self).contains("apm=")
+            }
         }
         assertEventually("the legacy trace") { apmRequests().count == 1 }
         waitForFlush()
@@ -479,7 +515,9 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
         let sent = spans.map { "00-\($0["traceId"] ?? "")-\($0["spanId"] ?? "")-01" }
         XCTAssertEqual(Set(headers), Set(sent))
         XCTAssertEqual(headers.count, 6)
-        XCTAssertEqual(api.requests(to: "/upload").map(\.body), Array(repeating: Data("body".utf8), count: 2), "the body survives the new header")
+        XCTAssertEqual(
+            api.requests(to: "/upload").map(\.body), Array(repeating: Data("body".utf8), count: 2),
+            "the body survives the new header")
     }
 
     func test_traceHeaderOfTheApp_isKeptAndJoined() throws {

@@ -33,7 +33,10 @@ class CountlyOtelTestCase: CountlyBaseTestCase {
     // MARK: - Start
 
     /// Starts the SDK without sessions and health checks, so its requests do not mix with those of a test.
-    func startCountly(deviceID: String = "device-1", requiresConsent: Bool = false, consents: [CLYConsent]? = nil, customize: (CountlyConfig) -> Void = { _ in }) {
+    func startCountly(
+        deviceID: String = "device-1", requiresConsent: Bool = false, consents: [CLYConsent]? = nil,
+        customize: (CountlyConfig) -> Void = { _ in }
+    ) {
         let config = createBaseConfig()
         config.features = []
         config.deviceID = deviceID
@@ -62,7 +65,8 @@ class CountlyOtelTestCase: CountlyBaseTestCase {
         otel.start(with: config)
     }
 
-    /// Stops telemetry and waits until it is done with the SDK, which it sends what waits with on another thread. The SDK can be halted only after that.
+    /// Stops telemetry and waits until it is done with the SDK, which it sends what waits with on another thread. The
+    /// SDK can be halted only after that.
     func stopOtelAndWait() {
         let engine = CLYOtelRunningEngine()
         otel.stop()
@@ -82,8 +86,13 @@ class CountlyOtelTestCase: CountlyBaseTestCase {
     }
 
     /// Fails unless the condition holds before the timeout.
-    func assertEventually(_ description: String, timeout: TimeInterval = TestUtils.asyncTimeout, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) {
-        XCTAssertTrue(TestUtils.waitUntil(description, timeout: timeout, condition), "Timed out waiting for: \(description)", file: file, line: line)
+    func assertEventually(
+        _ description: String, timeout: TimeInterval = TestUtils.asyncTimeout, file: StaticString = #filePath,
+        line: UInt = #line, _ condition: () -> Bool
+    ) {
+        XCTAssertTrue(
+            TestUtils.waitUntil(description, timeout: timeout, condition), "Timed out waiting for: \(description)",
+            file: file, line: line)
     }
 
     // MARK: - What the server got
@@ -107,21 +116,28 @@ class CountlyOtelTestCase: CountlyBaseTestCase {
     var metrics: [Received] { received(metricRequests, "resourceMetrics", "scopeMetrics", "metrics") }
     var logs: [Received] { received(logRequests, "resourceLogs", "scopeLogs", "logRecords") }
 
-    private func received(_ requests: [CountlyOtelTestServer.Request], _ resourceKey: String, _ scopeKey: String, _ recordKey: String) -> [Received] {
+    private func received(
+        _ requests: [CountlyOtelTestServer.Request], _ resourceKey: String, _ scopeKey: String, _ recordKey: String
+    ) -> [Received] {
         requests.flatMap { request in
             (request.json[resourceKey] as? [[String: Any]] ?? []).flatMap { resource -> [Received] in
                 let attributes = Self.plain((resource["resource"] as? [String: Any])?["attributes"])
                 let scopes = resource[scopeKey] as? [[String: Any]] ?? []
-                return scopes.flatMap { $0[recordKey] as? [[String: Any]] ?? [] }.map { Received(record: $0, resource: attributes) }
+                return scopes.flatMap { $0[recordKey] as? [[String: Any]] ?? [] }.map {
+                    Received(record: $0, resource: attributes)
+                }
             }
         }
     }
 
-    /// OTLP attributes as a dictionary of plain values: an integer as Int, which fails to read when it did not travel as a string.
+    /// OTLP attributes as a dictionary of plain values: an integer as Int, which fails to read when it did not travel
+    /// as a string.
     static func plain(_ attributes: Any?) -> [String: Any] {
         var result: [String: Any] = [:]
         for attribute in attributes as? [[String: Any]] ?? [] {
-            guard let key = attribute["key"] as? String, let value = attribute["value"] as? [String: Any] else { continue }
+            guard let key = attribute["key"] as? String, let value = attribute["value"] as? [String: Any] else {
+                continue
+            }
             result[key] = plainValue(value)
         }
         return result

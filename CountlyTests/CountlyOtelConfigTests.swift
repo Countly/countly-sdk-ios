@@ -160,7 +160,9 @@ final class CountlyOtelConfigTests: CountlyOtelTestCase {
 
     func test_resource_describesTheAppAndNeverHoldsTheAppKey() {
         startCountly()
-        startOtel { $0.resourceAttributes = ["deployment.environment.name": "test", "service.namespace": "shop", "build": 7] }
+        startOtel {
+            $0.resourceAttributes = ["deployment.environment.name": "test", "service.namespace": "shop", "build": 7]
+        }
         otel.startSpan("span").end()
         otel.recordMetric("metric", value: 1)
         otel.emitLog("log")
@@ -190,7 +192,7 @@ final class CountlyOtelConfigTests: CountlyOtelTestCase {
         startOtel {
             $0.resourceAttributes = [
                 "service.name": "checkout", "service.version": "9", "device.id": "fake",
-                "telemetry.sdk.name": "fake", "telemetry.sdk.version": "fake", "telemetry.sdk.language": "fake",
+                "telemetry.sdk.name": "fake", "telemetry.sdk.version": "fake", "telemetry.sdk.language": "fake"
             ]
         }
         otel.startSpan("span").end()
@@ -230,7 +232,9 @@ final class CountlyOtelConfigTests: CountlyOtelTestCase {
         otel.recordMetric("metric", value: 1)
         otel.emitLog("log")
         waitForFlush()
-        XCTAssertEqual(Set(collector.requests(to: "/").map(\.path)), ["/collect/v1/traces", "/collect/v1/metrics", "/collect/v1/logs"])
+        XCTAssertEqual(
+            Set(collector.requests(to: "/").map(\.path)),
+            ["/collect/v1/traces", "/collect/v1/metrics", "/collect/v1/logs"])
         for request in collector.requests(to: "/") {
             XCTAssertNil(request.headers["x-countly-app-key"])
             XCTAssertEqual(request.headers["authorization"], "Bearer abc")
