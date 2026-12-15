@@ -91,7 +91,7 @@ jobs:
         run: sudo xcode-select -switch /Applications/Xcode_${{ matrix.env.xcode }}.app
 
       - name: Build for the sdk ${{ matrix.env.sdk }} on macOS ${{ matrix.env.os_version }}
-        run: xcodebuild -project Countly.xcodeproj build -sdk ${{ matrix.env.sdk }}
+        run: xcodebuild -project Countly.xcodeproj -target Countly -target CountlyOtel build -sdk ${{ matrix.env.sdk }}
 
   # The CountlyTests bundle on the iOS simulator, for pull requests, pushes to master and staging,
   # and manual runs. The suite is also run locally across all five platforms before a merge.
