@@ -776,8 +776,14 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
     func test_contentEvents_keepTheDurationThePageSent() {
         startSDKWithFailingNetwork()
 
+        let events = [
+            #"{"key":"[CLY]_content_interacted","dur":12,"segmentation":{"dismissed":1}}"#,
+            #"{"key":"[CLY]_survey","dur":7.5,"sg":{"answered":1}}"#,
+            #"{"key":"[CLY]_content_shown","segmentation":{"a":1}}"#,
+            #"{"key":"negative_duration","dur":-3,"sg":{"b":1}}"#
+        ]
         let webViewManager = CountlyWebViewManager()
-        webViewManager.recordEvents(withJSONString: #"[{"key":"[CLY]_content_interacted","dur":12,"segmentation":{"dismissed":1}},{"key":"[CLY]_survey","dur":7.5,"sg":{"answered":1}},{"key":"[CLY]_content_shown","segmentation":{"a":1}},{"key":"negative_duration","dur":-3,"sg":{"b":1}}]"#)
+        webViewManager.recordEvents(withJSONString: "[" + events.joined(separator: ",") + "]")
 
         XCTAssertEqual(12, lastEventDuration("[CLY]_content_interacted"))
         XCTAssertEqual(7.5, lastEventDuration("[CLY]_survey"))
