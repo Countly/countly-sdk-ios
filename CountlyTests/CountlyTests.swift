@@ -686,3 +686,40 @@ class CountlyTests: CountlyBaseTestCase {
 
 
 
+
+#if os(iOS) || os(visionOS)
+/// Which widget presentNPS, presentSurvey and presentRating show for a given name, ID or tag.
+class CountlyFeedbackWidgetChoiceTests: XCTestCase {
+
+    func test_widgetChoice_takesTheIDMatch_beforeAWidgetWithThatName() {
+        let byName = MockFeedbackWidget(id: "w2", type: .NPS, name: "w1")
+        let byID = MockFeedbackWidget(id: "w1", type: .NPS, name: "Checkout NPS")
+        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [byName, byID], matching: "w1")?.id, "w1")
+    }
+
+    func test_widgetChoice_takesTheNameMatch_beforeAWidgetWithThatTag() {
+        let byTag = MockFeedbackWidget(id: "w1", type: .NPS, name: "Home NPS", tags: ["Checkout NPS"])
+        let byName = MockFeedbackWidget(id: "w2", type: .NPS, name: "Checkout NPS")
+        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [byTag, byName], matching: "Checkout NPS")?.id, "w2")
+    }
+
+    func test_widgetChoice_takesTheFirstWidgetWithThatTag() {
+        let untagged = MockFeedbackWidget(id: "w1", type: .NPS, name: "Home NPS")
+        let tagged = MockFeedbackWidget(id: "w2", type: .NPS, name: "Checkout NPS", tags: ["checkout"])
+        let alsoTagged = MockFeedbackWidget(id: "w3", type: .NPS, name: "Cart NPS", tags: ["checkout"])
+        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [untagged, tagged, alsoTagged], matching: "checkout")?.id, "w2")
+    }
+
+    func test_widgetChoice_givesNoWidget_whenNoWidgetMatches() {
+        let widget = MockFeedbackWidget(id: "w1", type: .NPS, name: "Home NPS", tags: ["home"])
+        XCTAssertNil(CountlyFeedbacksInternal.widget(in: [widget], matching: "Checkout NPS"))
+    }
+
+    func test_widgetChoice_givesTheFirstWidget_whenNoNameIDOrTagIsGiven() {
+        let first = MockFeedbackWidget(id: "w1", type: .NPS, name: "Home NPS")
+        let second = MockFeedbackWidget(id: "w2", type: .NPS, name: "Checkout NPS")
+        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [first, second], matching: nil)?.id, "w1")
+        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [first, second], matching: "")?.id, "w1")
+    }
+}
+#endif

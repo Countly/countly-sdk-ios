@@ -881,6 +881,16 @@ static const NSTimeInterval kCLYContentShownDeadline = 60.0;
     return YES;
 }
 
+/// The duration a content event carries, in seconds: its "dur" value when that is a finite, non-negative number, otherwise 0.
+- (NSTimeInterval)durationOfContentEvent:(NSDictionary *)event {
+    id dur = event[@"dur"];
+    if (![dur isKindOfClass:NSNumber.class])
+        return 0;
+
+    double seconds = [dur doubleValue];
+    return isfinite(seconds) && seconds >= 0 ? seconds : 0;
+}
+
 - (void)recordEventsWithJSONString:(NSString *)jsonString {
     // The value is already percent-decoded by parseQueryString; use it directly.
     NSString *decodedString = jsonString;
@@ -932,7 +942,7 @@ static const NSTimeInterval kCLYContentShownDeadline = 60.0;
 
             CLY_LOG_D(@"%s recording a content event, key: [%@], segmentation: [%@]", __FUNCTION__, key, [Countly.sharedInstance loggableSegmentation:segmentation eventKey:key]);
 
-            [Countly.sharedInstance recordEventInternal:key segmentation:[CountlyContentBuilderInternal.sharedInstance mergeGlobalContentSegmentationInto:segmentation] count:1 sum:0 duration:0];
+            [Countly.sharedInstance recordEventInternal:key segmentation:[CountlyContentBuilderInternal.sharedInstance mergeGlobalContentSegmentationInto:segmentation] count:1 sum:0 duration:[self durationOfContentEvent:event]];
     }
 
     if (skippedCount) {

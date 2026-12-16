@@ -14,16 +14,24 @@ import Countly
 class MockFeedbackWidget: CountlyFeedbackWidget {
     private let _id: String
     private let _type: CLYFeedbackWidgetType
+    private let _name: String
+    private let _tags: [String]
 
     override var id: String { return _id }
     override var type: CLYFeedbackWidgetType { return _type }
+    override var name: String { return _name }
+    override var tags: [String] { return _tags }
 
     init(
         id: String,
-        type: CLYFeedbackWidgetType
+        type: CLYFeedbackWidgetType,
+        name: String = "",
+        tags: [String] = []
     ) {
         self._id = id
         self._type = type
+        self._name = name
+        self._tags = tags
         super.init()
     }
 }
