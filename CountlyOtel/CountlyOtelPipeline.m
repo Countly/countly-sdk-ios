@@ -440,7 +440,8 @@
 /// Sends the next batch after a delay, unless the timer already goes off earlier.
 - (void)wakeAfter:(NSTimeInterval)delay
 {
-    uint64_t end = CLYOtelMonotonicNow() + (uint64_t)(delay * NSEC_PER_SEC);
+    // the timer stands still while the device sleeps, so its end is told by a clock that does too
+    uint64_t end = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + (uint64_t)(delay * NSEC_PER_SEC);
     if (_timer && _timerEnd <= end)
         return;
 
