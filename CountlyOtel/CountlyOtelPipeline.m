@@ -280,9 +280,9 @@
         return;
     }
 
-    if (!_host.isNetworkingEnabled)
+    if (!_host.isNetworkingEnabled || _host.isDeviceIDTemporary)
     {
-        CLY_LOG_D(@"%s not sending, networking is turned off in SDK behavior settings, signal: [%@]", __FUNCTION__, self.path);
+        CLY_LOG_D(@"%s not sending, networking is turned off in SDK behavior settings or the device ID is temporary, signal: [%@]", __FUNCTION__, self.path);
         [self allowNextSend];
         if (_batch || self.hasWaiting)
             [self wakeAfter:self.exportDelay];

@@ -207,17 +207,51 @@ final class CountlyOtelConsentTests: CountlyOtelTestCase {
         XCTAssertEqual(deviceIDs, ["two": "second"])
     }
 
-    func test_temporaryDeviceID_isNotSent() {
+    func test_temporaryDeviceID_holdsEverythingAndGivesItTheIDThatFollows() {
         startCountly(deviceID: CLYTemporaryDeviceID)
         startOtel()
         otel.startSpan("temporary").end()
+        otel.emitLog("temporary")
+        otel.recordMetric("temporary", value: 1)
+        waitForFlush()
+        XCTAssertEqual(telemetryRequests.count, 0, "nothing leaves the device in this mode")
         Countly.sharedInstance().setID("real")
         otel.startSpan("real").end()
+        waitForFlush()
         Countly.sharedInstance().enableTemporaryDeviceIDMode()
         otel.startSpan("temporary again").end()
         waitForFlush()
-        XCTAssertEqual(deviceIDs, ["temporary": "none", "real": "real", "temporary again": "none"])
+        XCTAssertEqual(deviceIDs, ["temporary": "real", "real": "real"])
+        XCTAssertEqual((logs + metrics).map { $0.resource["device.id"] as? String }, ["real", "real"])
+        Countly.sharedInstance().setID("next")
+        waitForFlush()
+        XCTAssertEqual(deviceIDs, ["temporary": "real", "real": "real", "temporary again": "next"])
         XCTAssertFalse(traceRequests.contains { "\($0.json)".contains(CLYTemporaryDeviceID) })
+    }
+
+    /// Hands the logs of the SDK to telemetry, as an app that collects them does.
+    private final class Forwarder: NSObject, CountlyLoggerDelegate {
+        func internalLog(_ log: String, with level: CLYInternalLogLevel) {
+            CountlyOtel.sharedInstance().emitLog(log)
+        }
+    }
+
+    func test_loggerThatCallsTelemetryDuringTheStart_doesNotHangIt() {
+        startOtel()
+        let forwarder = Forwarder()
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        config.disableHealthCheck = true
+        config.loggerDelegate = forwarder
+        let started = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            Countly.sharedInstance().start(with: config)
+            started.signal()
+        }
+        // a start that hangs holds a lock every later test needs, so it ends the run here
+        precondition(started.wait(timeout: .now() + 30) == .success, "Countly.start did not return")
+        XCTAssertTrue(otel.isActive())
+        CountlyCommon.sharedInstance().loggerDelegate = nil
     }
 
     // MARK: - App key and halt
@@ -244,31 +278,6 @@ final class CountlyOtelConsentTests: CountlyOtelTestCase {
 
     func test_newAppKey_isUsedForWhatIsRecordedAfterIt() {
         startCountly()
-    /// Hands the logs of the SDK to telemetry, as an app that collects them does.
-    private final class Forwarder: NSObject, CountlyLoggerDelegate {
-        func internalLog(_ log: String, with level: CLYInternalLogLevel) {
-            CountlyOtel.sharedInstance().emitLog(log)
-        }
-    }
-
-    func test_loggerThatCallsTelemetryDuringTheStart_doesNotHangIt() {
-        startOtel()
-        let forwarder = Forwarder()
-        let config = createBaseConfig()
-        config.manualSessionHandling = true
-        config.disableHealthCheck = true
-        config.loggerDelegate = forwarder
-        let started = DispatchSemaphore(value: 0)
-        Thread.detachNewThread {
-            Countly.sharedInstance().start(with: config)
-            started.signal()
-        }
-        // a start that hangs holds a lock every later test needs, so it ends the run here
-        precondition(started.wait(timeout: .now() + 30) == .success, "Countly.start did not return")
-        XCTAssertTrue(otel.isActive())
-        CountlyCommon.sharedInstance().loggerDelegate = nil
-    }
-
         startOtel()
         otel.startSpan("old").end()
         Countly.sharedInstance().setNewAppKey("newkey")

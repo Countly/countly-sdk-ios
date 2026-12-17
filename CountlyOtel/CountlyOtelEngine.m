@@ -331,7 +331,7 @@
 {
     dispatch_async(_queue, ^{
         CountlyOtelOwner* owner = self->_hasReadStoredException ? nil : self.currentOwner;
-        if (!owner)
+        if (!owner.deviceID)
             return;
 
         self->_hasReadStoredException = YES;
@@ -348,7 +348,7 @@
         }
 
         CLY_LOG_D(@"%s sending the exception that ended an earlier launch", __FUNCTION__);
-        CountlyOtelOwner* earlierOwner = [owner ownerWithDeviceID:stored.deviceID appVersion:stored.appVersion];
+        CountlyOtelOwner* earlierOwner = [owner ownerWithDeviceID:stored.deviceID ?: owner.deviceID appVersion:stored.appVersion];
         [self->_logs addRecord:stored.log owner:earlierOwner finishedHandler:^{ [CountlyOtelExceptionCapture removeStoredException]; }];
         // an app that ends soon after its start again would never reach the export delay
         [self->_logs sendWaiting];

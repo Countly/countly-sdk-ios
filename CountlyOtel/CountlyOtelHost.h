@@ -9,14 +9,14 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /**
- * Who a record belongs to: the app key and device ID it was recorded under, and the consent it was recorded with.
+ * Who a record belongs to: the app key and device ID it was recorded under, and the consent it was recorded with. What is recorded in temporary device ID mode gets its device ID when that mode ends.
  */
 @interface CountlyOtelOwner : NSObject
 
 /// The app key at the time of the record.
 @property (nonatomic, readonly, copy) NSString* appKey;
 /// The device ID at the time of the record, nil in temporary device ID mode.
-@property (nonatomic, readonly, copy, nullable) NSString* deviceID;
+@property (atomic, readonly, copy, nullable) NSString* deviceID;
 /// The app version at the time of the record.
 @property (nonatomic, readonly, copy, nullable) NSString* appVersion;
 /// Number of times the consent had been withdrawn at the time of the record.
@@ -51,6 +51,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Whether SDK behavior settings allow requests.
 - (BOOL)isNetworkingEnabled;
+
+- (BOOL)isDeviceIDTemporary;
 
 /// URL of the server the SDK is started with, without a slash at its end, or nil before the start.
 - (nullable NSString *)serverURL;

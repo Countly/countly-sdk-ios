@@ -10,7 +10,7 @@
 
 @interface CountlyOtelOwner ()
 @property (nonatomic, copy) NSString* appKey;
-@property (nonatomic, copy, nullable) NSString* deviceID;
+@property (atomic, copy, nullable) NSString* deviceID;
 @property (nonatomic, copy, nullable) NSString* appVersion;
 @property (nonatomic) NSUInteger consentGeneration;
 @end
@@ -46,6 +46,7 @@ static void* s_observationContext = &s_observationContext;
     // the consents of earlier users, which a later withdrawal does not end
     NSMutableIndexSet* _earlierUserGenerations;
     NSUInteger _userChangeCount;
+    NSMutableArray<CountlyOtelOwner *>* _ownersWithoutDeviceID;
 }
 
 /// Creates a host that watches the SDK from the first question on.
@@ -55,9 +56,10 @@ static void* s_observationContext = &s_observationContext;
     {
         _attachLock = NSLock.new;
         _stateLock = OS_UNFAIR_LOCK_INIT;
-    }
         _earlierUserGenerations = NSMutableIndexSet.new;
+        _ownersWithoutDeviceID = NSMutableArray.new;
         _userChangeCount = CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount;
+    }
 
     return self;
 }
@@ -120,8 +122,6 @@ static void* s_observationContext = &s_observationContext;
     return isStanding;
 }
 
-- (BOOL)isNetworkingEnabled
-{
 /// Whether a record was made with the consent of a user before the last device ID change without merge. They never withdrew it, so it still counts after the change has asked the new user again.
 - (BOOL)isRecordOfEarlierUser:(CountlyOtelOwner *)owner
 {
@@ -131,6 +131,13 @@ static void* s_observationContext = &s_observationContext;
     return isEarlier;
 }
 
+- (BOOL)isDeviceIDTemporary
+{
+    return [self attachedConsentManager] && CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary;
+}
+
+- (BOOL)isNetworkingEnabled
+{
     return CountlyServerConfig.sharedInstance.networkingEnabled;
 }
 
@@ -175,17 +182,18 @@ static void* s_observationContext = &s_observationContext;
     BOOL hadConsent = _hasConsent;
     _hasConsent = NO;
     _owner = nil;
+    BOOL hadRecords = hadConsent || _earlierUserGenerations.count;
     if (hadConsent)
         _consentGeneration++;
+    [_earlierUserGenerations removeAllIndexes];
+    [_ownersWithoutDeviceID removeAllObjects];
     os_unfair_lock_unlock(&_stateLock);
 
     void (^handler)(void) = hadRecords ? self.consentWithdrawalHandler : nil;
     if (handler)
         handler();
-    BOOL hadRecords = hadConsent || _earlierUserGenerations.count;
 }
 
-    [_earlierUserGenerations removeAllIndexes];
 /// Watches the objects of the running SDK. The caller holds the attach lock.
 - (void)attachTo:(CountlyConsentManager *)consentManager
 {
@@ -232,14 +240,6 @@ static void* s_observationContext = &s_observationContext;
     [_attachLock unlock];
 
     os_unfair_lock_lock(&_stateLock);
-    BOOL hadConsent = _hasConsent;
-    _hasConsent = consentManager.consentForPerformanceMonitoring;
-    BOOL isWithdrawn = hadConsent && !_hasConsent;
-    if (isWithdrawn)
-        _consentGeneration++;
-
-    NSString* appKey = connectionManager.appKey;
-    NSString* deviceID = deviceInfo.deviceID;
     NSUInteger userChangeCount = CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount;
     if (userChangeCount != _userChangeCount && _hasConsent)
     {
@@ -248,17 +248,34 @@ static void* s_observationContext = &s_observationContext;
     }
     _userChangeCount = userChangeCount;
 
-    BOOL hadOwner = _owner != nil;
+    BOOL hadConsent = _hasConsent;
+    _hasConsent = consentManager.consentForPerformanceMonitoring;
+    BOOL isWithdrawn = hadConsent && !_hasConsent;
+    if (isWithdrawn)
+        _consentGeneration++;
+
+    NSString* appKey = connectionManager.appKey;
+    NSString* deviceID = [deviceInfo.deviceID isEqualToString:CLYTemporaryDeviceID] ? nil : deviceInfo.deviceID;
+    if (deviceID.length)
+    {
+        for (CountlyOtelOwner* owner in _ownersWithoutDeviceID)
+            owner.deviceID = deviceID;
+        [_ownersWithoutDeviceID removeAllObjects];
+    }
+
+    BOOL hadOwner = _owner.deviceID != nil;
     _owner = nil;
     if (_hasConsent && appKey.length)
     {
         _owner = CountlyOtelOwner.new;
         _owner.appKey = appKey;
-        _owner.deviceID = [deviceID isEqualToString:CLYTemporaryDeviceID] ? nil : deviceID;
+        _owner.deviceID = deviceID;
         _owner.appVersion = CountlyDeviceInfo.appVersion;
         _owner.consentGeneration = _consentGeneration;
+        if (!deviceID.length)
+            [_ownersWithoutDeviceID addObject:_owner];
     }
-    BOOL isOwnerNew = !hadOwner && _owner;
+    BOOL isOwnerNew = !hadOwner && _owner.deviceID;
     os_unfair_lock_unlock(&_stateLock);
 
     void (^withdrawalHandler)(void) = isWithdrawn ? self.consentWithdrawalHandler : nil;
