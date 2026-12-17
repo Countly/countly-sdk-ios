@@ -128,10 +128,10 @@ static void* s_observationContext = &s_observationContext;
     return host.length ? host : nil;
 }
 
-/// The consent manager of the running SDK, watched from the first call after each start, or nil while the SDK is not started.
+/// The consent manager of the running SDK, watched from the first call after each start, or nil until the start is done. Before that the consent reads as given although it is still to be required, and the objects of the SDK that are created now would log, which can lead back here.
 - (CountlyConsentManager *)attachedConsentManager
 {
-    CountlyConsentManager* consentManager = CountlyConsentManager.sharedInstance;
+    CountlyConsentManager* consentManager = CountlyCommon.sharedInstance.hasFinishedInit ? CountlyConsentManager.sharedInstance : nil;
 
     [_attachLock lock];
     BOOL isAttached = consentManager == _consentManager;

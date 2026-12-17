@@ -229,6 +229,31 @@ final class CountlyOtelConsentTests: CountlyOtelTestCase {
 
     func test_newAppKey_isUsedForWhatIsRecordedAfterIt() {
         startCountly()
+    /// Hands the logs of the SDK to telemetry, as an app that collects them does.
+    private final class Forwarder: NSObject, CountlyLoggerDelegate {
+        func internalLog(_ log: String, with level: CLYInternalLogLevel) {
+            CountlyOtel.sharedInstance().emitLog(log)
+        }
+    }
+
+    func test_loggerThatCallsTelemetryDuringTheStart_doesNotHangIt() {
+        startOtel()
+        let forwarder = Forwarder()
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        config.disableHealthCheck = true
+        config.loggerDelegate = forwarder
+        let started = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            Countly.sharedInstance().start(with: config)
+            started.signal()
+        }
+        // a start that hangs holds a lock every later test needs, so it ends the run here
+        precondition(started.wait(timeout: .now() + 30) == .success, "Countly.start did not return")
+        XCTAssertTrue(otel.isActive())
+        CountlyCommon.sharedInstance().loggerDelegate = nil
+    }
+
         startOtel()
         otel.startSpan("old").end()
         Countly.sharedInstance().setNewAppKey("newkey")

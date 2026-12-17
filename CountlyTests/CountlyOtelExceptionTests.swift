@@ -128,6 +128,28 @@ final class CountlyOtelExceptionTests: CountlyOtelTestCase {
         assertEventually("the stored exception") { self.logs.count == 1 }
     }
 
+    /// Asks telemetry on the first log of a start, when the SDK does not yet know that consent is required.
+    private final class EarlyAsker: NSObject, CountlyLoggerDelegate {
+        private(set) var wasActive: Bool?
+        func internalLog(_ log: String, with level: CLYInternalLogLevel) {
+            wasActive = wasActive ?? CountlyOtel.sharedInstance().isActive()
+        }
+    }
+
+    func test_questionDuringAStartThatRequiresConsent_doesNotRemoveTheStoredException() {
+        startCountly(requiresConsent: true, consents: [.performanceMonitoring])
+        startCapturingOtel()
+        endWithException()
+        relaunch()
+        startCapturingOtel()
+        let asker = EarlyAsker()
+        startCountly(requiresConsent: true, consents: [.performanceMonitoring]) { $0.loggerDelegate = asker }
+        XCTAssertEqual(asker.wasActive, false)
+        XCTAssertTrue(otel.isActive())
+        assertEventually("the stored exception") { self.logs.count == 1 }
+        CountlyCommon.sharedInstance().loggerDelegate = nil
+    }
+
     func test_serverThatCannotBeReached_getsItFromALaterLaunch() {
         startCountly()
         startCapturingOtel()
