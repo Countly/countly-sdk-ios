@@ -84,6 +84,25 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
         return result
     }
 
+    // MARK: - Names
+
+    func test_name_isTheKindOfRequestAndNotTheRecord() throws {
+        let named = [
+            "/orders/7841/items?page=2": "/orders/{id}/items", "": "/", "/": "/", "/v2/cart/": "/v2/cart/",
+            "/users/3f2504e0-4f89-11d3-9a0c-0305e82c3301": "/users/{id}", "/o/5f3a9c21d4": "/o/{id}",
+            "/deadbeef": "/deadbeef", "/t/eyJhbGciOiJIUzI1NiJ9": "/t/{id}",
+            "/assets/checkout-page-v12.min.js": "/assets/checkout-page-v12.min.js",
+            "/products/garden-furniture-sale": "/products/garden-furniture-sale"
+        ]
+        for (path, name) in named {
+            XCTAssertEqual(CountlyOtelNetworkInstrumentation.pathTemplate(of: try url(path)), name, path)
+        }
+        startNetworkOtel()
+        get(try url("/orders/7841"))
+        waitForSpans(1)
+        XCTAssertEqual(spans.first?.name, "GET /orders/{id}")
+    }
+
     // MARK: - Outcomes
 
     func test_success_isAClientSpanWithTheStableAttributes() throws {
@@ -94,7 +113,7 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
         waitForSpans(1)
 
         let span = try XCTUnwrap(spans.first)
-        XCTAssertEqual(span.name, "GET")
+        XCTAssertEqual(span.name, "GET /cart")
         XCTAssertEqual(span["kind"] as? Int, 3)
         XCTAssertEqual((span["status"] as? [String: Any])?.count, 0)
         XCTAssertNil(span["parentSpanId"])
@@ -241,7 +260,7 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
         XCTAssertEqual(
             Set(spans.compactMap { $0.attributes["url.full"] as? String }),
             Set(["/data", "/upload", "/file"].map { api.url + $0 }))
-        XCTAssertEqual(spans.compactMap(\.name).sorted(), ["GET", "GET", "PUT"])
+        XCTAssertEqual(spans.compactMap(\.name).sorted(), ["GET /data", "GET /file", "PUT /upload"])
     }
 
     func test_completionHandlerTasks_ofEveryKind() throws {
@@ -539,7 +558,7 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
         parent.end()
         waitForSpans(2)
         XCTAssertEqual(api.requests(to: "/a").first?.headers["traceparent"], parent.traceparent)
-        let child = try XCTUnwrap(spans.first { $0.name == "GET" })
+        let child = try XCTUnwrap(spans.first { $0.name == "GET /a" })
         XCTAssertEqual(child["traceId"] as? String, parent.traceID)
         XCTAssertEqual(child["parentSpanId"] as? String, parent.spanID)
     }

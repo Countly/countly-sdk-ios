@@ -185,12 +185,38 @@ static char s_recorderKey;
     if (!traceparent && [self isURL:URL inTargets:engine.config.propagateTargets])
         [self addTraceHeader:context.traceparent toTask:task];
 
-    CountlyOtelSpan* span = [engine startSpan:isKnownMethod ? method : @"HTTP" options:options context:context];
+    NSString* name = [NSString stringWithFormat:@"%@ %@", isKnownMethod ? method : @"HTTP", [self pathTemplateOfURL:URL]];
+    CountlyOtelSpan* span = [engine startSpan:name options:options context:context];
     if (!span.context.isSampled)
         return;
 
     CountlyOtelTaskRecorder* recorder = [CountlyOtelTaskRecorder.alloc initWithTask:task span:span];
     objc_setAssociatedObject(task, &s_recorderKey, recorder, OBJC_ASSOCIATION_RETAIN);
+}
+
+#pragma mark - Name
+
++ (NSString *)pathTemplateOfURL:(NSURL *)URL
+{
+    static NSRegularExpression* idExpression;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // a number, a UUID, a long key that has a digit and is no file name, and a hexadecimal key that has a digit
+        NSString* pattern = @"^(?:[0-9]+|[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}|(?=.*[0-9])(?!.*\\.[A-Za-z]{1,5}$)[A-Za-z0-9_~%.-]{16,}|(?=.*[0-9])[0-9a-fA-F]{8,})$";
+        idExpression = [NSRegularExpression regularExpressionWithPattern:pattern options:0 error:nil];
+    });
+
+    NSString* path = [NSURLComponents componentsWithURL:URL resolvingAgainstBaseURL:YES].percentEncodedPath;
+    if (!path.length)
+        return @"/";
+
+    NSMutableArray<NSString *>* parts = [path componentsSeparatedByString:@"/"].mutableCopy;
+    [parts enumerateObjectsUsingBlock:^(NSString* part, NSUInteger index, BOOL* stop)
+    {
+        if ([idExpression firstMatchInString:part options:0 range:NSMakeRange(0, part.length)])
+            parts[index] = @"{id}";
+    }];
+    return [parts componentsJoinedByString:@"/"];
 }
 
 #pragma mark - Trace header

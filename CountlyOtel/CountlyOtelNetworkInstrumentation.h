@@ -17,6 +17,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// Installs the instrumentation once per process. It stays installed, and does nothing while no telemetry runs.
 + (void)install;
 
+/// The path of a URL as it is for every record of a kind, to name a span with: numbers, UUIDs and long keys in it become "{id}".
++ (NSString *)pathTemplateOfURL:(NSURL *)URL;
+
 /// Whether a configured target names the server of a URL.
 + (BOOL)isURL:(NSURL *)URL inTargets:(NSArray<NSString *> *)targets;
 
