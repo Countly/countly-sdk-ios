@@ -15,10 +15,20 @@
 @property (nonatomic) NSDictionary* JSON;
 @property (nonatomic) CountlyOtelOwner* owner;
 @property (nonatomic) NSUInteger size;
+@property (nonatomic) NSUInteger number;
 @property (nonatomic, copy) dispatch_block_t finishedHandler;
 @end
 
 @implementation CountlyOtelRecord
+@end
+
+/// A flush that waits: for every record up to the last one there was when it was asked for.
+@interface CountlyOtelFlush : NSObject
+@property (nonatomic) NSUInteger lastNumber;
+@property (nonatomic, copy, nullable) dispatch_block_t completion;
+@end
+
+@implementation CountlyOtelFlush
 @end
 
 @implementation CountlyOtelPipeline
@@ -34,6 +44,7 @@
     NSMutableArray<CountlyOtelRecord *>* _waiting;
     NSUInteger _waitingSize;
     NSUInteger _totalDropped;
+    NSUInteger _totalAdded;
     BOOL _isWakeScheduled;
     BOOL _isSendScheduled;
 
@@ -49,7 +60,7 @@
     dispatch_source_t _timer;
     uint64_t _timerEnd;
     NSUInteger _loggedDropped;
-    NSMutableArray<dispatch_block_t>* _flushCompletions;
+    NSMutableArray<CountlyOtelFlush *>* _flushes;
 }
 
 - (instancetype)initWithSignal:(CLYOtelSignal)signal config:(CountlyOtelConfig *)config host:(CountlyOtelHost *)host transport:(CountlyOtelTransport *)transport queue:(dispatch_queue_t)queue
@@ -63,7 +74,7 @@
         _queue = queue;
         _lock = OS_UNFAIR_LOCK_INIT;
         _waiting = NSMutableArray.new;
-        _flushCompletions = NSMutableArray.new;
+        _flushes = NSMutableArray.new;
     }
 
     return self;
@@ -92,6 +103,7 @@
     NSMutableArray<CountlyOtelRecord *>* dropped = nil;
 
     os_unfair_lock_lock(&_lock);
+    record.number = ++_totalAdded;
     [_waiting addObject:record];
     _waitingSize += record.size;
     while (_waiting.count > _config.maxQueueSize || (_waitingSize > _config.maxQueueBytes && _waiting.count > 1))
@@ -224,7 +236,8 @@
         self->_batch = nil;
         self->_failureCount = 0;
         self->_retryDelayEnd = 0;
-        [self sendNextBatchIgnoringRetryDelay:self->_flushCompletions.count > 0];
+        [self finishReachedFlushes];
+        [self sendNextBatchIgnoringRetryDelay:self->_flushes.count > 0];
     });
 }
 
@@ -237,10 +250,17 @@
 
 - (void)flushWithCompletion:(dispatch_block_t)completion
 {
+    CountlyOtelFlush* flush = CountlyOtelFlush.new;
+    flush.completion = completion;
+    os_unfair_lock_lock(&_lock);
+    flush.lastNumber = _totalAdded;
+    os_unfair_lock_unlock(&_lock);
+
     dispatch_async(_queue, ^{
-        if (completion)
-            [self->_flushCompletions addObject:completion];
-        [self sendNextBatchIgnoringRetryDelay:YES];
+        [self->_flushes addObject:flush];
+        [self finishReachedFlushes];
+        if (self->_flushes.count)
+            [self sendNextBatchIgnoringRetryDelay:YES];
     });
 }
 
@@ -252,13 +272,34 @@
     });
 }
 
-/// Calls the completions of the flushes that wait.
+/// Ends every flush that waits, as nothing more can be sent for now.
 - (void)finishFlushes
 {
-    NSArray<dispatch_block_t>* completions = _flushCompletions.copy;
-    [_flushCompletions removeAllObjects];
-    for (dispatch_block_t completion in completions)
-        completion();
+    [self finishFlushesUpTo:NSUIntegerMax];
+}
+
+/// Ends the flushes whose records have all left. What was recorded after a flush was asked for does not hold it up, so an app that keeps recording does not keep it sending.
+- (void)finishReachedFlushes
+{
+    os_unfair_lock_lock(&_lock);
+    CountlyOtelRecord* oldest = _batch.firstObject ?: _waiting.firstObject;
+    NSUInteger lastGone = oldest ? oldest.number - 1 : _totalAdded;
+    os_unfair_lock_unlock(&_lock);
+    [self finishFlushesUpTo:lastGone];
+}
+
+/// Ends the flushes that wait for no record after the given one.
+- (void)finishFlushesUpTo:(NSUInteger)number
+{
+    for (CountlyOtelFlush* flush in _flushes.copy)
+    {
+        if (flush.lastNumber > number)
+            continue;
+
+        [_flushes removeObject:flush];
+        if (flush.completion)
+            flush.completion();
+    }
 }
 
 /// Sends the failed batch again, or the next one, unless a request is on its way or a delay has to pass first.
@@ -368,8 +409,9 @@
         BOOL hasWaiting = _waiting.count > 0;
         os_unfair_lock_unlock(&_lock);
 
-        if (isFull || _flushCompletions.count || (isNextSendDue && hasWaiting))
-            [self sendNextBatchIgnoringRetryDelay:_flushCompletions.count > 0];
+        [self finishReachedFlushes];
+        if (isFull || _flushes.count || (isNextSendDue && hasWaiting))
+            [self sendNextBatchIgnoringRetryDelay:_flushes.count > 0];
         else if (hasWaiting)
             [self wakeAfter:self.exportDelay];
         return;

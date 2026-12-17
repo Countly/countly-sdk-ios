@@ -60,6 +60,45 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
         XCTAssertEqual(batches.flatMap { $0 }, (0..<1100).map(String.init))
     }
 
+    func test_flush_endsWhileTheAppKeepsRecordingAndSendsNoMoreThanItWasAskedFor() {
+        server.handler = { _ in .init(delay: 0.05) }
+        startCountly()
+        startOtel()
+        otel.emitLog("before the flush")
+        let isRecording = NSLock()
+        isRecording.lock()
+        Thread.detachNewThread {
+            while !isRecording.try() {
+                CountlyOtel.sharedInstance().emitLog("later")
+                usleep(5_000)
+            }
+        }
+        waitForFlush()
+        isRecording.unlock()
+        XCTAssertEqual(logs.first?["body"] as? [String: String], ["stringValue": "before the flush"])
+        XCTAssertLessThan(logRequests.count, 4)
+    }
+
+    /// Hands the logs of the SDK to telemetry, as an app that collects them does.
+    private final class Forwarder: NSObject, CountlyLoggerDelegate {
+        func internalLog(_ log: String, with level: CLYInternalLogLevel) {
+            CountlyOtel.sharedInstance().emitLog(log)
+        }
+    }
+
+    func test_flushWithTheLogsOfTheSDKForwarded_doesNotFeedItself() {
+        startCountly()
+        startOtel()
+        let forwarder = Forwarder()
+        CountlyCommon.sharedInstance().loggerDelegate = forwarder
+        otel.emitLog("one")
+        waitForFlush()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        CountlyCommon.sharedInstance().loggerDelegate = nil
+        XCTAssertLessThan(telemetryRequests.count, 5)
+    }
+
+    func test_limitsOfTheRecords_leaveTheResourceWhole() {
     func test_batchSize_cannotBeMoreThanTheQueueHolds() {
         startCountly()
         startOtel {
