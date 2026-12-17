@@ -7,7 +7,7 @@
 #import "CountlyOtelScreenInstrumentation.h"
 #import "CountlyOtelEncoding.h"
 
-static NSString* const kCountlyOtelScreenSpan = @"screen_load";
+static NSString* const kCountlyOtelScreenSpan = @"screen_change";
 static NSString* const kCountlyOtelScreenName = @"screen.name";
 
 @implementation CountlyOtelScreenInstrumentation
@@ -27,6 +27,10 @@ static NSString* const kCountlyOtelScreenName = @"screen.name";
         return nil;
 
     NSString* name = NSStringFromClass(viewControllerClass);
+    // what the SDK shows itself, such as a feedback widget, is no screen of the app
+    if ([@[@"CLYInternalViewController", @"CountlyWebViewController"] containsObject:name])
+        return nil;
+
     if ([name hasPrefix:@"_Tt"])
         return [self nameFromMangledName:name];
 

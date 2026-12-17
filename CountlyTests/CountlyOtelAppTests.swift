@@ -128,7 +128,7 @@ final class CountlyOtelAppTests: CountlyOtelTestCase {
         otel.recordScreen("Checkout")
         otel.recordScreen("")
         waitForFlush()
-        XCTAssertEqual(spans.map(\.name), ["screen_load"])
+        XCTAssertEqual(spans.map(\.name), ["screen_change"])
         XCTAssertEqual(spans.first?.attributes as? [String: String], ["screen.name": "Checkout"])
         XCTAssertEqual(spans.first?["kind"] as? Int, 1)
     }
@@ -146,7 +146,14 @@ final class CountlyOtelAppTests: CountlyOtelTestCase {
         }
 
         private func screenNames() -> [String] {
-            spans.filter { $0.name == "screen_load" }.compactMap { $0.attributes["screen.name"] as? String }
+            spans.filter { $0.name == "screen_change" }.compactMap { $0.attributes["screen.name"] as? String }
+        }
+
+        func test_screensOfTheSDK_areNotScreensOfTheApp() throws {
+            for name in ["CLYInternalViewController", "CountlyWebViewController"] {
+                guard let shown = NSClassFromString(name) else { continue }
+                XCTAssertNil(CountlyOtelScreenInstrumentation.screenName(of: shown), name)
+            }
         }
 
         func test_screens_areRecordedByTheirClass() throws {
