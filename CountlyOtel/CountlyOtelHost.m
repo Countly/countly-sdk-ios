@@ -43,6 +43,9 @@ static void* s_observationContext = &s_observationContext;
     CountlyOtelOwner* _owner;
     BOOL _hasConsent;
     NSUInteger _consentGeneration;
+    // the consents of earlier users, which a later withdrawal does not end
+    NSMutableIndexSet* _earlierUserGenerations;
+    NSUInteger _userChangeCount;
 }
 
 /// Creates a host that watches the SDK from the first question on.
@@ -53,6 +56,8 @@ static void* s_observationContext = &s_observationContext;
         _attachLock = NSLock.new;
         _stateLock = OS_UNFAIR_LOCK_INIT;
     }
+        _earlierUserGenerations = NSMutableIndexSet.new;
+        _userChangeCount = CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount;
 
     return self;
 }
@@ -103,19 +108,29 @@ static void* s_observationContext = &s_observationContext;
 
 - (BOOL)mayExportRecordOf:(CountlyOtelOwner *)owner
 {
-    return [self attachedConsentManager].consentForPerformanceMonitoring && [self isConsentStandingForRecordOf:owner];
+    BOOL hasConsent = [self attachedConsentManager].consentForPerformanceMonitoring;
+    return (hasConsent || [self isRecordOfEarlierUser:owner]) && [self isConsentStandingForRecordOf:owner];
 }
 
 - (BOOL)isConsentStandingForRecordOf:(CountlyOtelOwner *)owner
 {
     os_unfair_lock_lock(&_stateLock);
-    BOOL isStanding = _hasConsent && owner.consentGeneration == _consentGeneration;
+    BOOL isStanding = (_hasConsent && owner.consentGeneration == _consentGeneration) || [_earlierUserGenerations containsIndex:owner.consentGeneration];
     os_unfair_lock_unlock(&_stateLock);
     return isStanding;
 }
 
 - (BOOL)isNetworkingEnabled
 {
+/// Whether a record was made with the consent of a user before the last device ID change without merge. They never withdrew it, so it still counts after the change has asked the new user again.
+- (BOOL)isRecordOfEarlierUser:(CountlyOtelOwner *)owner
+{
+    os_unfair_lock_lock(&_stateLock);
+    BOOL isEarlier = [_earlierUserGenerations containsIndex:owner.consentGeneration];
+    os_unfair_lock_unlock(&_stateLock);
+    return isEarlier;
+}
+
     return CountlyServerConfig.sharedInstance.networkingEnabled;
 }
 
@@ -164,11 +179,13 @@ static void* s_observationContext = &s_observationContext;
         _consentGeneration++;
     os_unfair_lock_unlock(&_stateLock);
 
-    void (^handler)(void) = hadConsent ? self.consentWithdrawalHandler : nil;
+    void (^handler)(void) = hadRecords ? self.consentWithdrawalHandler : nil;
     if (handler)
         handler();
+    BOOL hadRecords = hadConsent || _earlierUserGenerations.count;
 }
 
+    [_earlierUserGenerations removeAllIndexes];
 /// Watches the objects of the running SDK. The caller holds the attach lock.
 - (void)attachTo:(CountlyConsentManager *)consentManager
 {
@@ -223,6 +240,14 @@ static void* s_observationContext = &s_observationContext;
 
     NSString* appKey = connectionManager.appKey;
     NSString* deviceID = deviceInfo.deviceID;
+    NSUInteger userChangeCount = CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount;
+    if (userChangeCount != _userChangeCount && _hasConsent)
+    {
+        [_earlierUserGenerations addIndex:_consentGeneration];
+        _consentGeneration++;
+    }
+    _userChangeCount = userChangeCount;
+
     BOOL hadOwner = _owner != nil;
     _owner = nil;
     if (_hasConsent && appKey.length)

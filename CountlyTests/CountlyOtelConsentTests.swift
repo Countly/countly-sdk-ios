@@ -179,17 +179,32 @@ final class CountlyOtelConsentTests: CountlyOtelTestCase {
         XCTAssertEqual(deviceIDs, ["span": "first"])
     }
 
-    func test_changeWithoutMergeWithConsent_asksForTheConsentAgain() {
+    func test_changeWithoutMergeWithConsent_asksAgainAndStillSendsWhatTheEarlierUserAllowed() {
         startCountly(deviceID: "first", requiresConsent: true, consents: apm)
         startOtel()
         otel.startSpan("one").end()
+        let running = otel.startSpan("running")
         Countly.sharedInstance().changeDeviceIDWithoutMerge("second")
         XCTAssertFalse(otel.isActive())
+        running.end()
         otel.startSpan("two").end()
         Countly.sharedInstance().giveConsent(forFeatures: apm)
         otel.startSpan("three").end()
+        Countly.sharedInstance().cancelConsent(forFeatures: apm)
         waitForFlush()
-        XCTAssertEqual(deviceIDs, ["three": "second"])
+        XCTAssertEqual(deviceIDs, ["one": "first"], "the withdrawal is of the second user")
+    }
+
+    func test_withdrawalBeforeAChangeWithoutMerge_stillDropsWhatWaits() {
+        startCountly(deviceID: "first", requiresConsent: true, consents: apm)
+        startOtel()
+        otel.startSpan("one").end()
+        Countly.sharedInstance().cancelConsent(forFeatures: apm)
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("second")
+        Countly.sharedInstance().giveConsent(forFeatures: apm)
+        otel.startSpan("two").end()
+        waitForFlush()
+        XCTAssertEqual(deviceIDs, ["two": "second"])
     }
 
     func test_temporaryDeviceID_isNotSent() {
