@@ -144,11 +144,12 @@ static const NSInteger kCountlyOtelStatusCodeError = 2;
         return;
     }
 
+    NSString* statusMessage = isError && [message isKindOfClass:NSString.class] ? CLYOtelRedactedText(CLYOtelCleanString(message, kCountlyOtelNameLimit)) : nil;
     os_unfair_lock_lock(&_lock);
     if (!_hasEnded && _statusCode != kCountlyOtelStatusCodeOk)
     {
         _statusCode = isOk ? kCountlyOtelStatusCodeOk : kCountlyOtelStatusCodeError;
-        _statusMessage = isError && [message isKindOfClass:NSString.class] ? CLYOtelCleanString(message, kCountlyOtelNameLimit) : nil;
+        _statusMessage = statusMessage;
     }
     os_unfair_lock_unlock(&_lock);
 }

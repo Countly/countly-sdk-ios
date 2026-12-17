@@ -177,26 +177,33 @@ NSDictionary* CLYOtelAnyValue(id value, NSUInteger limit)
     return CLYOtelNestedAnyValue(value, limit, 0);
 }
 
-/// Whether a URL parameter usually holds a secret. Case, dashes and underscores do not matter.
+/// Whether a URL parameter usually holds a secret: by its whole name, or by how it ends, as in reset_token and x-api-key. Case, dashes, underscores and dots do not matter.
 static BOOL CLYOtelIsSecretParameter(NSString* name)
 {
     static NSSet<NSString*>* secretNames;
+    static NSArray<NSString*>* secretEnds;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        secretNames = [NSSet setWithArray:@[
-            @"token", @"accesstoken", @"refreshtoken", @"idtoken", @"authtoken", @"sessiontoken", @"csrftoken", @"securitytoken",
-            @"auth", @"authorization", @"code", @"otp", @"jwt", @"key", @"apikey", @"appkey", @"accesskey", @"secretkey", @"privatekey",
-            @"secret", @"clientsecret", @"password", @"passwd", @"passphrase", @"pwd", @"pass", @"credential", @"credentials",
-            @"session", @"sessionid", @"sid", @"sig", @"signature", @"awsaccesskeyid",
-            @"xamzsignature", @"xamzcredential", @"xamzsecuritytoken", @"xgoogsignature", @"xgoogcredential",
-        ]];
+        secretNames = [NSSet setWithArray:@[@"auth", @"authorization", @"session", @"sid", @"key", @"sig", @"code", @"otp", @"pass", @"samlresponse", @"samlrequest"]];
+        secretEnds = @[
+            @"token", @"secret", @"password", @"passwd", @"pwd", @"passcode", @"passphrase", @"apikey", @"appkey", @"accesskey", @"accesskeyid",
+            @"privatekey", @"secretkey", @"authkey", @"signature", @"credential", @"credentials", @"jwt", @"sessionid", @"tokenhint",
+        ];
     });
 
     NSString* decoded = [name stringByReplacingOccurrencesOfString:@"+" withString:@" "];
     decoded = (decoded.stringByRemovingPercentEncoding ?: decoded).lowercaseString;
-    decoded = [decoded stringByReplacingOccurrencesOfString:@"-" withString:@""];
-    decoded = [decoded stringByReplacingOccurrencesOfString:@"_" withString:@""];
-    return [secretNames containsObject:[decoded stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet]];
+    decoded = [[decoded componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"-_. \t"]] componentsJoinedByString:@""];
+    if ([secretNames containsObject:decoded])
+        return YES;
+
+    for (NSString* end in secretEnds)
+    {
+        if ([decoded hasSuffix:end])
+            return YES;
+    }
+
+    return NO;
 }
 
 /// Replaces "user:password@" in the authority of a URL.
@@ -250,6 +257,34 @@ NSString* CLYOtelRedactedURL(NSString* URLString, BOOL isBareQuery)
     }
 
     return result.copy;
+}
+
+NSString* CLYOtelRedactedText(NSString* text)
+{
+    static NSRegularExpression* words;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // a run without spaces, quotes and brackets that has what a URL with a secret has: an authority, a query or a fragment
+        words = [NSRegularExpression regularExpressionWithPattern:@"[^\\s\"'`<>()\\[\\]{}|]+" options:0 error:nil];
+    });
+
+    NSMutableString* result = nil;
+    NSCharacterSet* marks = [NSCharacterSet characterSetWithCharactersInString:@"?#@"];
+    for (NSTextCheckingResult* match in [words matchesInString:text options:0 range:NSMakeRange(0, text.length)].reverseObjectEnumerator)
+    {
+        NSString* word = [text substringWithRange:match.range];
+        if ([word rangeOfCharacterFromSet:marks].location == NSNotFound)
+            continue;
+
+        NSString* redacted = CLYOtelRedactedURL(word, NO);
+        if ([redacted isEqualToString:word])
+            continue;
+
+        result = result ?: text.mutableCopy;
+        [result replaceCharactersInRange:match.range withString:redacted];
+    }
+
+    return result.copy ?: text;
 }
 
 NSDictionary<NSString *, NSString *>* CLYOtelExceptionAttributes(NSException* exception)
@@ -320,6 +355,8 @@ NSUInteger CLYOtelEstimatedSize(id object)
             value = CLYOtelRedactedURL(value, NO);
         else if ([key isEqualToString:@"url.query"])
             value = CLYOtelRedactedURL(value, YES);
+        else if ([@[@"exception.message", @"exception.stacktrace"] containsObject:key])
+            value = CLYOtelRedactedText(value);
     }
 
     NSUInteger limit = [key isEqualToString:@"exception.stacktrace"] ? kCountlyOtelLongTextLimit : _valueLengthLimit;

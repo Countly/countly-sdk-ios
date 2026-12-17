@@ -97,7 +97,7 @@ static void CLYOtelUncaughtExceptionHandler(NSException* exception)
         return;
 
     NSMutableDictionary* stored = NSMutableDictionary.new;
-    stored[kCountlyOtelStoredLog] = [engine logWithBody:exception.reason.length ? exception.reason : exception.name
+    stored[kCountlyOtelStoredLog] = [engine logWithBody:exception.reason.length ? CLYOtelRedactedText(exception.reason) : exception.name
                                          severityNumber:kCountlyOtelFatalSeverity
                                              attributes:CLYOtelExceptionAttributes(exception)
                                                 context:nil];

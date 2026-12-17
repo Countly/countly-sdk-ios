@@ -118,6 +118,10 @@ final class CountlyOtelEncodingTests: XCTestCase {
             "https://user:pass@example.com/a": "https://REDACTED@example.com/a",
             "https://example.com/a?mail=a@b.c": "https://example.com/a?mail=a@b.c",
             "https://example.com/a?token=&token": "https://example.com/a?token=&token",
+            "/a?reset_token=abc&x-api-key=abc&new_password=abc&SAMLResponse=abc&auth_key=abc&id_token_hint=abc":
+                "/a?reset_token=REDACTED&x-api-key=REDACTED&new_password=REDACTED&SAMLResponse=REDACTED"
+                + "&auth_key=REDACTED&id_token_hint=REDACTED",
+            "/a?monkey=1&tokens=2&author=3": "/a?monkey=1&tokens=2&author=3",
             "https://example.com/tokens/a?q=token=1": "https://example.com/tokens/a?q=token=1",
             "https://example.com": "https://example.com",
             "/path?sig=abc;b=2": "/path?sig=REDACTED;b=2"
@@ -126,6 +130,22 @@ final class CountlyOtelEncodingTests: XCTestCase {
             XCTAssertEqual(CLYOtelRedactedURL(url, false), expected)
         }
         XCTAssertEqual(CLYOtelRedactedURL("app_key=abc&page=2", true), "app_key=REDACTED&page=2")
+    }
+
+    func test_redactedText_hidesTheSecretsOfEveryURLInIt() {
+        let cases = [
+            "GET https://ann:pass@example.com/a?token=abc failed (/b?page=2&sig=abc).":
+                "GET https://REDACTED@example.com/a?token=REDACTED failed (/b?page=2&sig=REDACTED).",
+            "no URL here, a@b.c wrote: token=abc": "no URL here, a@b.c wrote: token=abc",
+            "": ""
+        ]
+        for (text, expected) in cases {
+            XCTAssertEqual(CLYOtelRedactedText(text), expected)
+        }
+        let start = Date()
+        _ = CLYOtelRedactedText(String(repeating: "?", count: 65_536))
+        _ = CLYOtelRedactedText(String(repeating: "a", count: 65_536) + "#")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
     }
 
     func test_URLStartsWith_comparesServersAndWholePathSegments() throws {

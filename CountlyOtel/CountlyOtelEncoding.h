@@ -34,6 +34,9 @@ NSDictionary* _Nullable CLYOtelAnyValue(id _Nullable value, NSUInteger limit);
 /// A URL, or the query of one, with user information and the values of parameters that usually hold secrets replaced.
 NSString* CLYOtelRedactedURL(NSString* URLString, BOOL isBareQuery);
 
+/// A text such as an error message with the same replaced in every URL in it.
+NSString* CLYOtelRedactedText(NSString* text);
+
 /// The attributes OpenTelemetry describes an exception with: its name, reason and stack trace.
 NSDictionary<NSString *, NSString *>* CLYOtelExceptionAttributes(NSException* exception);
 
