@@ -139,6 +139,23 @@ final class CountlyOtelMetricTests: CountlyOtelTestCase {
         XCTAssertEqual(values("metric").reduce(0, +), 1001)
     }
 
+    /// Keeps the warnings the SDK logs.
+    private final class WarningLog: NSObject, CountlyLoggerDelegate {
+        private(set) var warnings: [String] = []
+        func internalLog(_ log: String, with level: CLYInternalLogLevel) {
+            if level == CLYInternalLogLevelWarning { warnings.append(log) }
+        }
+    }
+
+    func test_tooManySetsOfAttributes_areWarnedAboutOnceInAnInterval() {
+        startOtel()
+        let log = WarningLog()
+        CountlyCommon.sharedInstance().loggerDelegate = log
+        for index in 0..<1005 { record("metric", 1, attributes: ["index": index]) }
+        CountlyCommon.sharedInstance().loggerDelegate = nil
+        XCTAssertEqual(log.warnings.filter { $0.contains("too many different sets of attributes") }.count, 1)
+    }
+
     func test_exportInterval_sendsWithoutAFlush() {
         startOtel { $0.metricExportIntervalMillis = 100 }
         record("first", 1)

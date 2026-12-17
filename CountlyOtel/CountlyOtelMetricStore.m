@@ -46,6 +46,7 @@ static const NSInteger kCountlyOtelDelta = 1;
     NSMutableDictionary<NSString *, CountlyOtelMetric *>* _metrics;
     NSUInteger _seriesCount;
     NSUInteger _totalDropped;
+    BOOL _hasDropped;
     uint64_t _intervalStart;
 }
 
@@ -99,7 +100,11 @@ static const NSInteger kCountlyOtelDelta = 1;
     if (!series && _seriesCount >= kCountlyOtelMaxSeries)
     {
         _totalDropped++;
+        BOOL isFirstDropped = !_hasDropped;
+        _hasDropped = YES;
         os_unfair_lock_unlock(&_lock);
+        if (isFirstDropped)
+            CLY_LOG_W(@"%s there are too many different sets of attributes until the next export, ignoring the value and others like it, limit: [%lu], metric: [%@]", __FUNCTION__, (unsigned long)kCountlyOtelMaxSeries, cleanName);
         return NO;
     }
 
@@ -191,6 +196,7 @@ static const NSInteger kCountlyOtelDelta = 1;
 {
     _metrics = NSMutableDictionary.new;
     _seriesCount = 0;
+    _hasDropped = NO;
     _intervalStart = CLYOtelNow();
 }
 

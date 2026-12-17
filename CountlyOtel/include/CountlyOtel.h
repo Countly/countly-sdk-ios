@@ -88,7 +88,7 @@ NS_SWIFT_SENDABLE
 - (void)recordMetric:(NSString *)name value:(double)value;
 
 /**
- * Records a gauge value or adds to a counter. Values are sent once per export interval: the last value of a gauge and the sum of a counter, for each set of attributes.
+ * Records a gauge value or adds to a counter. Values are sent once per export interval: the last value of a gauge and the sum of a counter, for each set of attributes. Up to 1000 different sets of attributes are kept in one interval, further ones are ignored with a warning.
  * @param name Name of the metric, such as "cart.size"
  * @param value The value. NaN and infinity are ignored, and so is a negative value for a counter.
  * @param options Type, unit, description and attributes of the metric
