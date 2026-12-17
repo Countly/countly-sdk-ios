@@ -107,7 +107,24 @@ BOOL CLYOtelURLStartsWith(NSURL* URL, NSURL* prefix, BOOL isSchemeCompared)
 - (BOOL)isOwnURL:(NSURL *)URL
 {
     NSString* serverURL = _host.serverURL;
-    return CLYOtelURLStartsWith(URL, self.baseURL, NO) || (serverURL && CLYOtelURLStartsWith(URL, [NSURL URLWithString:serverURL], NO));
+    BOOL isExport = [CountlyOtelTransport isURL:URL atPaths:@[@"/v1/traces", @"/v1/metrics", @"/v1/logs"] ofServer:self.baseURL];
+    return isExport || (serverURL && [CountlyOtelTransport isURL:URL atPaths:@[kCountlyEndpointI, kCountlyEndpointO] ofServer:[NSURL URLWithString:serverURL]]);
+}
+
+/// Whether a URL is one of the given paths of a server, or below one. The app can have an API of its own next to them.
++ (BOOL)isURL:(NSURL *)URL atPaths:(NSArray<NSString *> *)paths ofServer:(NSURL *)server
+{
+    if (!CLYOtelURLStartsWith(URL, server, NO))
+        return NO;
+
+    NSString* path = [CLYOtelPath(URL) substringFromIndex:CLYOtelPath(server).length];
+    for (NSString* own in paths)
+    {
+        if ([path isEqualToString:own] || [path hasPrefix:[own stringByAppendingString:@"/"]])
+            return YES;
+    }
+
+    return NO;
 }
 
 /// Creates the task of an export request, or returns nil once the transport is invalidated. Creating a task on an invalidated session raises, so it happens under the lock that invalidates it.

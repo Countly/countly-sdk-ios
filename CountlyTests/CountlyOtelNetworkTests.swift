@@ -421,6 +421,16 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
         XCTAssertEqual(traceRequests.count, 0)
     }
 
+    func test_requestsOfTheAppToTheHostOfTheServer_areRecorded() throws {
+        startNetworkOtel()
+        get(try XCTUnwrap(URL(string: server.url + "/shop/cart?reset_token=abc")))
+        get(try XCTUnwrap(URL(string: server.url + "/items")))
+        waitForSpans(2)
+        XCTAssertEqual(
+            spans.compactMap { $0.attributes["url.full"] as? String },
+            [server.url + "/shop/cart?reset_token=REDACTED", server.url + "/items"])
+    }
+
     func test_withoutAutoInstrument_nothingIsRecorded() throws {
         startOtel()
         get(try url("/a"))
