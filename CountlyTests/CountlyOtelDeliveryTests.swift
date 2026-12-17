@@ -99,6 +99,20 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
     }
 
     func test_limitsOfTheRecords_leaveTheResourceWhole() {
+        let deviceID = "6F9619FF-8B86-D011-B42D-00CF4FC964FF"
+        startCountly(deviceID: deviceID)
+        startOtel {
+            $0.attributeValueLengthLimit = 8
+            $0.attributeCountLimit = 1
+            $0.resourceAttributes = ["deployment.environment.name": "production"]
+        }
+        otel.startSpan("one").end()
+        waitForFlush()
+        XCTAssertEqual(spans.first?.resource["device.id"] as? String, deviceID)
+        XCTAssertEqual(spans.first?.resource["deployment.environment.name"] as? String, "production")
+        XCTAssertEqual(spans.first?.resource["telemetry.sdk.name"] as? String, "countly-otel-ios")
+    }
+
     func test_batchSize_cannotBeMoreThanTheQueueHolds() {
         startCountly()
         startOtel {

@@ -565,7 +565,8 @@
 /// What describes the app and the user: the attributes of the configuration over the defaults, and those only the SDK sets over both.
 - (NSArray<NSDictionary *> *)resourceAttributesForOwner:(CountlyOtelOwner *)owner
 {
-    CountlyOtelAttributes* attributes = [CountlyOtelAttributes.alloc initWithCountLimit:_config.attributeCountLimit valueLengthLimit:_config.attributeValueLengthLimit];
+    // the limits of the configuration are for what is recorded: a device ID that was cut would be another user
+    CountlyOtelAttributes* attributes = [CountlyOtelAttributes.alloc initWithCountLimit:NSUIntegerMax valueLengthLimit:kCountlyOtelLongTextLimit];
     NSMutableDictionary* defaults = @{
         @"telemetry.sdk.language": @"swift",
         @"telemetry.sdk.name": kCountlyOtelName,
