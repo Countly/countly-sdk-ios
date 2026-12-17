@@ -369,6 +369,19 @@ final class CountlyOtelDeliveryTests: CountlyOtelTestCase {
         XCTAssertEqual(pipeline?.waitingCount, 0)
     }
 
+    func test_redirectToAnotherPortOfTheHost_isNotFollowed() throws {
+        let other = CountlyOtelTestServer()
+        try other.start()
+        defer { other.stop() }
+        server.handler = { _ in .init(status: 307, headers: ["Location": other.url + "/v2/v1/traces"]) }
+        startCountly()
+        startOtel()
+        otel.startSpan("one").end()
+        waitForFlush()
+        XCTAssertEqual(traceRequests.count, 1)
+        XCTAssertEqual(other.requests(to: "/").count, 0, "it would get the app key")
+    }
+
     func test_redirectOnTheSameServer_isFollowedWithTheBody() {
         server.handler = { [server] request in
             request.path == "/v2/v1/traces" ? .init(status: 307, headers: ["Location": server.url + "/moved"]) : .init()

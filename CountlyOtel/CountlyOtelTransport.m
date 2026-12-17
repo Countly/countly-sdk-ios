@@ -275,6 +275,9 @@ BOOL CLYOtelURLStartsWith(NSURL* URL, NSURL* prefix, BOOL isSchemeCompared)
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completionHandler
 {
     BOOL isSameHost = [request.URL.host caseInsensitiveCompare:response.URL.host] == NSOrderedSame;
+    // another port can be another server, except for the step from http to https that a server makes itself
+    BOOL isUpgraded = [response.URL.scheme.lowercaseString isEqualToString:@"http"] && [request.URL.scheme.lowercaseString isEqualToString:@"https"] && CLYOtelPort(response.URL) == 80 && CLYOtelPort(request.URL) == 443;
+    isSameHost = isSameHost && (isUpgraded || CLYOtelPort(request.URL) == CLYOtelPort(response.URL));
     BOOL isDowngraded = [response.URL.scheme.lowercaseString isEqualToString:@"https"] && ![request.URL.scheme.lowercaseString isEqualToString:@"https"];
     if (isSameHost && !isDowngraded && [request.HTTPMethod isEqualToString:@"POST"])
     {
