@@ -2075,36 +2075,6 @@
             "isOpen": true,
             "objc_name": "flushWithCompletion:",
             "declAttributes": [
-              "Available",
-              "ObjC",
-              "Dynamic"
-            ],
-            "funcSelfKind": "NonMutating"
-          },
-          {
-            "kind": "Function",
-            "name": "flush",
-            "printedName": "flush()",
-            "children": [
-              {
-                "kind": "TypeNameAlias",
-                "name": "Void",
-                "printedName": "Swift.Void",
-                "children": [
-                  {
-                    "kind": "TypeNominal",
-                    "name": "Void",
-                    "printedName": "()"
-                  }
-                ]
-              }
-            ],
-            "declKind": "Func",
-            "usr": "c:objc(cs)CountlyOtel(im)flushWithCompletion:",
-            "moduleName": "CountlyOtel",
-            "isOpen": true,
-            "objc_name": "flushWithCompletion:",
-            "declAttributes": [
               "ObjC",
               "Dynamic"
             ],

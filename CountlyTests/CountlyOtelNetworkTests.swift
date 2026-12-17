@@ -57,10 +57,10 @@ final class CountlyOtelNetworkTests: CountlyOtelTestCase {
     private func waitForSpans(_ count: Int, file: StaticString = #filePath, line: UInt = #line) async {
         let deadline = Date().addingTimeInterval(TestUtils.asyncTimeout)
         while spans.count < count && Date() < deadline {
-            await otel.flush()
+            await withCheckedContinuation { done in otel.flush { done.resume() } }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
-        await otel.flush()
+        await withCheckedContinuation { done in otel.flush { done.resume() } }
         XCTAssertEqual(spans.count, count, file: file, line: line)
     }
 

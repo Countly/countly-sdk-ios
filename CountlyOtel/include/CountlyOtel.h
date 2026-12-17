@@ -121,7 +121,7 @@ NS_SWIFT_SENDABLE
  * Sends what is waiting now instead of at the next export interval.
  * @param completion Called on the main queue once everything that was waiting is sent, or could not be sent for now
  */
-- (void)flushWithCompletion:(void (NS_SWIFT_SENDABLE ^ _Nullable)(void))completion;
+- (void)flushWithCompletion:(void (NS_SWIFT_SENDABLE ^ _Nullable)(void))completion NS_SWIFT_DISABLE_ASYNC;
 
 - (instancetype)init NS_UNAVAILABLE;
 + (instancetype)new NS_UNAVAILABLE;
