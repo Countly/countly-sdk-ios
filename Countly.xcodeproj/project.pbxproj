@@ -127,6 +127,53 @@
 		D2CFEF982545FBE80026B044 /* CountlyFeedbacksInternal.m in Sources */ = {isa = PBXBuildFile; fileRef = D2CFEF962545FBE80026B044 /* CountlyFeedbacksInternal.m */; };
 		F041D46C963F3EA85882CB0D /* CountlyRequestCallbackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C1C3803ECB0A386136072D6 /* CountlyRequestCallbackTests.swift */; };
 		69F2F899F8C641418B746050 /* CountlyWebViewManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBD1642D826B471A80175BE3 /* CountlyWebViewManagerTests.swift */; };
+		07E1C0DE0000000000000002 /* CountlyOtel.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000001 /* CountlyOtel.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		07E1C0DE0000000000000004 /* CountlyOtelConfig.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000003 /* CountlyOtelConfig.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		07E1C0DE0000000000000006 /* CountlyOtelOptions.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000005 /* CountlyOtelOptions.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		07E1C0DE0000000000000008 /* CountlyOtelSpan.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000007 /* CountlyOtelSpan.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		07E1C0DE000000000000000A /* CountlyOtel.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000009 /* CountlyOtel.m */; };
+		07E1C0DE000000000000000C /* CountlyOtelConfig+Internal.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000000B /* CountlyOtelConfig+Internal.h */; };
+		07E1C0DE000000000000000E /* CountlyOtelConfig.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000000D /* CountlyOtelConfig.m */; };
+		07E1C0DE0000000000000010 /* CountlyOtelDeviceMetrics.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000000F /* CountlyOtelDeviceMetrics.h */; };
+		07E1C0DE0000000000000012 /* CountlyOtelDeviceMetrics.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000011 /* CountlyOtelDeviceMetrics.m */; };
+		07E1C0DE0000000000000014 /* CountlyOtelEncoding.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000013 /* CountlyOtelEncoding.h */; };
+		07E1C0DE0000000000000016 /* CountlyOtelEncoding.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000015 /* CountlyOtelEncoding.m */; };
+		07E1C0DE0000000000000018 /* CountlyOtelEngine.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000017 /* CountlyOtelEngine.h */; };
+		07E1C0DE000000000000001A /* CountlyOtelEngine.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000019 /* CountlyOtelEngine.m */; };
+		07E1C0DE000000000000001C /* CountlyOtelExceptionCapture.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000001B /* CountlyOtelExceptionCapture.h */; };
+		07E1C0DE000000000000001E /* CountlyOtelExceptionCapture.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000001D /* CountlyOtelExceptionCapture.m */; };
+		07E1C0DE0000000000000020 /* CountlyOtelHost.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000001F /* CountlyOtelHost.h */; };
+		07E1C0DE0000000000000022 /* CountlyOtelHost.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000021 /* CountlyOtelHost.m */; };
+		07E1C0DE0000000000000024 /* CountlyOtelInternal.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000023 /* CountlyOtelInternal.h */; };
+		07E1C0DE0000000000000026 /* CountlyOtelLifecycle.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000025 /* CountlyOtelLifecycle.h */; };
+		07E1C0DE0000000000000028 /* CountlyOtelLifecycle.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000027 /* CountlyOtelLifecycle.m */; };
+		07E1C0DE000000000000002A /* CountlyOtelMetricStore.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000029 /* CountlyOtelMetricStore.h */; };
+		07E1C0DE000000000000002C /* CountlyOtelMetricStore.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000002B /* CountlyOtelMetricStore.m */; };
+		07E1C0DE000000000000002E /* CountlyOtelNetworkInstrumentation.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000002D /* CountlyOtelNetworkInstrumentation.h */; };
+		07E1C0DE0000000000000030 /* CountlyOtelNetworkInstrumentation.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000002F /* CountlyOtelNetworkInstrumentation.m */; };
+		07E1C0DE0000000000000032 /* CountlyOtelOptions.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000031 /* CountlyOtelOptions.m */; };
+		07E1C0DE0000000000000034 /* CountlyOtelPipeline.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000033 /* CountlyOtelPipeline.h */; };
+		07E1C0DE0000000000000036 /* CountlyOtelPipeline.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000035 /* CountlyOtelPipeline.m */; };
+		07E1C0DE0000000000000038 /* CountlyOtelScreenInstrumentation.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000037 /* CountlyOtelScreenInstrumentation.h */; };
+		07E1C0DE000000000000003A /* CountlyOtelScreenInstrumentation.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000039 /* CountlyOtelScreenInstrumentation.m */; };
+		07E1C0DE000000000000003C /* CountlyOtelSpan+Internal.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000003B /* CountlyOtelSpan+Internal.h */; };
+		07E1C0DE000000000000003E /* CountlyOtelSpan.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000003D /* CountlyOtelSpan.m */; };
+		07E1C0DE0000000000000040 /* CountlyOtelTransport.h in Headers */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000003F /* CountlyOtelTransport.h */; };
+		07E1C0DE0000000000000042 /* CountlyOtelTransport.m in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000041 /* CountlyOtelTransport.m */; };
+		07E1C0DE0000000000000044 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000043 /* PrivacyInfo.xcprivacy */; };
+		07E1C0DE0000000000000046 /* CountlyOtelAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000045 /* CountlyOtelAppTests.swift */; };
+		07E1C0DE0000000000000048 /* CountlyOtelConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000047 /* CountlyOtelConfigTests.swift */; };
+		07E1C0DE000000000000004A /* CountlyOtelConsentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000049 /* CountlyOtelConsentTests.swift */; };
+		07E1C0DE000000000000004C /* CountlyOtelDeliveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000004B /* CountlyOtelDeliveryTests.swift */; };
+		07E1C0DE000000000000004E /* CountlyOtelEncodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000004D /* CountlyOtelEncodingTests.swift */; };
+		07E1C0DE0000000000000050 /* CountlyOtelExceptionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000004F /* CountlyOtelExceptionTests.swift */; };
+		07E1C0DE0000000000000052 /* CountlyOtelMetricTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000051 /* CountlyOtelMetricTests.swift */; };
+		07E1C0DE0000000000000054 /* CountlyOtelNetworkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000053 /* CountlyOtelNetworkTests.swift */; };
+		07E1C0DE0000000000000056 /* CountlyOtelSpanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000055 /* CountlyOtelSpanTests.swift */; };
+		07E1C0DE0000000000000058 /* CountlyOtelTestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000057 /* CountlyOtelTestCase.swift */; };
+		07E1C0DE000000000000005A /* CountlyOtelTestServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E1C0DE0000000000000059 /* CountlyOtelTestServer.swift */; };
+		07E1C0DE000000000000005C /* Countly.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3B20A9822245225A00E3D7AE /* Countly.framework */; };
+		07E1C0DE000000000000005D /* CountlyOtel.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 07E1C0DE000000000000005B /* CountlyOtel.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -136,6 +183,20 @@
 			proxyType = 1;
 			remoteGlobalIDString = 3B20A9812245225A00E3D7AE;
 			remoteInfo = Countly;
+		};
+		07E1C0DE0000000000000068 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 3B20A9792245225A00E3D7AE /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3B20A9812245225A00E3D7AE;
+			remoteInfo = Countly;
+		};
+		07E1C0DE000000000000006A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 3B20A9792245225A00E3D7AE /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 07E1C0DE0000000000000064;
+			remoteInfo = CountlyOtel;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -264,6 +325,52 @@
 		D2CFEF962545FBE80026B044 /* CountlyFeedbacksInternal.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CountlyFeedbacksInternal.m; sourceTree = "<group>"; };
 		EBD1642D826B471A80175BE3 /* CountlyWebViewManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyWebViewManagerTests.swift; sourceTree = "<group>"; };
 		265156CB5F59417EA14BAC2F /* CountlyWebViewManager+Tests.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "CountlyWebViewManager+Tests.h"; sourceTree = "<group>"; };
+		07E1C0DE0000000000000001 /* CountlyOtel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtel.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000003 /* CountlyOtelConfig.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelConfig.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000005 /* CountlyOtelOptions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelOptions.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000007 /* CountlyOtelSpan.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelSpan.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000009 /* CountlyOtel.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtel.m; sourceTree = "<group>"; };
+		07E1C0DE000000000000000B /* CountlyOtelConfig+Internal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "CountlyOtelConfig+Internal.h"; sourceTree = "<group>"; };
+		07E1C0DE000000000000000D /* CountlyOtelConfig.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelConfig.m; sourceTree = "<group>"; };
+		07E1C0DE000000000000000F /* CountlyOtelDeviceMetrics.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelDeviceMetrics.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000011 /* CountlyOtelDeviceMetrics.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelDeviceMetrics.m; sourceTree = "<group>"; };
+		07E1C0DE0000000000000013 /* CountlyOtelEncoding.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelEncoding.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000015 /* CountlyOtelEncoding.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelEncoding.m; sourceTree = "<group>"; };
+		07E1C0DE0000000000000017 /* CountlyOtelEngine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelEngine.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000019 /* CountlyOtelEngine.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelEngine.m; sourceTree = "<group>"; };
+		07E1C0DE000000000000001B /* CountlyOtelExceptionCapture.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelExceptionCapture.h; sourceTree = "<group>"; };
+		07E1C0DE000000000000001D /* CountlyOtelExceptionCapture.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelExceptionCapture.m; sourceTree = "<group>"; };
+		07E1C0DE000000000000001F /* CountlyOtelHost.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelHost.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000021 /* CountlyOtelHost.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelHost.m; sourceTree = "<group>"; };
+		07E1C0DE0000000000000023 /* CountlyOtelInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelInternal.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000025 /* CountlyOtelLifecycle.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelLifecycle.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000027 /* CountlyOtelLifecycle.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelLifecycle.m; sourceTree = "<group>"; };
+		07E1C0DE0000000000000029 /* CountlyOtelMetricStore.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelMetricStore.h; sourceTree = "<group>"; };
+		07E1C0DE000000000000002B /* CountlyOtelMetricStore.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelMetricStore.m; sourceTree = "<group>"; };
+		07E1C0DE000000000000002D /* CountlyOtelNetworkInstrumentation.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelNetworkInstrumentation.h; sourceTree = "<group>"; };
+		07E1C0DE000000000000002F /* CountlyOtelNetworkInstrumentation.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelNetworkInstrumentation.m; sourceTree = "<group>"; };
+		07E1C0DE0000000000000031 /* CountlyOtelOptions.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelOptions.m; sourceTree = "<group>"; };
+		07E1C0DE0000000000000033 /* CountlyOtelPipeline.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelPipeline.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000035 /* CountlyOtelPipeline.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelPipeline.m; sourceTree = "<group>"; };
+		07E1C0DE0000000000000037 /* CountlyOtelScreenInstrumentation.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelScreenInstrumentation.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000039 /* CountlyOtelScreenInstrumentation.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelScreenInstrumentation.m; sourceTree = "<group>"; };
+		07E1C0DE000000000000003B /* CountlyOtelSpan+Internal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "CountlyOtelSpan+Internal.h"; sourceTree = "<group>"; };
+		07E1C0DE000000000000003D /* CountlyOtelSpan.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelSpan.m; sourceTree = "<group>"; };
+		07E1C0DE000000000000003F /* CountlyOtelTransport.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOtelTransport.h; sourceTree = "<group>"; };
+		07E1C0DE0000000000000041 /* CountlyOtelTransport.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOtelTransport.m; sourceTree = "<group>"; };
+		07E1C0DE0000000000000043 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		07E1C0DE0000000000000045 /* CountlyOtelAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyOtelAppTests.swift; sourceTree = "<group>"; };
+		07E1C0DE0000000000000047 /* CountlyOtelConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyOtelConfigTests.swift; sourceTree = "<group>"; };
+		07E1C0DE0000000000000049 /* CountlyOtelConsentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyOtelConsentTests.swift; sourceTree = "<group>"; };
+		07E1C0DE000000000000004B /* CountlyOtelDeliveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyOtelDeliveryTests.swift; sourceTree = "<group>"; };
+		07E1C0DE000000000000004D /* CountlyOtelEncodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyOtelEncodingTests.swift; sourceTree = "<group>"; };
+		07E1C0DE000000000000004F /* CountlyOtelExceptionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyOtelExceptionTests.swift; sourceTree = "<group>"; };
+		07E1C0DE0000000000000051 /* CountlyOtelMetricTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyOtelMetricTests.swift; sourceTree = "<group>"; };
+		07E1C0DE0000000000000053 /* CountlyOtelNetworkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyOtelNetworkTests.swift; sourceTree = "<group>"; };
+		07E1C0DE0000000000000055 /* CountlyOtelSpanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyOtelSpanTests.swift; sourceTree = "<group>"; };
+		07E1C0DE0000000000000057 /* CountlyOtelTestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyOtelTestCase.swift; sourceTree = "<group>"; };
+		07E1C0DE0000000000000059 /* CountlyOtelTestServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyOtelTestServer.swift; sourceTree = "<group>"; };
+		07E1C0DE000000000000005B /* CountlyOtel.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = CountlyOtel.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -272,6 +379,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A5C4C982B35B0850032EE1F /* Countly.framework in Frameworks */,
+				07E1C0DE000000000000005D /* CountlyOtel.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -279,6 +387,14 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07E1C0DE0000000000000062 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				07E1C0DE000000000000005C /* Countly.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -325,6 +441,17 @@
 				6B81507954AACF61B41133AA /* CountlyQueueFlushRunnablesTests.swift */,
 				7C1C3803ECB0A386136072D6 /* CountlyRequestCallbackTests.swift */,
 				1A0A9216F7158834687B2631 /* CountlyCallbackBaseTestCase.swift */,
+				07E1C0DE0000000000000045 /* CountlyOtelAppTests.swift */,
+				07E1C0DE0000000000000047 /* CountlyOtelConfigTests.swift */,
+				07E1C0DE0000000000000049 /* CountlyOtelConsentTests.swift */,
+				07E1C0DE000000000000004B /* CountlyOtelDeliveryTests.swift */,
+				07E1C0DE000000000000004D /* CountlyOtelEncodingTests.swift */,
+				07E1C0DE000000000000004F /* CountlyOtelExceptionTests.swift */,
+				07E1C0DE0000000000000051 /* CountlyOtelMetricTests.swift */,
+				07E1C0DE0000000000000053 /* CountlyOtelNetworkTests.swift */,
+				07E1C0DE0000000000000055 /* CountlyOtelSpanTests.swift */,
+				07E1C0DE0000000000000057 /* CountlyOtelTestCase.swift */,
+				07E1C0DE0000000000000059 /* CountlyOtelTestServer.swift */,
 				74543D3B203A69F94E0E226B /* requests */,
 			);
 			path = CountlyTests;
@@ -333,6 +460,7 @@
 		3B20A9782245225A00E3D7AE = {
 			isa = PBXGroup;
 			children = (
+				07E1C0DE000000000000005E /* CountlyOtel */,
 				96AAC9092F20B7790021CA5A /* TouchDelegatingView.m */,
 				96095A5E2F20105600FDE933 /* TouchDelegatingView.h */,
 				9691B7662F1FA35C00A6ADCB /* CountlyOverlayWindow.m */,
@@ -426,9 +554,59 @@
 			isa = PBXGroup;
 			children = (
 				3B20A9822245225A00E3D7AE /* Countly.framework */,
+				07E1C0DE000000000000005B /* CountlyOtel.framework */,
 				1A5C4C942B35B0850032EE1F /* CountlyTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		07E1C0DE000000000000005E /* CountlyOtel */ = {
+			isa = PBXGroup;
+			children = (
+				07E1C0DE000000000000005F /* include */,
+				07E1C0DE0000000000000009 /* CountlyOtel.m */,
+				07E1C0DE000000000000000B /* CountlyOtelConfig+Internal.h */,
+				07E1C0DE000000000000000D /* CountlyOtelConfig.m */,
+				07E1C0DE000000000000000F /* CountlyOtelDeviceMetrics.h */,
+				07E1C0DE0000000000000011 /* CountlyOtelDeviceMetrics.m */,
+				07E1C0DE0000000000000013 /* CountlyOtelEncoding.h */,
+				07E1C0DE0000000000000015 /* CountlyOtelEncoding.m */,
+				07E1C0DE0000000000000017 /* CountlyOtelEngine.h */,
+				07E1C0DE0000000000000019 /* CountlyOtelEngine.m */,
+				07E1C0DE000000000000001B /* CountlyOtelExceptionCapture.h */,
+				07E1C0DE000000000000001D /* CountlyOtelExceptionCapture.m */,
+				07E1C0DE000000000000001F /* CountlyOtelHost.h */,
+				07E1C0DE0000000000000021 /* CountlyOtelHost.m */,
+				07E1C0DE0000000000000023 /* CountlyOtelInternal.h */,
+				07E1C0DE0000000000000025 /* CountlyOtelLifecycle.h */,
+				07E1C0DE0000000000000027 /* CountlyOtelLifecycle.m */,
+				07E1C0DE0000000000000029 /* CountlyOtelMetricStore.h */,
+				07E1C0DE000000000000002B /* CountlyOtelMetricStore.m */,
+				07E1C0DE000000000000002D /* CountlyOtelNetworkInstrumentation.h */,
+				07E1C0DE000000000000002F /* CountlyOtelNetworkInstrumentation.m */,
+				07E1C0DE0000000000000031 /* CountlyOtelOptions.m */,
+				07E1C0DE0000000000000033 /* CountlyOtelPipeline.h */,
+				07E1C0DE0000000000000035 /* CountlyOtelPipeline.m */,
+				07E1C0DE0000000000000037 /* CountlyOtelScreenInstrumentation.h */,
+				07E1C0DE0000000000000039 /* CountlyOtelScreenInstrumentation.m */,
+				07E1C0DE000000000000003B /* CountlyOtelSpan+Internal.h */,
+				07E1C0DE000000000000003D /* CountlyOtelSpan.m */,
+				07E1C0DE000000000000003F /* CountlyOtelTransport.h */,
+				07E1C0DE0000000000000041 /* CountlyOtelTransport.m */,
+				07E1C0DE0000000000000043 /* PrivacyInfo.xcprivacy */,
+			);
+			path = CountlyOtel;
+			sourceTree = "<group>";
+		};
+		07E1C0DE000000000000005F /* include */ = {
+			isa = PBXGroup;
+			children = (
+				07E1C0DE0000000000000001 /* CountlyOtel.h */,
+				07E1C0DE0000000000000003 /* CountlyOtelConfig.h */,
+				07E1C0DE0000000000000005 /* CountlyOtelOptions.h */,
+				07E1C0DE0000000000000007 /* CountlyOtelSpan.h */,
+			);
+			path = include;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -490,6 +668,31 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		07E1C0DE0000000000000060 /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				07E1C0DE0000000000000002 /* CountlyOtel.h in Headers */,
+				07E1C0DE0000000000000004 /* CountlyOtelConfig.h in Headers */,
+				07E1C0DE0000000000000006 /* CountlyOtelOptions.h in Headers */,
+				07E1C0DE0000000000000008 /* CountlyOtelSpan.h in Headers */,
+				07E1C0DE000000000000000C /* CountlyOtelConfig+Internal.h in Headers */,
+				07E1C0DE0000000000000010 /* CountlyOtelDeviceMetrics.h in Headers */,
+				07E1C0DE0000000000000014 /* CountlyOtelEncoding.h in Headers */,
+				07E1C0DE0000000000000018 /* CountlyOtelEngine.h in Headers */,
+				07E1C0DE000000000000001C /* CountlyOtelExceptionCapture.h in Headers */,
+				07E1C0DE0000000000000020 /* CountlyOtelHost.h in Headers */,
+				07E1C0DE0000000000000024 /* CountlyOtelInternal.h in Headers */,
+				07E1C0DE0000000000000026 /* CountlyOtelLifecycle.h in Headers */,
+				07E1C0DE000000000000002A /* CountlyOtelMetricStore.h in Headers */,
+				07E1C0DE000000000000002E /* CountlyOtelNetworkInstrumentation.h in Headers */,
+				07E1C0DE0000000000000034 /* CountlyOtelPipeline.h in Headers */,
+				07E1C0DE0000000000000038 /* CountlyOtelScreenInstrumentation.h in Headers */,
+				07E1C0DE000000000000003C /* CountlyOtelSpan+Internal.h in Headers */,
+				07E1C0DE0000000000000040 /* CountlyOtelTransport.h in Headers */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXHeadersBuildPhase section */
 
 /* Begin PBXNativeTarget section */
@@ -506,6 +709,7 @@
 			);
 			dependencies = (
 				1A5C4C9A2B35B0850032EE1F /* PBXTargetDependency */,
+				07E1C0DE000000000000006B /* PBXTargetDependency */,
 			);
 			name = CountlyTests;
 			productName = CountlyTests;
@@ -528,6 +732,25 @@
 			name = Countly;
 			productName = Countly;
 			productReference = 3B20A9822245225A00E3D7AE /* Countly.framework */;
+			productType = "com.apple.product-type.framework";
+		};
+		07E1C0DE0000000000000064 /* CountlyOtel */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 07E1C0DE0000000000000065 /* Build configuration list for PBXNativeTarget "CountlyOtel" */;
+			buildPhases = (
+				07E1C0DE0000000000000060 /* Headers */,
+				07E1C0DE0000000000000061 /* Sources */,
+				07E1C0DE0000000000000062 /* Frameworks */,
+				07E1C0DE0000000000000063 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				07E1C0DE0000000000000069 /* PBXTargetDependency */,
+			);
+			name = CountlyOtel;
+			productName = CountlyOtel;
+			productReference = 07E1C0DE000000000000005B /* CountlyOtel.framework */;
 			productType = "com.apple.product-type.framework";
 		};
 /* End PBXNativeTarget section */
@@ -564,6 +787,7 @@
 			targets = (
 				3B20A9812245225A00E3D7AE /* Countly */,
 				1A5C4C932B35B0850032EE1F /* CountlyTests */,
+				07E1C0DE0000000000000064 /* CountlyOtel */,
 			);
 		};
 /* End PBXProject section */
@@ -585,6 +809,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		07E1C0DE0000000000000063 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				07E1C0DE0000000000000044 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -603,6 +835,17 @@
 				968426812BF2302C007B303E /* CountlyConnectionManagerTests.swift in Sources */,
 				96CB10A12F04B3A100D1E2F0 /* CountlyContentBuilderTests.swift in Sources */,
 				AB10000011112222333344A1 /* CountlyScreenMetricsTests.swift in Sources */,
+				07E1C0DE0000000000000046 /* CountlyOtelAppTests.swift in Sources */,
+				07E1C0DE0000000000000048 /* CountlyOtelConfigTests.swift in Sources */,
+				07E1C0DE000000000000004A /* CountlyOtelConsentTests.swift in Sources */,
+				07E1C0DE000000000000004C /* CountlyOtelDeliveryTests.swift in Sources */,
+				07E1C0DE000000000000004E /* CountlyOtelEncodingTests.swift in Sources */,
+				07E1C0DE0000000000000050 /* CountlyOtelExceptionTests.swift in Sources */,
+				07E1C0DE0000000000000052 /* CountlyOtelMetricTests.swift in Sources */,
+				07E1C0DE0000000000000054 /* CountlyOtelNetworkTests.swift in Sources */,
+				07E1C0DE0000000000000056 /* CountlyOtelSpanTests.swift in Sources */,
+				07E1C0DE0000000000000058 /* CountlyOtelTestCase.swift in Sources */,
+				07E1C0DE000000000000005A /* CountlyOtelTestServer.swift in Sources */,
 				AB10000011112222333344B1 /* CountlyThemeTests.swift in Sources */,
 				AB10000011112222333355C1 /* CountlyPlatformTests.swift in Sources */,
 				AB10000011112222333356C1 /* TestAppActivation.swift in Sources */,
@@ -677,6 +920,28 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		07E1C0DE0000000000000061 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				07E1C0DE000000000000000A /* CountlyOtel.m in Sources */,
+				07E1C0DE000000000000000E /* CountlyOtelConfig.m in Sources */,
+				07E1C0DE0000000000000012 /* CountlyOtelDeviceMetrics.m in Sources */,
+				07E1C0DE0000000000000016 /* CountlyOtelEncoding.m in Sources */,
+				07E1C0DE000000000000001A /* CountlyOtelEngine.m in Sources */,
+				07E1C0DE000000000000001E /* CountlyOtelExceptionCapture.m in Sources */,
+				07E1C0DE0000000000000022 /* CountlyOtelHost.m in Sources */,
+				07E1C0DE0000000000000028 /* CountlyOtelLifecycle.m in Sources */,
+				07E1C0DE000000000000002C /* CountlyOtelMetricStore.m in Sources */,
+				07E1C0DE0000000000000030 /* CountlyOtelNetworkInstrumentation.m in Sources */,
+				07E1C0DE0000000000000032 /* CountlyOtelOptions.m in Sources */,
+				07E1C0DE0000000000000036 /* CountlyOtelPipeline.m in Sources */,
+				07E1C0DE000000000000003A /* CountlyOtelScreenInstrumentation.m in Sources */,
+				07E1C0DE000000000000003E /* CountlyOtelSpan.m in Sources */,
+				07E1C0DE0000000000000042 /* CountlyOtelTransport.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -691,6 +956,16 @@
 			);
 			target = 3B20A9812245225A00E3D7AE /* Countly */;
 			targetProxy = 1A5C4C992B35B0850032EE1F /* PBXContainerItemProxy */;
+		};
+		07E1C0DE0000000000000069 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3B20A9812245225A00E3D7AE /* Countly */;
+			targetProxy = 07E1C0DE0000000000000068 /* PBXContainerItemProxy */;
+		};
+		07E1C0DE000000000000006B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 07E1C0DE0000000000000064 /* CountlyOtel */;
+			targetProxy = 07E1C0DE000000000000006A /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -946,6 +1221,71 @@
 			};
 			name = Release;
 		};
+		07E1C0DE0000000000000066 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Manual;
+				DEFINES_MODULE = YES;
+				DEVELOPMENT_TEAM = "";
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				HEADER_SEARCH_PATHS = "$(SRCROOT)";
+				INFOPLIST_FILE = Info.plist;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MARKETING_VERSION = 26.8.1;
+				PRODUCT_BUNDLE_IDENTIFIER = ly.count.CountlyiOSSDK.Otel;
+				PRODUCT_NAME = "$(TARGET_NAME:c99extidentifier)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		07E1C0DE0000000000000067 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Manual;
+				DEFINES_MODULE = YES;
+				DEVELOPMENT_TEAM = "";
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				HEADER_SEARCH_PATHS = "$(SRCROOT)";
+				INFOPLIST_FILE = Info.plist;
+				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Frameworks";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MARKETING_VERSION = 26.8.1;
+				PRODUCT_BUNDLE_IDENTIFIER = ly.count.CountlyiOSSDK.Otel;
+				PRODUCT_NAME = "$(TARGET_NAME:c99extidentifier)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -972,6 +1312,15 @@
 			buildConfigurations = (
 				3B20A98B2245225A00E3D7AE /* Debug */,
 				3B20A98C2245225A00E3D7AE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		07E1C0DE0000000000000065 /* Build configuration list for PBXNativeTarget "CountlyOtel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				07E1C0DE0000000000000066 /* Debug */,
+				07E1C0DE0000000000000067 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

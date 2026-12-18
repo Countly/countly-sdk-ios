@@ -2,8 +2,8 @@
 # The public API of the SDK on each platform it supports, as Swift sees its Objective-C headers, written by Apple's
 # swift-api-digester to api/<platform>/<module>.json. Countly is the module SwiftPM builds from include/;
 # CountlyNotificationService is the header apps add to their notification service extension, or take from the
-# Countly/NotificationService pod. The headers declare some API for some platforms only, so every platform has its own
-# files.
+# Countly/NotificationService pod; CountlyOtel is the optional OpenTelemetry library, built from CountlyOtel/include/. The
+# headers declare some API for some platforms only, so every platform has its own files.
 #   bash .github/scripts/public-api.sh check    fails when the headers no longer match the api/ files
 #   bash .github/scripts/public-api.sh update   rewrites the api/ files after a deliberate change; add a CHANGELOG.md line
 # The files depend on the Xcode version, so write them with the Xcode the Public API workflow selects, or take the files
@@ -23,7 +23,7 @@ case "$mode" in
         exit 2
         ;;
 esac
-modules="Countly CountlyNotificationService"
+modules="Countly CountlyNotificationService CountlyOtel"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 xcode=$(xcodebuild -version | sed -n 1p)
@@ -37,13 +37,19 @@ if [ -n "$base" ]; then
 fi
 
 # Writes the module map that makes the headers of the tree in $1 the modules, into folder $2. A tree without the
-# notification service header gets an empty module, so each of its declarations in the other tree counts as new.
+# notification service header or the OpenTelemetry library gets an empty module, so each of its declarations in the other
+# tree counts as new.
 modulemap() {
     local service="$1/CountlyNotificationService.h"
+    local otel="$1/CountlyOtel/include/CountlyOtel.h"
     mkdir -p "$2"
     if [ ! -f "$service" ]; then
         service="$2/CountlyNotificationService.h"
         echo '#import <Foundation/Foundation.h>' > "$service"
+    fi
+    if [ ! -f "$otel" ]; then
+        otel="$2/CountlyOtel.h"
+        echo '#import <Foundation/Foundation.h>' > "$otel"
     fi
     cat > "$2/module.modulemap" <<EOF
 module Countly {
@@ -53,6 +59,11 @@ module Countly {
 
 module CountlyNotificationService {
     header "$service"
+    export *
+}
+
+module CountlyOtel {
+    umbrella header "$otel"
     export *
 }
 EOF
