@@ -367,6 +367,40 @@ final class CountlyOtelSpanTests: CountlyOtelTestCase {
         XCTAssertEqual(parents, children)
         // six standard deviations around the half, so a correct sampler fails once in half a billion runs
         XCTAssertEqual(Double(parents.count), 300, accuracy: 74)
+        XCTAssertEqual(sentSpans.filter { $0["traceState"] as? String != "ot=th:8" }.count, 0, "every span in the share stands for 2")
+    }
+
+    func test_outsideTheShare_aTraceThatWentWrongIsSentAndStandsForItself() throws {
+        startOtel { $0.sampleRate = 0; $0.keepSlowerThanMs = 1000 }
+        let failed = otel.startSpan("failed")
+        startSpan("failed child") { $0.parent = failed }.end()
+        failed.setStatus(.error)
+        failed.end()
+        let threw = otel.startSpan("threw")
+        threw.recordException(NSException(name: .rangeException, reason: "out of stock", userInfo: nil))
+        threw.end()
+        startSpan("slow") { $0.startTimeMs = Int64(Date().timeIntervalSince1970 * 1000) - 1500 }.end()
+        otel.startSpan("fine").end()
+        let running = otel.startSpan("running")
+        XCTAssertTrue(running.traceparent.hasSuffix("-00"), "other systems are told that the trace is not recorded")
+        let underRunning = startSpan("failed under a running span") { $0.parent = running }
+        underRunning.setStatus(.error)
+        underRunning.end()
+        waitForFlush()
+        running.end()
+        waitForFlush()
+        let sent = spans
+        XCTAssertEqual(sent.compactMap { $0.name }.sorted(), ["failed", "failed child", "failed under a running span", "running", "slow", "threw"])
+        for span in sent {
+            XCTAssertEqual(span["traceState"] as? String, "ot=th:0", span.name ?? "")
+            XCTAssertEqual(span["flags"] as? Int, 1, span.name ?? "")
+        }
+
+        otel.stop()
+        startOtel()
+        otel.startSpan("at 1").end()
+        waitForFlush()
+        XCTAssertNil(try span("at 1")["traceState"], "no trace state when every trace is sent")
     }
 
     func test_remoteParent_isSampledWhateverTheRate() throws {

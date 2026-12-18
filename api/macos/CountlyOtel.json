@@ -2448,6 +2448,89 @@
           },
           {
             "kind": "Var",
+            "name": "keepSlowerThanMs",
+            "printedName": "keepSlowerThanMs",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "UInt",
+                "printedName": "Swift.UInt",
+                "usr": "s:Su"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "c:objc(cs)CountlyOtelConfig(py)keepSlowerThanMs",
+            "moduleName": "CountlyOtel",
+            "isOpen": true,
+            "objc_name": "keepSlowerThanMs",
+            "declAttributes": [
+              "ObjC",
+              "Dynamic"
+            ],
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UInt",
+                    "printedName": "Swift.UInt",
+                    "usr": "s:Su"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "c:objc(cs)CountlyOtelConfig(im)keepSlowerThanMs",
+                "moduleName": "CountlyOtel",
+                "isOpen": true,
+                "objc_name": "keepSlowerThanMs",
+                "declAttributes": [
+                  "DiscardableResult",
+                  "ObjC",
+                  "Dynamic"
+                ],
+                "accessorKind": "get"
+              },
+              {
+                "kind": "Accessor",
+                "name": "Set",
+                "printedName": "Set()",
+                "children": [
+                  {
+                    "kind": "TypeNameAlias",
+                    "name": "Void",
+                    "printedName": "Swift.Void",
+                    "children": [
+                      {
+                        "kind": "TypeNominal",
+                        "name": "Void",
+                        "printedName": "()"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "TypeNominal",
+                    "name": "UInt",
+                    "printedName": "Swift.UInt",
+                    "usr": "s:Su"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "c:objc(cs)CountlyOtelConfig(im)setKeepSlowerThanMs:",
+                "moduleName": "CountlyOtel",
+                "isOpen": true,
+                "objc_name": "setKeepSlowerThanMs:",
+                "declAttributes": [
+                  "ObjC",
+                  "Dynamic"
+                ],
+                "accessorKind": "set"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
             "name": "resourceAttributes",
             "printedName": "resourceAttributes",
             "children": [

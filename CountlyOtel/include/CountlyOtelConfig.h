@@ -25,10 +25,15 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) NSString* endpoint;
 
 /**
- * Share of the traces that are recorded, from 0 (none) to 1 (all). Default is 1.
- * @discussion The decision is made once per trace, so a trace is either complete or not sent at all. Metrics and logs are not sampled.
+ * Share of the traces that are sent, from 0 (none) to 1 (all). Default is 1.
+ * @discussion The decision is made once per trace, so a trace is either complete or not sent at all. Below 1, a trace outside the share is still sent when one of its spans failed, recorded an exception or took longer than @c keepSlowerThanMs. Metrics and logs are not sampled.
  */
 @property (nonatomic) double sampleRate;
+
+/**
+ * With a @c sampleRate below 1, a trace with a span that took longer than this many milliseconds is always sent. Default is 3000.
+ */
+@property (nonatomic) NSUInteger keepSlowerThanMs;
 
 /**
  * Attributes that describe the app, sent with everything. They can replace "service.name" (the bundle ID by default) and "service.version" (the app version), and add others such as "deployment.environment.name".

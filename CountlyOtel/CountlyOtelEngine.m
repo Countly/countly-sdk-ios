@@ -22,6 +22,9 @@
 @property (nonatomic, copy) NSString* spanID;
 @property (nonatomic, copy, nullable) NSString* parentSpanID;
 @property (nonatomic) BOOL isSampled;
+@property (nonatomic) BOOL isHeld;
+@property (nonatomic) BOOL isLocalRoot;
+@property (nonatomic) BOOL isRemote;
 @end
 
 @implementation CountlyOtelSpanContext
@@ -46,6 +49,7 @@
     context.traceID = traceID;
     context.spanID = spanID;
     context.isSampled = strtoul(parts[3].UTF8String, NULL, 16) & 1;
+    context.isRemote = YES;
     return context;
 }
 
@@ -65,6 +69,36 @@
     // belong to the queue
     BOOL _isCollectScheduled;
     BOOL _hasReadStoredException;
+    NSMutableDictionary<NSString *, NSMutableDictionary *>* _heldTraces;
+    NSMutableDictionary<NSString *, NSArray *>* _decidedTraces;
+    NSUInteger _heldSpanCount;
+    uint64_t _sweptAt;
+}
+
+/// The most spans held outside the sampled share; above it the oldest trace is judged as it stands.
+static const NSUInteger kCountlyOtelMaxHeldSpans = 2000;
+/// Nanoseconds a trace is held at most, and a decision about a trace is kept.
+static const uint64_t kCountlyOtelMaxHoldTime = 5 * 60 * NSEC_PER_SEC;
+/// Nanoseconds between two looks for traces held too long.
+static const uint64_t kCountlyOtelSweepInterval = NSEC_PER_SEC;
+/// The trace state of a span sent whatever the share: it stands for itself.
+static NSString* const kCountlyOtelKeptWhole = @"ot=th:0";
+
+/// The OpenTelemetry sampling threshold of a share: the hex digits of (1 - share) * 2^56 without trailing zeros. A double holds 13 of the 14 digits exactly.
+static NSString* CLYOtelThresholdOf(double share)
+{
+    double rest = 1 - share;
+    NSMutableString* digits = NSMutableString.new;
+    for (int i = 0; i < 13; i++)
+    {
+        rest *= 16;
+        int digit = MIN(15, (int)floor(rest));
+        [digits appendFormat:@"%x", digit];
+        rest -= digit;
+    }
+    while (digits.length > 1 && [digits hasSuffix:@"0"])
+        [digits deleteCharactersInRange:NSMakeRange(digits.length - 1, 1)];
+    return digits.copy;
 }
 
 - (instancetype)initWithConfig:(CountlyOtelConfig *)config
@@ -73,6 +107,9 @@
     {
         _config = config;
         _startTime = NSDate.date.timeIntervalSince1970;
+        _inShareTraceState = config.sampleRate < 1 ? [@"ot=th:" stringByAppendingString:CLYOtelThresholdOf(config.sampleRate)] : nil;
+        _heldTraces = NSMutableDictionary.new;
+        _decidedTraces = NSMutableDictionary.new;
         _queue = dispatch_queue_create("ly.count.otel", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
         _host = CountlyOtelHost.new;
         _transport = [CountlyOtelTransport.alloc initWithConfig:config host:_host];
@@ -153,6 +190,8 @@
         context.traceID = parent.traceID;
         context.parentSpanID = parent.spanID;
         context.isSampled = parent.isSampled;
+        context.isHeld = !context.isSampled && _config.sampleRate < 1;
+        context.isLocalRoot = parent.isRemote;
         return context;
     }
 
@@ -160,6 +199,8 @@
     // the trace ID is random, so a share of its range is the same share of the traces
     uint64_t random = strtoull([context.traceID substringFromIndex:16].UTF8String, NULL, 16) >> 11;
     context.isSampled = random < _config.sampleRate * (double)(1ULL << 53);
+    context.isHeld = !context.isSampled && _config.sampleRate < 1;
+    context.isLocalRoot = YES;
     return context;
 }
 
@@ -176,6 +217,7 @@
             parent.traceID = traceID;
             parent.spanID = parentSpanID;
             parent.isSampled = YES;
+            parent.isRemote = YES;
         }
         else
         {
@@ -200,6 +242,109 @@
 {
     if (self.currentOwner && [_host mayExportRecordOf:owner])
         [_traces addRecord:span owner:owner];
+}
+
+- (void)holdSpan:(NSDictionary *)span context:(CountlyOtelSpanContext *)context owner:(CountlyOtelOwner *)owner isBad:(BOOL)isBad
+{
+    dispatch_async(_queue, ^{
+        uint64_t now = CLYOtelMonotonicNow();
+        if (now - self->_sweptAt >= kCountlyOtelSweepInterval)
+        {
+            self->_sweptAt = now;
+            [self forgetHeldTracesAt:now];
+        }
+
+        NSArray* decision = self->_decidedTraces[context.traceID];
+        if (decision)
+        {
+            if ([decision[0] boolValue])
+                [self addSpan:[self keptWhole:span] owner:owner];
+            return;
+        }
+
+        NSMutableDictionary* trace = self->_heldTraces[context.traceID];
+        if (!trace)
+        {
+            trace = [NSMutableDictionary dictionaryWithDictionary:@{@"since": @(now), @"spans": NSMutableArray.new, @"bad": @NO}];
+            self->_heldTraces[context.traceID] = trace;
+        }
+        [trace[@"spans"] addObject:@[span, owner]];
+        if (isBad)
+            trace[@"bad"] = @YES;
+        self->_heldSpanCount++;
+        if (context.isLocalRoot)
+            [self decideHeldTrace:context.traceID at:now];
+        while (self->_heldSpanCount > kCountlyOtelMaxHeldSpans)
+            [self decideHeldTrace:[self oldestHeldTrace] at:now];
+    });
+}
+
+/// Sends a held trace when it went wrong and drops it otherwise, keeping the decision for its later spans. Runs on the queue.
+- (void)decideHeldTrace:(NSString *)traceID at:(uint64_t)now
+{
+    NSMutableDictionary* trace = traceID ? _heldTraces[traceID] : nil;
+    if (!trace)
+        return;
+
+    [_heldTraces removeObjectForKey:traceID];
+    NSArray* spans = trace[@"spans"];
+    _heldSpanCount -= spans.count;
+    BOOL keep = [trace[@"bad"] boolValue];
+    _decidedTraces[traceID] = @[@(keep), @(now)];
+    if (!keep)
+        return;
+
+    for (NSArray* held in spans)
+        [self addSpan:[self keptWhole:held[0]] owner:held[1]];
+}
+
+/// Judges every trace held now as it stands, so that the ones that went wrong are sent too. Runs on the queue.
+- (void)decideAllHeldTraces
+{
+    uint64_t now = CLYOtelMonotonicNow();
+    for (NSString* traceID in _heldTraces.allKeys)
+        [self decideHeldTrace:traceID at:now];
+}
+
+/// The trace held the longest. Runs on the queue.
+- (nullable NSString *)oldestHeldTrace
+{
+    NSString* oldest = nil;
+    uint64_t since = UINT64_MAX;
+    for (NSString* traceID in _heldTraces)
+    {
+        uint64_t held = [_heldTraces[traceID][@"since"] unsignedLongLongValue];
+        if (held < since)
+        {
+            since = held;
+            oldest = traceID;
+        }
+    }
+    return oldest;
+}
+
+/// Judges the traces held too long as they stand, and forgets old decisions. Runs on the queue.
+- (void)forgetHeldTracesAt:(uint64_t)now
+{
+    for (NSString* traceID in _heldTraces.allKeys)
+    {
+        if (now - [_heldTraces[traceID][@"since"] unsignedLongLongValue] > kCountlyOtelMaxHoldTime)
+            [self decideHeldTrace:traceID at:now];
+    }
+    for (NSString* traceID in _decidedTraces.allKeys)
+    {
+        if (now - [_decidedTraces[traceID][1] unsignedLongLongValue] > kCountlyOtelMaxHoldTime)
+            [_decidedTraces removeObjectForKey:traceID];
+    }
+}
+
+/// A held span as it is sent when its trace went wrong: sampled, and standing for itself.
+- (NSDictionary *)keptWhole:(NSDictionary *)span
+{
+    NSMutableDictionary* kept = span.mutableCopy;
+    kept[@"flags"] = @1;
+    kept[@"traceState"] = kCountlyOtelKeptWhole;
+    return kept.copy;
 }
 
 #pragma mark - Metrics
@@ -367,6 +512,7 @@
 - (void)flushWithCompletion:(dispatch_block_t)completion
 {
     dispatch_async(_queue, ^{
+        [self decideAllHeldTraces];
         [self collectMetrics];
         dispatch_group_t group = dispatch_group_create();
         for (CountlyOtelPipeline* pipeline in @[self->_traces, self->_metrics, self->_logs])

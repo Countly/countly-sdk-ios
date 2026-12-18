@@ -16,6 +16,7 @@ final class CountlyOtelConfigTests: CountlyOtelTestCase {
         XCTAssertTrue(config.enabled)
         XCTAssertNil(config.endpoint)
         XCTAssertEqual(config.sampleRate, 1)
+        XCTAssertEqual(config.keepSlowerThanMs, 3000)
         XCTAssertTrue(config.resourceAttributes.isEmpty)
         XCTAssertTrue(config.headers.isEmpty)
         XCTAssertFalse(config.autoInstrument)
@@ -38,6 +39,9 @@ final class CountlyOtelConfigTests: CountlyOtelTestCase {
         config.sampleRate = 0.5
         for rate in [-0.1, 1.1, Double.nan, Double.infinity] { config.sampleRate = rate }
         XCTAssertEqual(config.sampleRate, 0.5)
+        config.keepSlowerThanMs = 500
+        config.keepSlowerThanMs = 0
+        XCTAssertEqual(config.keepSlowerThanMs, 500)
         config.sampleRate = 0
         XCTAssertEqual(config.sampleRate, 0)
 

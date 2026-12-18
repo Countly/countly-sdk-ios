@@ -187,7 +187,7 @@ static char s_recorderKey;
 
     NSString* name = [NSString stringWithFormat:@"%@ %@", isKnownMethod ? method : @"HTTP", [self pathTemplateOfURL:URL]];
     CountlyOtelSpan* span = [engine startSpan:name options:options context:context];
-    if (!span.context.isSampled)
+    if (!(span.context.isSampled || span.context.isHeld))
         return;
 
     CountlyOtelTaskRecorder* recorder = [CountlyOtelTaskRecorder.alloc initWithTask:task span:span];

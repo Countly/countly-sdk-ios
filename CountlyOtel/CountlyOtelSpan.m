@@ -41,8 +41,8 @@ static const NSInteger kCountlyOtelStatusCodeError = 2;
     {
         _lock = OS_UNFAIR_LOCK_INIT;
         _context = context;
-        // a trace that is not sampled only passes its IDs on
-        if (!engine || !owner || !context.isSampled)
+        // a trace that is neither sampled nor held only passes its IDs on
+        if (!engine || !owner || !(context.isSampled || context.isHeld))
         {
             _hasEnded = YES;
             return self;
@@ -284,7 +284,26 @@ static const NSInteger kCountlyOtelStatusCodeError = 2;
         status[@"code"] = @(_statusCode);
     status[@"message"] = _statusMessage;
     JSON[@"status"] = status.copy;
+    if (_context.isHeld)
+    {
+        BOOL isSlow = MAX(endTime, _startTime) - _startTime > _engine.config.keepSlowerThanMs * NSEC_PER_MSEC;
+        [_engine holdSpan:JSON.copy context:_context owner:_owner isBad:isSlow || _statusCode == kCountlyOtelStatusCodeError || [self hasException]];
+        return;
+    }
+
+    JSON[@"traceState"] = _engine.inShareTraceState;
     [_engine addSpan:JSON.copy owner:_owner];
+}
+
+/// Whether the span recorded an exception. Called once nothing changes the span any more.
+- (BOOL)hasException
+{
+    for (NSDictionary* event in _events)
+    {
+        if ([event[@"name"] isEqual:@"exception"])
+            return YES;
+    }
+    return NO;
 }
 
 @end

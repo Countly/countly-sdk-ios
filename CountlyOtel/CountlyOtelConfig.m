@@ -16,6 +16,7 @@
     {
         _enabled = YES;
         _sampleRate = 1;
+        _keepSlowerThanMs = 3000;
         _resourceAttributes = @{};
         _headers = @{};
 
@@ -51,6 +52,7 @@
     copy->_enabled = _enabled;
     copy->_endpoint = _endpoint;
     copy->_sampleRate = _sampleRate;
+    copy->_keepSlowerThanMs = _keepSlowerThanMs;
     copy->_resourceAttributes = _resourceAttributes;
     copy->_headers = _headers;
     copy->_autoInstrument = _autoInstrument;
@@ -101,6 +103,18 @@
     }
 
     _sampleRate = sampleRate;
+}
+
+/// Sets how long a span may take before its trace is sent outside the sampled share, when it is above 0.
+- (void)setKeepSlowerThanMs:(NSUInteger)keepSlowerThanMs
+{
+    if (keepSlowerThanMs == 0)
+    {
+        CLY_LOG_W(@"%s ignoring the limit, it has to be above 0", __FUNCTION__);
+        return;
+    }
+
+    _keepSlowerThanMs = keepSlowerThanMs;
 }
 
 /// Sets the resource attributes, and none for nil.
