@@ -76,7 +76,7 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
     fields[@"usage_input_fresh"] = [CountlyAIUtils numberOfCount:self.fresh];
     for (NSString* name in [CountlyAIUsageSplit.inputParts arrayByAddingObjectsFromArray:CountlyAIUsageSplit.outputParts])
     {
-        if (self.parts[name])
+        if (self.parts[name] != nil)
             fields[[@"usage_" stringByAppendingString:name]] = [CountlyAIUtils numberOfCount:self.parts[name].doubleValue];
     }
     fields[@"usage_output"] = [CountlyAIUtils numberOfCount:self.output];

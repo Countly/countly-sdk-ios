@@ -118,15 +118,15 @@ static CountlyAIModelPrice* CountlyAIPrice(NSNumber* input, NSNumber* output, NS
 + (CountlyAIModelPrice *)merge:(CountlyAIModelPrice *)base patch:(CountlyAIModelPrice *)patch
 {
     CountlyAIModelPrice* price = CountlyAIPrice(base ? base.inputPerMillion : @0, base ? base.outputPerMillion : @0, base.cacheReadPerMillion, base.cacheWritePerMillion, base.reasoningPerMillion);
-    if (patch.inputPerMillion)
+    if (patch.inputPerMillion != nil)
         price.inputPerMillion = patch.inputPerMillion;
-    if (patch.outputPerMillion)
+    if (patch.outputPerMillion != nil)
         price.outputPerMillion = patch.outputPerMillion;
-    if (patch.cacheReadPerMillion)
+    if (patch.cacheReadPerMillion != nil)
         price.cacheReadPerMillion = patch.cacheReadPerMillion;
-    if (patch.cacheWritePerMillion)
+    if (patch.cacheWritePerMillion != nil)
         price.cacheWritePerMillion = patch.cacheWritePerMillion;
-    if (patch.reasoningPerMillion)
+    if (patch.reasoningPerMillion != nil)
         price.reasoningPerMillion = patch.reasoningPerMillion;
     return price;
 }

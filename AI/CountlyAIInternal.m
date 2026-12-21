@@ -200,7 +200,7 @@ static dispatch_once_t onceToken;
     NSString* category = [self text:feedback.category method:method];
     if ([rating isEqualToString:@"thumbs_up"] || [rating isEqualToString:@"thumbs_down"])
         fields[@"rating_kind"] = @"binary";
-    else if (score)
+    else if (score != nil)
         fields[@"rating_kind"] = @"score";
     else
         fields[@"rating_kind"] = category ? @"category" : @"other";
@@ -596,7 +596,7 @@ static dispatch_once_t onceToken;
 /// The position of a call in its run: 0 when it is missing or not a whole number of at least 0.
 - (NSInteger)index:(NSNumber *)index method:(NSString *)method
 {
-    if (!index)
+    if (index == nil)
         return 0;
 
     double value = [index isKindOfClass:NSNumber.class] ? index.doubleValue : -1;
@@ -612,7 +612,7 @@ static dispatch_once_t onceToken;
 /// The value when it is a finite number of at least 0, else nil.
 - (NSNumber *)number:(NSNumber *)value name:(NSString *)name method:(NSString *)method
 {
-    if (!value)
+    if (value == nil)
         return nil;
 
     if ([value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID() && isfinite(value.doubleValue) && value.doubleValue >= 0)

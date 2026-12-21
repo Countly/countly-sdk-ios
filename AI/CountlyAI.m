@@ -38,7 +38,7 @@
 {
     @synchronized (self)
     {
-        if (!_ended && !_firstTokenAt)
+        if (!_ended && _firstTokenAt == nil)
             _firstTokenAt = @(CountlyCommon.sharedInstance.monotonicTime);
     }
 }
@@ -83,7 +83,7 @@
         measured.model = _model;
         measured.provider = _provider;
         measured.latencyMs = @((long long)((now - _startedAt) * 1000));
-        measured.timeToFirstTokenMs = _firstTokenAt ? @((long long)((_firstTokenAt.doubleValue - _startedAt) * 1000)) : nil;
+        measured.timeToFirstTokenMs = _firstTokenAt != nil ? @((long long)((_firstTokenAt.doubleValue - _startedAt) * 1000)) : nil;
         module = _module;
     }
 
