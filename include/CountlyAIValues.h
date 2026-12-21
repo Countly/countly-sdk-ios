@@ -1,1 +1,1 @@
-../AI/CountlyAIValues.h
+../CountlyAIValues.h
