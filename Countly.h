@@ -639,7 +639,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /**
  * Interface variable to access AI observability functionalities.
- * @discussion Records the model calls and tool calls of the app as the events the server's AI analytics shows.
+ * @discussion Records the model calls, tool calls and answer ratings of the app as the events the server's AI analytics shows.
  * @discussion Calls made through it before the SDK starts are ignored.
  */
 - (CountlyAI *) ai;

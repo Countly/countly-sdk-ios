@@ -39,6 +39,17 @@ typedef NS_ENUM(NSInteger, CLYAIToolType)
 };
 
 /**
+ * A thumbs up or thumbs down rating of an answer.
+ */
+typedef NS_ENUM(NSInteger, CLYAIRating)
+{
+    /// The answer was good.
+    CLYAIRatingThumbsUp = 0,
+    /// The answer was bad.
+    CLYAIRatingThumbsDown,
+};
+
+/**
  * Token counts of one model call, as the provider reported them.
  * @discussion @c input counts every input token, cache reads and cache writes included; @c output counts every output token, reasoning included. The other counts are parts of those two.
  */
@@ -274,6 +285,57 @@ typedef NS_ENUM(NSInteger, CLYAIToolType)
 @property (nonatomic, copy, nullable) NSNumber *cacheWritePerMillion;
 /// The price of reasoning tokens.
 @property (nonatomic, copy, nullable) NSNumber *reasoningPerMillion;
+
+@end
+
+/**
+ * A rating of an answer: of a whole run, or of one model call of a run.
+ */
+@interface CountlyAIFeedback : NSObject
+
+/**
+ * Creates a thumbs up or thumbs down rating.
+ * @param promptID What is rated: a run ID, or the event ID of one model call together with @c runID
+ * @param rating The rating
+ */
+- (instancetype)initWithPromptID:(NSString *)promptID rating:(CLYAIRating)rating;
+
+/**
+ * Creates a rating with a label of its own, such as the name of a scorer together with @c score.
+ * @param promptID What is rated: a run ID, or the event ID of one model call together with @c runID
+ * @param ratingLabel The label of the rating, required
+ */
+- (instancetype)initWithPromptID:(NSString *)promptID ratingLabel:(NSString *)ratingLabel;
+
+/// Not available: a rating needs what it rates, use initWithPromptID:rating: or initWithPromptID:ratingLabel:.
+- (instancetype)init NS_UNAVAILABLE;
+/// Not available: a rating needs what it rates, use initWithPromptID:rating: or initWithPromptID:ratingLabel:.
++ (instancetype)new NS_UNAVAILABLE;
+
+/// What is rated: a run ID, or the event ID of one model call.
+@property (nonatomic, copy, readonly) NSString *promptID;
+/// The rating as it is sent: "thumbs_up", "thumbs_down" or the label given; nil for a rating that is not known.
+@property (nonatomic, copy, readonly, nullable) NSString *rating;
+/// The run of the rated model call, when @c promptID is the event ID of that call.
+@property (nonatomic, copy, nullable) NSString *runID;
+/// The conversation of the rated answer.
+@property (nonatomic, copy, nullable) NSString *threadID;
+/// A score, a finite number.
+@property (nonatomic, copy, nullable) NSNumber *score;
+/// A category, for example "irrelevant_answer".
+@property (nonatomic, copy, nullable) NSString *category;
+/// The comment of the user.
+@property (nonatomic, copy, nullable) NSString *comment;
+/// The model of the rated answer.
+@property (nonatomic, copy, nullable) NSString *model;
+/// The provider of the rated answer.
+@property (nonatomic, copy, nullable) NSString *provider;
+/// The agent of the rated answer.
+@property (nonatomic, copy, nullable) NSString *agentName;
+/// The workflow of the rated answer.
+@property (nonatomic, copy, nullable) NSString *workflowName;
+/// The trace of the rated answer.
+@property (nonatomic, copy, nullable) NSString *traceID;
 
 @end
 

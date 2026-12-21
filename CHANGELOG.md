@@ -1,8 +1,9 @@
 ## XX.XX.XX
-* Added AI observability, reached through "ai" on "Countly.sharedInstance". It records the model calls and tool calls of the app as the events the server's AI analytics shows, under the events consent:
+* Added AI observability, reached through "ai" on "Countly.sharedInstance". It records the model calls, tool calls and answer ratings of the app as the events the server's AI analytics shows, under the events consent:
   * "recordInteraction:" records a model call with its token counts, cost, latency, tools and status, and returns the IDs of the call
   * "startInteractionWithModel:provider:" returns a timer that measures the latency and the time to first token of a call
   * "recordToolCalls:" records the tool calls of a run that called no model
+  * "recordFeedback:", "recordFeedbackForPromptInfo:rating:" and "recordFeedbackWithPromptID:runID:rating:" record a thumbs up or down, or a score, for the answer of a call recorded in the app or by a backend
   * the new "ai" config group sets what leaves the app (observability level, text preview and argument lengths), the environment, source and tags of the events, and model prices
 
 * Mitigated an issue where events sent by content were recorded without their duration, which left the average visible time of in-app messages and the average completion time of surveys empty.

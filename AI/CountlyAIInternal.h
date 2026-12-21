@@ -14,6 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
 extern NSString* const kCountlyAIEventInteraction;
 extern NSString* const kCountlyAIEventToolUsed;
 extern NSString* const kCountlyAIEventToolParameter;
+extern NSString* const kCountlyAIEventFeedback;
 
 /**
  * What a timer measured and was started with, used for each value the app's interaction leaves unset.
@@ -73,7 +74,7 @@ extern NSString* const kCountlyAIEventToolParameter;
 @end
 
 /**
- * Builds the AI events of model calls and tool calls, and records them through the event queue. Every event of one call gets the same time.
+ * Builds the four AI events of model calls, tool calls and ratings, and records them through the event queue. Every event of one call gets the same time.
  */
 @interface CountlyAIInternal : NSObject <Resettable>
 
@@ -119,6 +120,21 @@ extern NSString* const kCountlyAIEventToolParameter;
  * @param method The public method, for the log
  */
 - (void)recordToolCalls:(nullable CountlyAIToolRun *)run method:(NSString *)method NS_SWIFT_NAME(recordToolCalls(_:method:));
+
+/**
+ * Records one rating of a run, or of one model call when a run ID different from the prompt ID is given.
+ * @param feedback The rating
+ * @param method The public method, for the log
+ */
+- (void)recordFeedback:(nullable CountlyAIFeedback *)feedback method:(NSString *)method NS_SWIFT_NAME(recordFeedback(_:method:));
+
+/**
+ * Records a thumbs up or thumbs down for the run of a recorded call, naming the model, provider and conversation of the call.
+ * @param info The IDs of the call
+ * @param rating The rating
+ * @param method The public method, for the log
+ */
+- (void)recordFeedbackForPromptInfo:(nullable CountlyAIPromptInfo *)info rating:(CLYAIRating)rating method:(NSString *)method NS_SWIFT_NAME(recordFeedback(_:rating:method:));
 
 /**
  * Logs a call to a timer that has already ended.

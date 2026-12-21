@@ -135,4 +135,21 @@
     [[self moduleForCall:@"recordToolCalls"] recordToolCalls:run method:@"recordToolCalls"];
 }
 
+- (void)recordFeedback:(CountlyAIFeedback *)feedback
+{
+    [[self moduleForCall:@"recordFeedback"] recordFeedback:feedback method:@"recordFeedback"];
+}
+
+- (void)recordFeedbackForPromptInfo:(CountlyAIPromptInfo *)info rating:(CLYAIRating)rating
+{
+    [[self moduleForCall:@"recordFeedback"] recordFeedbackForPromptInfo:info rating:rating method:@"recordFeedback"];
+}
+
+- (void)recordFeedbackWithPromptID:(NSString *)promptID runID:(NSString *)runID rating:(CLYAIRating)rating
+{
+    CountlyAIFeedback* feedback = [CountlyAIFeedback.alloc initWithPromptID:promptID rating:rating];
+    feedback.runID = runID;
+    [[self moduleForCall:@"recordFeedback"] recordFeedback:feedback method:@"recordFeedback"];
+}
+
 @end

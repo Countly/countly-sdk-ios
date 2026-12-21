@@ -12,6 +12,7 @@
 NSString* const kCountlyAIEventInteraction = @"[CLY]_llm_interaction";
 NSString* const kCountlyAIEventToolUsed = @"[CLY]_llm_tool_used";
 NSString* const kCountlyAIEventToolParameter = @"[CLY]_llm_tool_usage_parameter";
+NSString* const kCountlyAIEventFeedback = @"[CLY]_llm_interaction_feedback";
 
 static NSString* const kCountlyAIParentRun = @"run";
 static NSString* const kCountlyAIAdapterManual = @"manual";
@@ -162,6 +163,72 @@ static dispatch_once_t onceToken;
     CountlyAICall* call = [self callOf:method endedAt:run.endedAt runID:runID threadID:run.threadID];
     NSDictionary* context = [self contextWithAgent:run.agentName workflow:run.workflowName trace:run.traceID method:method];
     [self toolEvents:tools call:call parentID:runID parentKey:kCountlyAIParentRun context:context];
+}
+
+- (void)recordFeedback:(CountlyAIFeedback *)feedback method:(NSString *)method
+{
+    if (![feedback isKindOfClass:CountlyAIFeedback.class])
+    {
+        [self warn:method reason:@"the feedback is missing, the call is ignored" code:@"w700"];
+        return;
+    }
+
+    NSString* promptID = [self text:feedback.promptID method:method];
+    NSString* rating = [self text:feedback.rating method:method];
+    if (!promptID || !rating)
+    {
+        [self warn:method reason:@"a prompt ID and a rating are required, the call is ignored" code:@"w700"];
+        return;
+    }
+
+    if (![self mayRecord:method])
+        return;
+
+    NSString* runID = [self text:feedback.runID method:method] ?: promptID;
+    CountlyAICall* call = [self callOf:method endedAt:nil runID:runID threadID:feedback.threadID];
+    NSMutableDictionary<NSString *, id>* fields = [self envelope:call];
+    fields[@"prompt_id"] = promptID;
+    fields[@"parent_event_key"] = [runID isEqualToString:promptID] ? kCountlyAIParentRun : kCountlyAIEventInteraction;
+    fields[@"rating"] = rating;
+    NSNumber* score = feedback.score;
+    if (score && !([score isKindOfClass:NSNumber.class] && isfinite(score.doubleValue)))
+    {
+        [self warn:method reason:@"the score must be a finite number, it is ignored" code:@"w750"];
+        score = nil;
+    }
+
+    NSString* category = [self text:feedback.category method:method];
+    if ([rating isEqualToString:@"thumbs_up"] || [rating isEqualToString:@"thumbs_down"])
+        fields[@"rating_kind"] = @"binary";
+    else if (score)
+        fields[@"rating_kind"] = @"score";
+    else
+        fields[@"rating_kind"] = category ? @"category" : @"other";
+
+    fields[@"score"] = score;
+    fields[@"category"] = category;
+    fields[@"comment"] = [self text:feedback.comment method:method];
+    fields[@"model"] = [self text:feedback.model method:method];
+    fields[@"provider"] = [CountlyAIUtils normalizedProvider:[self text:feedback.provider method:method]];
+    [fields addEntriesFromDictionary:[self contextWithAgent:feedback.agentName workflow:feedback.workflowName trace:feedback.traceID method:method]];
+    [self emit:kCountlyAIEventFeedback fields:fields call:call];
+}
+
+- (void)recordFeedbackForPromptInfo:(CountlyAIPromptInfo *)info rating:(CLYAIRating)rating method:(NSString *)method
+{
+    if (![info isKindOfClass:CountlyAIPromptInfo.class])
+    {
+        [self warn:method reason:@"the prompt info is missing, the call is ignored" code:@"w700"];
+        return;
+    }
+
+    CountlyAIFeedback* feedback = [CountlyAIFeedback.alloc initWithPromptID:info.runID rating:rating];
+    feedback.threadID = info.threadID;
+    if (![info.model isEqualToString:kCountlyAIUnknown])
+        feedback.model = info.model;
+    if (![info.provider isEqualToString:kCountlyAIUnknown])
+        feedback.provider = info.provider;
+    [self recordFeedback:feedback method:method];
 }
 
 + (void)warnTimerEndedTwice:(NSString *)method

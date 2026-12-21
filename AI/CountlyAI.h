@@ -51,7 +51,7 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 /**
- * AI observability: records the model calls and tool calls of the app as the events the server's AI analytics shows.
+ * AI observability: records the model calls, tool calls and answer ratings of the app as the events the server's AI analytics shows.
  * @discussion The events need the consent for @c CLYConsentEvents, and nothing is recorded while the server turns tracking off. Calls made before the SDK starts are ignored.
  */
 @interface CountlyAI : NSObject
@@ -82,6 +82,27 @@ NS_ASSUME_NONNULL_BEGIN
  * @param run The run and its tool calls
  */
 - (void)recordToolCalls:(CountlyAIToolRun *)run NS_SWIFT_NAME(recordToolCalls(_:));
+
+/**
+ * Records a rating of an answer: of a whole run, or of one model call when the feedback names its run too.
+ * @param feedback The rating
+ */
+- (void)recordFeedback:(CountlyAIFeedback *)feedback NS_SWIFT_NAME(recordFeedback(_:));
+
+/**
+ * Records a thumbs up or thumbs down for the answer of a recorded call. It rates the whole run of the call, and names the model, provider and conversation of the call.
+ * @param info The IDs @c recordInteraction: or a timer returned
+ * @param rating The rating
+ */
+- (void)recordFeedbackForPromptInfo:(CountlyAIPromptInfo *)info rating:(CLYAIRating)rating NS_SWIFT_NAME(recordFeedback(_:rating:));
+
+/**
+ * Records a thumbs up or thumbs down with the IDs a backend returned for a call it recorded.
+ * @param promptID The run ID to rate the whole run, or the event ID of one call together with its run ID
+ * @param runID The run ID of the call when @c promptID is its event ID, else nil
+ * @param rating The rating
+ */
+- (void)recordFeedbackWithPromptID:(NSString *)promptID runID:(nullable NSString *)runID rating:(CLYAIRating)rating NS_SWIFT_NAME(recordFeedback(promptID:runID:rating:));
 
 @end
 

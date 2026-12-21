@@ -104,3 +104,29 @@
 
 @implementation CountlyAIModelPrice
 @end
+
+@implementation CountlyAIFeedback
+
+- (instancetype)initWithPromptID:(NSString *)promptID rating:(CLYAIRating)rating
+{
+    NSString* label = nil;
+    if (rating == CLYAIRatingThumbsUp)
+        label = @"thumbs_up";
+    else if (rating == CLYAIRatingThumbsDown)
+        label = @"thumbs_down";
+
+    return [self initWithPromptID:promptID ratingLabel:label];
+}
+
+- (instancetype)initWithPromptID:(NSString *)promptID ratingLabel:(NSString *)ratingLabel
+{
+    if (self = [super init])
+    {
+        _promptID = [promptID copy];
+        _rating = [ratingLabel copy];
+    }
+
+    return self;
+}
+
+@end
