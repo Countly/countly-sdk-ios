@@ -1,0 +1,138 @@
+// CountlyAI.m
+//
+// This code is provided under the MIT License.
+//
+// Please visit www.count.ly for more information.
+
+#import "CountlyCommon.h"
+#import "CountlyAIInternal.h"
+
+@interface CountlyAIInteractionTimer ()
+{
+    __weak CountlyAIInternal* _module;
+    NSString* _model;
+    NSString* _provider;
+    NSTimeInterval _startedAt;
+    NSNumber* _firstTokenAt;
+    BOOL _ended;
+}
+@end
+
+@implementation CountlyAIInteractionTimer
+
+/// Starts timing a model call for the AI module that runs now, or for none before the SDK starts.
+- (instancetype)initWithModule:(CountlyAIInternal *)module model:(NSString *)model provider:(NSString *)provider
+{
+    if (self = [super init])
+    {
+        _module = module;
+        _model = [model copy];
+        _provider = [provider copy];
+        _startedAt = CountlyCommon.sharedInstance.monotonicTime;
+    }
+
+    return self;
+}
+
+- (void)firstToken
+{
+    @synchronized (self)
+    {
+        if (!_ended && !_firstTokenAt)
+            _firstTokenAt = @(CountlyCommon.sharedInstance.monotonicTime);
+    }
+}
+
+- (CountlyAIPromptInfo *)endWithUsage:(CountlyAIUsage *)usage status:(CLYAIStatus)status
+{
+    CountlyAIInteraction* interaction = CountlyAIInteraction.new;
+    interaction.usage = usage;
+    interaction.status = status;
+    return [self finish:interaction method:@"end"];
+}
+
+- (CountlyAIPromptInfo *)endWithInteraction:(CountlyAIInteraction *)interaction
+{
+    return [self finish:interaction ?: CountlyAIInteraction.new method:@"end"];
+}
+
+- (CountlyAIPromptInfo *)failWithError:(NSString *)error
+{
+    CountlyAIInteraction* interaction = CountlyAIInteraction.new;
+    interaction.status = CLYAIStatusError;
+    interaction.error = error;
+    return [self finish:interaction method:@"fail"];
+}
+
+/// Ends the timer once and records the call; the timer's values fill what the app's values leave unset.
+- (CountlyAIPromptInfo *)finish:(CountlyAIInteraction *)interaction method:(NSString *)method
+{
+    CLY_LOG_I(@"%s %@, model: [%@]", __FUNCTION__, method, _model);
+    CountlyAITimerValues* measured = CountlyAITimerValues.new;
+    CountlyAIInternal* module;
+    @synchronized (self)
+    {
+        if (_ended)
+        {
+            [CountlyAIInternal warnTimerEndedTwice:method];
+            return nil;
+        }
+
+        _ended = YES;
+        NSTimeInterval now = CountlyCommon.sharedInstance.monotonicTime;
+        measured.model = _model;
+        measured.provider = _provider;
+        measured.latencyMs = @((long long)((now - _startedAt) * 1000));
+        measured.timeToFirstTokenMs = _firstTokenAt ? @((long long)((_firstTokenAt.doubleValue - _startedAt) * 1000)) : nil;
+        module = _module;
+    }
+
+    if (!module || module != CountlyAIInternal.sharedInstance)
+    {
+        [CountlyAIInternal warnNotStarted:method];
+        return nil;
+    }
+
+    return [module recordInteraction:interaction method:method timer:measured];
+}
+
+@end
+
+@implementation CountlyAI
+
++ (instancetype)sharedInstance
+{
+    static CountlyAI* s_sharedInstance = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{s_sharedInstance = self.new;});
+    return s_sharedInstance;
+}
+
+/// The AI module of the running SDK for a public call, or nil with a warning when the SDK has not started.
+- (CountlyAIInternal *)moduleForCall:(NSString *)method
+{
+    CLY_LOG_I(@"%s %@", __FUNCTION__, method);
+    CountlyAIInternal* module = CountlyAIInternal.sharedInstance;
+    if (!module)
+        [CountlyAIInternal warnNotStarted:method];
+
+    return module;
+}
+
+- (CountlyAIPromptInfo *)recordInteraction:(CountlyAIInteraction *)interaction
+{
+    return [[self moduleForCall:@"recordInteraction"] recordInteraction:interaction method:@"recordInteraction" timer:nil];
+}
+
+- (CountlyAIInteractionTimer *)startInteractionWithModel:(NSString *)model provider:(NSString *)provider
+{
+    CLY_LOG_I(@"%s model: [%@]", __FUNCTION__, model);
+    return [CountlyAIInteractionTimer.alloc initWithModule:CountlyAIInternal.sharedInstance model:model provider:provider];
+}
+
+- (void)recordToolCalls:(CountlyAIToolRun *)run
+{
+    [[self moduleForCall:@"recordToolCalls"] recordToolCalls:run method:@"recordToolCalls"];
+}
+
+@end

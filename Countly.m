@@ -5,6 +5,7 @@
 // Please visit www.count.ly for more information.
 
 #import "CountlyCommon.h"
+#import "CountlyAIInternal.h"
 
 @interface Countly ()
 {
@@ -315,6 +316,8 @@ static dispatch_once_t onceToken;
 #endif
     
     [CountlyPerformanceMonitoring.sharedInstance startWithConfig:config.apm];
+
+    [CountlyAIInternal.sharedInstance applyConfig:config.ai];
     
     [CountlyConnectionManager.sharedInstance proceedOnQueue];
     
@@ -1140,6 +1143,27 @@ static dispatch_once_t onceToken;
     [self recordEvent:key segmentation:segmentation count:count sum:sum duration:duration ID:ID timestamp:timestamp];
 }
 
+- (void)recordAIEvent:(NSString *)key segmentation:(NSDictionary<NSString *, id> *)segmentation timestampMs:(long long)timestampMs
+{
+    CLY_LOG_D(@"%s recording an AI event, key: [%@], segmentation key count: [%lu]", __FUNCTION__, key, (unsigned long)segmentation.count);
+
+    CountlyEvent *event = CountlyEvent.new;
+    event.key = key;
+    event.ID = CountlyCommon.sharedInstance.randomEventID;
+    event.CVID = CountlyViewTrackingInternal.sharedInstance.currentViewID ?: @"";
+    event.count = 1;
+    event.timestamp = timestampMs / 1000.0;
+    NSDate* date = [NSDate dateWithTimeIntervalSince1970:timestampMs / 1000.0];
+    NSCalendar* calendar = [NSCalendar.alloc initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+    event.hourOfDay = [calendar component:NSCalendarUnitHour fromDate:date];
+    event.dayOfWeek = [calendar component:NSCalendarUnitWeekday fromDate:date] - 1;
+    event.segmentation = [self processSegmentation:segmentation.mutableCopy eventKey:key];
+    [CountlyPersistency.sharedInstance recordEvent:event];
+#if (TARGET_OS_IOS || TARGET_OS_VISION)
+    [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:key viewName:nil viewEnd:NO properties:nil customEvent:NO];
+#endif
+}
+
 #pragma mark -
 
 - (void)recordEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp
@@ -1657,6 +1681,9 @@ static dispatch_once_t onceToken;
     // which stopAllViews cannot do because it is gated on view tracking consent.
     [CountlyViewTrackingInternal.sharedInstance resetInstance];
 
+    // a timer started before the halt finds another module, or none, and records nothing
+    [CountlyAIInternal.sharedInstance resetInstance];
+
     // Reset health tracker state
     [CountlyHealthTracker.sharedInstance resetInstance];
 
@@ -1725,6 +1752,11 @@ static dispatch_once_t onceToken;
 
 - (CountlyRemoteConfig *) remoteConfig {
     return CountlyRemoteConfig.sharedInstance;
+}
+
+- (CountlyAI *) ai
+{
+    return CountlyAI.sharedInstance;
 }
 
 - (CountlyUserDetails *) userProfile

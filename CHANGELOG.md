@@ -1,4 +1,10 @@
 ## XX.XX.XX
+* Added AI observability, reached through "ai" on "Countly.sharedInstance". It records the model calls and tool calls of the app as the events the server's AI analytics shows, under the events consent:
+  * "recordInteraction:" records a model call with its token counts, cost, latency, tools and status, and returns the IDs of the call
+  * "startInteractionWithModel:provider:" returns a timer that measures the latency and the time to first token of a call
+  * "recordToolCalls:" records the tool calls of a run that called no model
+  * the new "ai" config group sets what leaves the app (observability level, text preview and argument lengths), the environment, source and tags of the events, and model prices
+
 * Mitigated an issue where events sent by content were recorded without their duration, which left the average visible time of in-app messages and the average completion time of surveys empty.
 * Mitigated an issue where the orientation was recorded once, when the SDK started, instead of at every session begin. With manual sessions or after a device ID change, later sessions had no orientation event.
 * Mitigated an issue where content and feedback widgets were drawn with an extra shadow under them, which also darkened the backdrop of legacy modal content.

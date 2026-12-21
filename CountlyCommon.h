@@ -278,6 +278,9 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp;
 /// Records an event as the public recordEvent does, without counting it as a recordEvent call of the app for the health check.
 - (void)recordEventInternal:(NSString *)key segmentation:(NSDictionary<NSString *, id> * _Nullable)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration;
+/// Records an event of the AI module, which has checked the consent and the tracking switch and applied its own caps: the custom
+/// event settings, the event filters and the internal limits do not apply, and it does not move the chain of previous event IDs.
+- (void)recordAIEvent:(NSString *)key segmentation:(NSDictionary<NSString *, id> *)segmentation timestampMs:(long long)timestampMs;
 @end
 
 @interface Countly (AutomaticSessionTracking)

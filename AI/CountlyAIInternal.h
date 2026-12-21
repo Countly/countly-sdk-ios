@@ -1,0 +1,137 @@
+// CountlyAIInternal.h
+//
+// This code is provided under the MIT License.
+//
+// Please visit www.count.ly for more information.
+
+#import <Foundation/Foundation.h>
+#import "CountlyAI.h"
+#import "CountlyAIConfig.h"
+#import "Resettable.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+extern NSString* const kCountlyAIEventInteraction;
+extern NSString* const kCountlyAIEventToolUsed;
+extern NSString* const kCountlyAIEventToolParameter;
+
+/**
+ * What a timer measured and was started with, used for each value the app's interaction leaves unset.
+ */
+@interface CountlyAITimerValues : NSObject
+
+/// The model the timer was started with.
+@property (nonatomic, copy, nullable) NSString *model;
+/// The provider the timer was started with.
+@property (nonatomic, copy, nullable) NSString *provider;
+/// The measured latency, in milliseconds.
+@property (nonatomic, copy) NSNumber *latencyMs;
+/// The measured time to first token, in milliseconds, or nil when no first token was marked.
+@property (nonatomic, copy, nullable) NSNumber *timeToFirstTokenMs;
+
+@end
+
+@interface CountlyAIPromptInfo ()
+
+/**
+ * Creates the IDs of a recorded call.
+ * @param runID The run of the call
+ * @param eventID The event of the call
+ * @param generationIndex The position of the call in its run
+ * @param provider The provider sent
+ * @param model The model sent
+ * @param status How the call ended
+ * @param threadID The conversation of the call
+ */
+- (instancetype)initWithRunID:(NSString *)runID eventID:(NSString *)eventID generationIndex:(NSInteger)generationIndex provider:(NSString *)provider model:(NSString *)model status:(CLYAIStatus)status threadID:(nullable NSString *)threadID;
+
+@end
+
+@interface CountlyAIConfig ()
+
+/// The observability level, 0 by default.
+- (NSInteger)getObservabilityLevel;
+/// The most characters of a text preview.
+- (NSInteger)getTextPreviewLength;
+/// The most characters of a tool argument value.
+- (NSInteger)getParamValueLength;
+/// The environment of every AI event.
+- (NSString *)getEnvironment;
+/// The source of every AI event.
+- (NSString *)getSource;
+/// The tags of every AI event.
+- (NSArray<NSString *> *)getTags;
+/// The prices the app set, by model name.
+- (NSDictionary<NSString *, CountlyAIModelPrice *> *)getModelPrices;
+/// The run ID provider.
+- (nullable CLYAIRunIDProvider)getRunIDProvider;
+/// The prompt callback.
+- (nullable CLYAIPromptCallback)getPromptCallback;
+/// The warnings of the invalid values the setters ignored, in their order.
+- (NSArray<NSString *> *)getWarnings;
+
+@end
+
+/**
+ * Builds the AI events of model calls and tool calls, and records them through the event queue. Every event of one call gets the same time.
+ */
+@interface CountlyAIInternal : NSObject <Resettable>
+
+/**
+ * The AI module of the running SDK.
+ * @return The module, or nil before the SDK starts
+ */
++ (nullable instancetype)sharedInstance;
+
+/**
+ * Reads the AI options once, when the SDK starts, and logs a warning for each invalid value the setters ignored.
+ * @param config The AI options
+ */
+- (void)applyConfig:(CountlyAIConfig *)config;
+
+/// The observability level the module records at.
+@property (nonatomic, readonly) NSInteger level;
+/// The most characters of a text preview.
+@property (nonatomic, readonly) NSInteger previewLength;
+/// The most characters of a tool argument value.
+@property (nonatomic, readonly) NSInteger paramLength;
+/// The environment of every AI event.
+@property (nonatomic, copy, readonly) NSString *environment;
+/// The source of every AI event.
+@property (nonatomic, copy, readonly) NSString *source;
+/// The tags of every AI event.
+@property (nonatomic, copy, readonly) NSArray<NSString *> *tags;
+/// The prices the app set, by model name.
+@property (nonatomic, copy, readonly) NSDictionary<NSString *, CountlyAIModelPrice *> *prices;
+
+/**
+ * Records one model call and the tool events its level allows, then tells the prompt callback.
+ * @param interaction The call
+ * @param method The public method, for the log
+ * @param timer What a timer measured, or nil for a call the app recorded itself
+ * @return The IDs of the recorded call, or nil when nothing was recorded
+ */
+- (nullable CountlyAIPromptInfo *)recordInteraction:(nullable CountlyAIInteraction *)interaction method:(NSString *)method timer:(nullable CountlyAITimerValues *)timer NS_SWIFT_NAME(recordInteraction(_:method:timer:));
+
+/**
+ * Records the tool calls of a run that called no model, with the run as their parent.
+ * @param run The run
+ * @param method The public method, for the log
+ */
+- (void)recordToolCalls:(nullable CountlyAIToolRun *)run method:(NSString *)method NS_SWIFT_NAME(recordToolCalls(_:method:));
+
+/**
+ * Logs a call to a timer that has already ended.
+ * @param method The timer method that was called
+ */
++ (void)warnTimerEndedTwice:(NSString *)method;
+
+/**
+ * Logs a call made while no SDK runs.
+ * @param method The public method
+ */
++ (void)warnNotStarted:(NSString *)method;
+
+@end
+
+NS_ASSUME_NONNULL_END

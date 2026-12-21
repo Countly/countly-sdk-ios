@@ -1,0 +1,534 @@
+// CountlyAIUtils.m
+//
+// This code is provided under the MIT License.
+//
+// Please visit www.count.ly for more information.
+
+#import "CountlyAIUtils.h"
+
+NSString* const kCountlyAIUnknown = @"unknown";
+NSString* const kCountlyAINotReported = @"not_reported";
+NSString* const kCountlyAITruncationMarker = @"\u2026";
+
+static NSString* const kCountlyAINameComma = @"\uff0c";
+
+@implementation CountlyAICutText
+
+- (instancetype)initWithText:(NSString *)text truncated:(BOOL)truncated
+{
+    if (self = [super init])
+    {
+        _text = [text copy];
+        _truncated = truncated;
+    }
+
+    return self;
+}
+
+@end
+
+@interface CountlyAIUsageSplit ()
+@property (nonatomic) BOOL reported;
+@property (nonatomic) BOOL clamped;
+@property (nonatomic) double input;
+@property (nonatomic) double output;
+@property (nonatomic) double fresh;
+@property (nonatomic) double outputText;
+@property (nonatomic) NSMutableDictionary<NSString *, NSNumber *> *parts;
+@end
+
+@implementation CountlyAIUsageSplit
+
+/// The input parts in the order they are cut from the input total.
++ (NSArray<NSString *> *)inputParts
+{
+    return @[@"cache_read", @"cache_write", @"input_audio", @"input_image"];
+}
+
+/// The output parts in the order they are cut from the output total.
++ (NSArray<NSString *> *)outputParts
+{
+    return @[@"reasoning", @"output_audio", @"output_image"];
+}
+
+- (instancetype)init
+{
+    if (self = [super init])
+    {
+        _parts = NSMutableDictionary.new;
+    }
+
+    return self;
+}
+
+- (double)part:(NSString *)name
+{
+    return self.parts[name].doubleValue;
+}
+
+- (NSDictionary<NSString *, NSNumber *> *)fields
+{
+    if (!self.reported)
+        return @{};
+
+    NSMutableDictionary<NSString *, NSNumber *>* fields = NSMutableDictionary.new;
+    fields[@"usage_input"] = [CountlyAIUtils numberOfCount:self.input];
+    fields[@"usage_input_fresh"] = [CountlyAIUtils numberOfCount:self.fresh];
+    for (NSString* name in [CountlyAIUsageSplit.inputParts arrayByAddingObjectsFromArray:CountlyAIUsageSplit.outputParts])
+    {
+        if (self.parts[name])
+            fields[[@"usage_" stringByAppendingString:name]] = [CountlyAIUtils numberOfCount:self.parts[name].doubleValue];
+    }
+    fields[@"usage_output"] = [CountlyAIUtils numberOfCount:self.output];
+    if (self.outputText != self.output)
+        fields[@"usage_output_text"] = [CountlyAIUtils numberOfCount:self.outputText];
+    fields[@"usage_total"] = [CountlyAIUtils numberOfCount:self.input + self.output];
+    return fields;
+}
+
+@end
+
+@implementation CountlyAIUtils
+
+/// The finish reasons of the providers and what each one means.
++ (NSDictionary<NSString *, NSString *> *)finishReasons
+{
+    static NSDictionary* reasons;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        reasons = @{
+            @"stop": @"stop", @"end_turn": @"stop", @"stop_sequence": @"stop", @"complete": @"stop",
+            @"length": @"length", @"max_tokens": @"length",
+            @"tool_calls": @"tool_calls", @"tool_call": @"tool_calls", @"tool_use": @"tool_calls", @"function_call": @"tool_calls",
+            @"content_filter": @"content_filter", @"safety": @"content_filter", @"recitation": @"content_filter",
+            @"blocklist": @"content_filter", @"prohibited_content": @"content_filter", @"spii": @"content_filter",
+            @"error": @"error", @"malformed_function_call": @"error",
+        };
+    });
+    return reasons;
+}
+
+/// The vendors and the starts of their model names, in the order they are matched.
++ (NSArray<NSArray<NSString *> *> *)modelVendors
+{
+    return @[
+        @[@"openai", @"gpt-", @"o1", @"o3", @"o4", @"chatgpt", @"davinci", @"babbage", @"text-embedding", @"text-davinci"],
+        @[@"anthropic", @"claude"],
+        @[@"google", @"gemini", @"palm", @"text-bison"],
+        @[@"cohere", @"command", @"cohere", @"rerank"],
+        @[@"mistral", @"mistral", @"mixtral", @"magistral", @"ministral", @"codestral"],
+        @[@"meta", @"llama", @"meta-llama"],
+        @[@"deepseek", @"deepseek"],
+        @[@"xai", @"grok"],
+        @[@"alibaba", @"qwen", @"qwq"],
+    ];
+}
+
+/// The vendor and region prefixes a model ID can start with.
++ (NSSet<NSString *> *)modelIDPrefixes
+{
+    static NSSet* prefixes;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        prefixes = [NSSet setWithArray:@[@"openai", @"azure", @"azure_ai", @"anthropic", @"bedrock", @"google", @"googleai", @"google_vertexai", @"vertex_ai", @"vertexai", @"models", @"cohere", @"mistral", @"mistralai", @"meta", @"deepseek", @"xai", @"alibaba", @"accounts", @"us", @"eu", @"apac", @"global"]];
+    });
+    return prefixes;
+}
+
+/// The hosts of the model vendors' own APIs.
++ (NSSet<NSString *> *)vendorHosts
+{
+    static NSSet* hosts;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        hosts = [NSSet setWithArray:@[@"api.openai.com", @"api.anthropic.com", @"generativelanguage.googleapis.com", @"api.cohere.com", @"api.cohere.ai", @"api.mistral.ai", @"api.deepseek.com", @"api.x.ai", @"api.groq.com", @"api.perplexity.ai", @"api.voyageai.com", @"api.together.xyz", @"api.fireworks.ai"]];
+    });
+    return hosts;
+}
+
+/// The text trimmed of white space and line breaks.
++ (NSString *)trimmed:(NSString *)text
+{
+    return [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+}
+
+/// Whether the regular expression finds a match in the text.
++ (BOOL)text:(NSString *)text matches:(NSString *)pattern
+{
+    return [text rangeOfString:pattern options:NSRegularExpressionSearch].location != NSNotFound;
+}
+
+/// Whether the text ends with one of the suffixes.
++ (BOOL)text:(NSString *)text endsWithAny:(NSArray<NSString *> *)suffixes
+{
+    for (NSString* suffix in suffixes)
+    {
+        if ([text hasSuffix:suffix])
+            return YES;
+    }
+
+    return NO;
+}
+
++ (NSString *)normalizedFinishReason:(NSString *)raw rawReason:(NSString **)rawReason
+{
+    if (rawReason)
+        *rawReason = nil;
+
+    if (![raw isKindOfClass:NSString.class] || [self trimmed:raw].length == 0)
+        return kCountlyAINotReported;
+
+    NSString* key = [[self trimmed:raw] stringByReplacingOccurrencesOfString:@"-" withString:@"_"].lowercaseString;
+    NSString* mapped = self.finishReasons[key];
+    if (mapped)
+        return mapped;
+
+    if (rawReason)
+        *rawReason = raw;
+    return @"other";
+}
+
++ (NSString *)normalizedProvider:(NSString *)provider
+{
+    if (![provider isKindOfClass:NSString.class])
+        return nil;
+
+    NSString* root = [[self trimmed:provider] componentsSeparatedByString:@"."].firstObject;
+    root = [root componentsSeparatedByString:@"/"].firstObject.lowercaseString;
+    return root.length ? root : nil;
+}
+
++ (NSString *)normalizedModelKey:(NSString *)model
+{
+    NSString* key = [self trimmed:model].lowercaseString;
+    while (YES)
+    {
+        NSRange separator = [key rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"./"]];
+        if (separator.location == NSNotFound || separator.location == 0 || ![self.modelIDPrefixes containsObject:[key substringToIndex:separator.location]])
+            break;
+
+        key = [key substringFromIndex:separator.location + 1];
+    }
+
+    key = [key stringByReplacingOccurrencesOfString:@"-v\\d+:\\d+$" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, key.length)];
+    return [key stringByReplacingOccurrencesOfString:@":\\d+$" withString:@"" options:NSRegularExpressionSearch range:NSMakeRange(0, key.length)];
+}
+
+/// The vendor whose model names start like the name, or nil.
++ (NSString *)vendorOf:(NSString *)name
+{
+    for (NSArray<NSString *>* vendor in self.modelVendors)
+    {
+        for (NSUInteger i = 1; i < vendor.count; i++)
+        {
+            if ([name hasPrefix:vendor[i]])
+                return vendor[0];
+        }
+    }
+
+    return nil;
+}
+
++ (NSString *)providerFromModel:(NSString *)model
+{
+    if (![model isKindOfClass:NSString.class] || [self trimmed:model].length == 0)
+        return nil;
+
+    NSString* lastPart = [[self trimmed:model].lowercaseString componentsSeparatedByString:@"/"].lastObject;
+    return [self vendorOf:lastPart] ?: [self vendorOf:[self normalizedModelKey:model]];
+}
+
+/// The host of the authority of a URL in lower case, read the way a URL parser splits a URL. Sets broken to YES for an
+/// authority with an unclosed IPv6 bracket.
++ (NSString *)authorityHostOf:(NSString *)url broken:(BOOL *)broken
+{
+    NSString* rest = url;
+    NSRange colon = [url rangeOfString:@":"];
+    if (colon.location != NSNotFound && colon.location > 0 && [self text:[url substringToIndex:colon.location] matches:@"^[A-Za-z][A-Za-z0-9+.\\-]*$"])
+        rest = [url substringFromIndex:colon.location + 1];
+
+    if (![rest hasPrefix:@"//"])
+        return nil;
+
+    rest = [rest substringFromIndex:2];
+    NSRange end = [rest rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"/?#"]];
+    NSString* authority = end.location == NSNotFound ? rest : [rest substringToIndex:end.location];
+    if (([authority rangeOfString:@"["].location != NSNotFound) != ([authority rangeOfString:@"]"].location != NSNotFound))
+    {
+        *broken = YES;
+        return nil;
+    }
+
+    NSString* hostPort = [authority componentsSeparatedByString:@"@"].lastObject;
+    NSString* host;
+    if ([hostPort hasPrefix:@"["])
+    {
+        NSRange close = [hostPort rangeOfString:@"]"];
+        host = close.location != NSNotFound ? [hostPort substringWithRange:NSMakeRange(1, close.location - 1)] : @"";
+    }
+    else
+    {
+        host = [hostPort componentsSeparatedByString:@":"].firstObject;
+    }
+
+    return host.length ? host.lowercaseString : nil;
+}
+
+/// The host of a base URL in lower case, also when the URL has no scheme, or nil when there is none or the URL is broken.
++ (NSString *)hostOf:(NSString *)baseURL
+{
+    NSString* raw = [self trimmed:baseURL];
+    if (raw.length == 0)
+        return nil;
+
+    BOOL broken = NO;
+    NSString* host = [self authorityHostOf:raw broken:&broken];
+    if (!host && !broken)
+    {
+        NSUInteger start = 0;
+        while (start < raw.length && [raw characterAtIndex:start] == '/')
+            start++;
+        host = [self authorityHostOf:[@"http://" stringByAppendingString:[raw substringFromIndex:start]] broken:&broken];
+    }
+
+    return broken ? nil : host;
+}
+
+/// Whether a host is a loopback, private network or link local address, or has a local name.
++ (BOOL)isLocalHost:(NSString *)host
+{
+    if ([host isEqualToString:@"localhost"] || [self text:host endsWithAny:@[@".localhost", @".local", @".internal"]])
+        return YES;
+
+    if ([@[@"0.0.0.0", @"::", @"::1", @"0:0:0:0:0:0:0:1"] containsObject:host])
+        return YES;
+
+    if ([self text:host matches:@"^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$"])
+    {
+        NSArray<NSString *>* parts = [host componentsSeparatedByString:@"."];
+        NSInteger a = parts[0].integerValue;
+        NSInteger b = parts[1].integerValue;
+        return a == 127 || a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31) || (a == 169 && b == 254);
+    }
+
+    return [self text:host matches:@"^f[cd][0-9a-f]{2}:"] || [self text:host matches:@"^fe[89ab][0-9a-f]:"];
+}
+
+/// Whether a host is one of a model vendor's own API.
++ (BOOL)isVendorHost:(NSString *)host
+{
+    if ([self.vendorHosts containsObject:host])
+        return YES;
+
+    if ([host hasSuffix:@".amazonaws.com"])
+        return [host hasPrefix:@"bedrock"] || [host rangeOfString:@".sagemaker."].location != NSNotFound;
+
+    return [self text:host endsWithAny:@[@".openai.com", @".anthropic.com", @".googleapis.com", @".cohere.com", @".cohere.ai", @".mistral.ai", @".deepseek.com", @".x.ai", @".groq.com"]];
+}
+
++ (NSString *)apiHostTypeOfBaseURL:(NSString *)baseURL host:(NSString **)host
+{
+    NSString* found = [baseURL isKindOfClass:NSString.class] ? [self hostOf:baseURL] : nil;
+    if (host)
+        *host = found;
+
+    if (!found)
+        return kCountlyAIUnknown;
+
+    if ([self isLocalHost:found])
+        return @"local_infra";
+
+    if ([self text:found endsWithAny:@[@".openai.azure.com", @".cognitiveservices.azure.com", @".services.ai.azure.com"]])
+        return @"azure_openai";
+
+    return [self isVendorHost:found] ? @"vendor_direct" : @"gateway";
+}
+
+/// The index in UTF-16 units after the first count code points of the text.
++ (NSUInteger)indexAfterCodePoints:(NSUInteger)count inText:(NSString *)text
+{
+    NSUInteger index = 0;
+    NSUInteger seen = 0;
+    NSUInteger length = text.length;
+    while (index < length && seen < count)
+    {
+        unichar unit = [text characterAtIndex:index];
+        BOOL pair = CFStringIsSurrogateHighCharacter(unit) && index + 1 < length && CFStringIsSurrogateLowCharacter([text characterAtIndex:index + 1]);
+        index += pair ? 2 : 1;
+        seen++;
+    }
+
+    return index;
+}
+
++ (NSUInteger)lengthOfText:(NSString *)text
+{
+    NSUInteger count = 0;
+    NSUInteger length = text.length;
+    for (NSUInteger index = 0; index < length; index++)
+    {
+        if (!CFStringIsSurrogateLowCharacter([text characterAtIndex:index]) || index == 0 || !CFStringIsSurrogateHighCharacter([text characterAtIndex:index - 1]))
+            count++;
+    }
+
+    return count;
+}
+
++ (CountlyAICutText *)cutText:(NSString *)text cap:(NSInteger)cap
+{
+    if (cap >= 0 && [self lengthOfText:text] <= (NSUInteger)cap)
+        return [CountlyAICutText.alloc initWithText:text truncated:NO];
+
+    if (cap <= 1)
+        return [CountlyAICutText.alloc initWithText:cap == 1 ? kCountlyAITruncationMarker : @"" truncated:YES];
+
+    NSString* kept = [text substringToIndex:[self indexAfterCodePoints:(NSUInteger)cap - 1 inText:text]];
+    return [CountlyAICutText.alloc initWithText:[kept stringByAppendingString:kCountlyAITruncationMarker] truncated:YES];
+}
+
+/// Whether the whole text is one JSON object or array.
++ (BOOL)isJSONContainer:(NSString *)text
+{
+    if (![text hasPrefix:@"{"] && ![text hasPrefix:@"["])
+        return NO;
+
+    NSData* data = [text dataUsingEncoding:NSUTF8StringEncoding];
+    id parsed = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    return [parsed isKindOfClass:NSDictionary.class] || [parsed isKindOfClass:NSArray.class];
+}
+
++ (CountlyAICutText *)previewOf:(NSString *)value cap:(NSInteger)cap
+{
+    if (![value isKindOfClass:NSString.class] || value.length == 0)
+        return nil;
+
+    NSString* trimmed = [self trimmed:value];
+    return [self cutText:[self isJSONContainer:trimmed] ? trimmed : value cap:cap];
+}
+
++ (BOOL)isJSONValue:(id)value
+{
+    if ([value isKindOfClass:NSString.class] || [value isKindOfClass:NSNull.class])
+        return YES;
+
+    if ([value isKindOfClass:NSNumber.class])
+        return isfinite([value doubleValue]);
+
+    if ([value isKindOfClass:NSArray.class])
+    {
+        for (id item in value)
+        {
+            if (![self isJSONValue:item])
+                return NO;
+        }
+        return YES;
+    }
+
+    if ([value isKindOfClass:NSDictionary.class])
+    {
+        for (id key in value)
+        {
+            if (![key isKindOfClass:NSString.class] || ![self isJSONValue:value[key]])
+                return NO;
+        }
+        return YES;
+    }
+
+    return NO;
+}
+
++ (NSString *)paramTextOf:(id)value
+{
+    if ([value isKindOfClass:NSString.class])
+        return value;
+
+    if (!value || [value isKindOfClass:NSNull.class])
+        return @"null";
+
+    if (![self isJSONValue:value])
+        return nil;
+
+    // sorted keys give every SDK run the same text for the same dictionary, whose order Foundation does not keep
+    NSJSONWritingOptions options = NSJSONWritingFragmentsAllowed | NSJSONWritingSortedKeys | NSJSONWritingWithoutEscapingSlashes;
+    NSData* data = [NSJSONSerialization dataWithJSONObject:value options:options error:nil];
+    return data ? [NSString.alloc initWithData:data encoding:NSUTF8StringEncoding] : nil;
+}
+
++ (NSString *)joinNames:(NSArray<NSString *> *)names
+{
+    NSMutableArray<NSString *>* safe = NSMutableArray.new;
+    for (NSString* name in names)
+        [safe addObject:[name stringByReplacingOccurrencesOfString:@"," withString:kCountlyAINameComma]];
+
+    return [safe componentsJoinedByString:@","];
+}
+
+/// A reported token count as a number, or -1 when it is not a finite number of at least 0.
++ (double)countOf:(id)value
+{
+    if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID())
+        return -1;
+
+    double count = [value doubleValue];
+    return isfinite(count) && count >= 0 ? count : -1;
+}
+
+/// Cuts each reported part to what the earlier parts left of the total, and returns what is left; adds the reported
+/// counts before the cut to claimed.
++ (double)take:(double)total names:(NSArray<NSString *> *)names usage:(CountlyAIUsage *)usage into:(CountlyAIUsageSplit *)split claimed:(double *)claimed
+{
+    double left = total;
+    for (NSString* name in names)
+    {
+        double value = [self countOf:[usage valueForKey:[self propertyOfPart:name]]];
+        if (value < 0)
+            continue;
+
+        *claimed += value;
+        double part = MIN(value, left);
+        split.parts[name] = @(part);
+        left -= part;
+    }
+
+    return left;
+}
+
+/// The property of CountlyAIUsage that holds a part.
++ (NSString *)propertyOfPart:(NSString *)name
+{
+    static NSDictionary* properties;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        properties = @{@"cache_read": @"cacheRead", @"cache_write": @"cacheWrite", @"input_audio": @"inputAudio", @"input_image": @"inputImage", @"reasoning": @"reasoning", @"output_audio": @"outputAudio", @"output_image": @"outputImage"};
+    });
+    return properties[name];
+}
+
++ (CountlyAIUsageSplit *)splitUsage:(CountlyAIUsage *)usage
+{
+    CountlyAIUsageSplit* split = CountlyAIUsageSplit.new;
+    double input = usage ? [self countOf:usage.input] : -1;
+    double output = usage ? [self countOf:usage.output] : -1;
+    if (input < 0 && output < 0)
+        return split;
+
+    split.reported = YES;
+    split.input = MAX(input, 0);
+    split.output = MAX(output, 0);
+    double claimedInput = 0;
+    double claimedOutput = 0;
+    split.fresh = [self take:split.input names:CountlyAIUsageSplit.inputParts usage:usage into:split claimed:&claimedInput];
+    split.outputText = [self take:split.output names:CountlyAIUsageSplit.outputParts usage:usage into:split claimed:&claimedOutput];
+    split.clamped = claimedInput > split.input || claimedOutput > split.output;
+    return split;
+}
+
++ (NSNumber *)numberOfCount:(double)value
+{
+    if (value == floor(value) && fabs(value) < 9007199254740992.0)
+        return @((long long)value);
+
+    return @(value);
+}
+
+@end
