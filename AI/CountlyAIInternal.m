@@ -333,7 +333,7 @@ static dispatch_once_t onceToken;
     fields[@"response_id"] = [self text:it.responseID method:method];
     fields[@"response_model"] = [self text:it.responseModel method:method];
     NSString* requested = [self rawText:it.modelRequested name:@"modelRequested" method:method];
-    if (requested && ![requested isEqualToString:model])
+    if (requested && (!model || ![requested isEqualToString:model]))
         fields[@"model_requested"] = [self cut:requested method:method];
     if (rawReason)
         fields[@"finish_reason_raw"] = [self cut:rawReason method:method];

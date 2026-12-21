@@ -109,13 +109,16 @@
 
 - (instancetype)initWithPromptID:(NSString *)promptID rating:(CLYAIRating)rating
 {
-    NSString* label = nil;
-    if (rating == CLYAIRatingThumbsUp)
-        label = @"thumbs_up";
-    else if (rating == CLYAIRatingThumbsDown)
-        label = @"thumbs_down";
+    if (self = [super init])
+    {
+        _promptID = [promptID copy];
+        if (rating == CLYAIRatingThumbsUp)
+            _rating = @"thumbs_up";
+        else if (rating == CLYAIRatingThumbsDown)
+            _rating = @"thumbs_down";
+    }
 
-    return [self initWithPromptID:promptID ratingLabel:label];
+    return self;
 }
 
 - (instancetype)initWithPromptID:(NSString *)promptID ratingLabel:(NSString *)ratingLabel
