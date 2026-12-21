@@ -181,8 +181,8 @@ static CountlyAIModelPrice* CountlyAIPrice(NSNumber* input, NSNumber* output, NS
         return [CountlyAICostResult resultWithPriced:@"unpriced_model" parts:@{}];
 
     double input = price.inputPerMillion.doubleValue;
-    double cacheReadRate = price.cacheReadPerMillion ? price.cacheReadPerMillion.doubleValue : input;
-    double cacheWriteRate = price.cacheWritePerMillion ? price.cacheWritePerMillion.doubleValue : input;
+    double cacheReadRate = price.cacheReadPerMillion != nil ? price.cacheReadPerMillion.doubleValue : input;
+    double cacheWriteRate = price.cacheWritePerMillion != nil ? price.cacheWritePerMillion.doubleValue : input;
     double reasoningRate = price.reasoningPerMillion.doubleValue;
     double reasoning = reasoningRate ? [usage part:@"reasoning"] : 0;
     double perToken = 1000000;
