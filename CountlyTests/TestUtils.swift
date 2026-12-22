@@ -34,9 +34,9 @@ class TestUtils {
         waitUntil("the main queue to run the blocks queued before this call") { drained }
     }
 
-    /// Answers a behavior settings fetch of the running SDK with the given settings and returns once they are applied. Every
-    /// other request fails, so requests stay queued. The SDK has to be started with `config`, which uses `MockURLProtocol`.
-    /// `onRequest` gets each request from then on, on the thread that loads it.
+    /// Answers a behavior settings fetch of the running SDK with the given settings and returns once they are applied.
+    /// Every other request fails, so requests stay queued. The SDK has to be started with `config`, which uses
+    /// `MockURLProtocol`. `onRequest` gets each request from then on, on the thread that loads it.
     static func applyBehaviorSettings(
         _ settings: ServerConfigBuilder, to config: CountlyConfig, onRequest: @escaping (URLRequest) -> Void = { _ in }
     ) {
@@ -46,7 +46,8 @@ class TestUtils {
             let isSettingsFetch = request.url?.absoluteString.contains("method=sc") == true
             let body = isSettingsFetch ? answer : #"{"result":"fail"}"#
             let status = isSettingsFetch ? 200 : 400
-            return (body.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil), nil)
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)
+            return (body.data(using: .utf8), response, nil)
         }
         CountlyServerConfig.sharedInstance().fetch(config)
 

@@ -625,7 +625,9 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         XCTAssertEqual([], TestUtils.getCurrentRQ()?.filter { $0.contains("consent=") }, "no consent state is sent")
         release.signal()
 
-        TestUtils.waitUntil("the developer's requirement to return") { CountlyConsentManager.sharedInstance().requiresConsent }
+        TestUtils.waitUntil("the developer's requirement to return") {
+            CountlyConsentManager.sharedInstance().requiresConsent
+        }
         XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
                       "without 'cr' the developer's requirement applies again")
         XCTAssertFalse(CountlyConsentManager.sharedInstance().hasAnyConsent(),

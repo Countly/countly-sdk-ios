@@ -187,15 +187,19 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         XCTAssertEqual([["events"]], queuedConsentStates(), "start sends the consent state")
 
         TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent, "the behavior settings lift the developer's requirement")
-        XCTAssertNotNil(Countly.sharedInstance().views().startView("without_consent"), "a feature without consent works")
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent,
+                       "the behavior settings lift the developer's requirement")
+        XCTAssertNotNil(Countly.sharedInstance().views().startView("without_consent"),
+                        "a feature without consent works")
         XCTAssertEqual([["events"]], queuedConsentStates(), "the lift sends no consent request")
 
         Countly.sharedInstance().giveConsent(forFeature: CLYConsent.viewTracking)
         Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.events)
         TestUtils.applyBehaviorSettings(ServerConfigBuilder(), to: config)
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "without the setting the developer's requirement applies again")
-        XCTAssertEqual([["events"], ["events"]], queuedConsentStates(), "for the consents given before the lift, sent once")
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
+                      "without the setting the developer's requirement applies again")
+        XCTAssertEqual([["events"], ["events"]], queuedConsentStates(),
+                       "for the consents given before the lift, sent once")
     }
 
     /**
@@ -203,11 +207,11 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
      * Lifting the consent requirement while the SDK runs acts like giving consent to every feature that has none, but
      * sends no consent request.
      *
-     * 1- Start with built in behavior settings that require consent, automatic sessions, a location and automatic remote
-     *    config downloads, and verify only the consent state and the empty location are queued
+     * 1- Start with built in behavior settings that require consent, automatic sessions, a location and automatic
+     *    remote config downloads, and verify only the consent state and the empty location are queued
      * 2- Apply settings that do not require consent
-     * 3- Verify the location is sent, a session with metrics begins, crash reporting starts and the remote config values
-     *    are downloaded, once each
+     * 3- Verify the location is sent, a session with metrics begins, crash reporting starts and the remote config
+     *    values are downloaded, once each
      * </pre>
      */
     func test_consentRequirementLiftedWhileRunning_startsTheFeaturesWithoutConsent() throws {
@@ -232,7 +236,8 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         }
         wait(for: [download], timeout: TestUtils.asyncTimeout)
         XCTAssertEqual(["consent", "location", "city", "begin_session"], queuedRequestKinds())
-        XCTAssertNotNil(TestUtils.parseQueryString(TestUtils.getCurrentRQ()?.last ?? "")["metrics"], "the session begins with metrics")
+        XCTAssertNotNil(TestUtils.parseQueryString(TestUtils.getCurrentRQ()?.last ?? "")["metrics"],
+                        "the session begins with metrics")
         XCTAssertNotNil(NSGetUncaughtExceptionHandler(), "crash reporting starts")
     }
 
@@ -298,8 +303,8 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
      * What was pending for a feature without consent when the requirement was turned on is dropped, so it does not go
      * out when the app gives the consent later.
      *
-     * 1- Start without a consent requirement, begin a session, start a timed event, set a user property without saving it
-     *    and record a breadcrumb
+     * 1- Start without a consent requirement, begin a session, start a timed event, set a user property without saving
+     *    it and record a breadcrumb
      * 2- Apply settings that require consent and verify the session ends and the user property is not sent with it
      * 3- Give every consent, end the timed event and verify neither it nor the user property is recorded, and that the
      *    breadcrumb is gone
@@ -321,14 +326,16 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         Countly.sharedInstance().giveAllConsents()
         Countly.sharedInstance().endEvent("timed")
         XCTAssertEqual([], TestUtils.getCurrentEQ()?.map { $0.key }, "the timed event was cleared")
-        XCTAssertFalse(TestUtils.getCurrentRQ()?.contains { $0.contains("pending_property") } ?? true, "the pending user property was dropped")
-        XCTAssertEqual(0, (CountlyCrashReporter.sharedInstance().value(forKey: "customCrashLogs") as? [Any])?.count, "the breadcrumbs were cleared")
+        XCTAssertFalse(TestUtils.getCurrentRQ()?.contains { $0.contains("pending_property") } ?? true,
+                       "the pending user property was dropped")
+        XCTAssertEqual(0, (CountlyCrashReporter.sharedInstance().value(forKey: "customCrashLogs") as? [Any])?.count,
+                       "the breadcrumbs were cleared")
     }
 
     /**
      * <pre>
-     * A consent requirement that returns stops only the features without consent, the ones the app gave consent to before
-     * keep running.
+     * A consent requirement that returns stops only the features without consent, the ones the app gave consent to
+     * before keep running.
      *
      * 1- Start requiring consent with the sessions and events consents given, with automatic sessions
      * 2- Apply settings that do not require consent, then start a view and a timed event
@@ -347,20 +354,22 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         XCTAssertEqual(["begin_session", "consent"], queuedRequestKinds())
 
         TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
-        XCTAssertNotNil(Countly.sharedInstance().views().startView("View1"), "views work while the requirement is lifted")
+        XCTAssertNotNil(Countly.sharedInstance().views().startView("View1"),
+                        "views work while the requirement is lifted")
         Countly.sharedInstance().startEvent("timed")
 
         TestUtils.applyBehaviorSettings(ServerConfigBuilder(), to: config)
         XCTAssertEqual([["events", "sessions"], ["events", "sessions"]], queuedConsentStates())
-        XCTAssertEqual(["begin_session", "consent", "location", "consent"], queuedRequestKinds(), "the session has its consent and keeps running")
+        XCTAssertEqual(["begin_session", "consent", "location", "consent"], queuedRequestKinds(),
+                       "the session has its consent and keeps running")
         Countly.sharedInstance().endEvent("timed")
         XCTAssertEqual(["View1 starts", "View1 ends", "timed"], TestUtils.getCurrentEQ()?.map(describe))
     }
 
     /**
      * <pre>
-     * A device ID change without merge removes the consents also while the behavior settings lift the requirement, so the
-     * next user does not inherit them once consent is required again. Until then every feature keeps working.
+     * A device ID change without merge removes the consents also while the behavior settings lift the requirement, so
+     * the next user does not inherit them once consent is required again. Until then every feature keeps working.
      *
      * 1- Start with built in behavior settings that require consent, and give the events and crash reporting consents
      * 2- Apply settings that do not require consent, then change the device ID without merge
@@ -419,7 +428,9 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
             guard let events = TestUtils.parseQueryString(request)["events"] as? String,
                 let parsed = try? JSONSerialization.jsonObject(with: Data(events.utf8)) as? [[String: Any]]
             else { return [] }
-            return parsed.map { describe(key: $0["key"] as? String, segmentation: $0["segmentation"] as? [String: Any]) }
+            return parsed.map {
+                describe(key: $0["key"] as? String, segmentation: $0["segmentation"] as? [String: Any])
+            }
         }
     }
 
