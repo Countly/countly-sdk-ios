@@ -126,7 +126,7 @@ typedef NS_ENUM(NSInteger, CLYAIRating)
 /// The kind of the tool, @c CLYAIToolTypeFunctionCall by default.
 @property (nonatomic) CLYAIToolType type;
 /**
- * The arguments of the call: a dictionary of argument names and values, or one value that is sent under the name "input".
+ * The arguments of the call: a dictionary of argument names and values, or one value that is sent under the name "input". An empty text or a null in their place says that there are none.
  * @discussion They are sent only at observability level 2, each value as text: a string as it is, any other value (number, boolean, dictionary, array, null) as JSON. Of more arguments than the segmentation value limit of the SDK allows (100 by default), the first ones by name are sent.
  */
 @property (nonatomic, copy, nullable) id arguments;

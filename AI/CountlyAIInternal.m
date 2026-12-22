@@ -442,7 +442,7 @@ static dispatch_once_t onceToken;
     for (CountlyAIToolCall* tool in tools)
     {
         id arguments = tool.arguments;
-        if (!arguments || [arguments isEqual:@""])
+        if (!arguments || arguments == NSNull.null || [arguments isEqual:@""])
             continue;
 
         NSDictionary* named = [arguments isKindOfClass:NSDictionary.class] ? arguments : @{@"input": arguments};

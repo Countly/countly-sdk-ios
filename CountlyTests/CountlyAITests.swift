@@ -958,6 +958,26 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual([Self.toolUsed, Self.toolUsed], keys(try aiEvents()))
     }
 
+    /// The null of parsed JSON in place of the arguments says that there are none, as an empty text does. As the value of an
+    /// argument it is sent.
+    func test_nullInPlaceOfTheArguments_isNoArgument() throws {
+        startSDK(level: 2)
+        let given: [Any] = [NSNull(), "", ["q": NSNull()]]
+        let interaction = CountlyAIInteraction()
+        interaction.tools = given.map { arguments -> CountlyAIToolCall in
+            let tool = CountlyAIToolCall(name: "search")
+            tool.arguments = arguments
+            return tool
+        }
+
+        ai.recordInteraction(interaction)
+
+        let events = try sentEvents()
+        XCTAssertEqual([Self.interaction, Self.toolUsed, Self.toolUsed, Self.toolUsed, Self.parameter], keys(events))
+        XCTAssertEqual(["q"], byKey(events, Self.parameter).map { $0["param_name"] as? String })
+        XCTAssertEqual(["null"], byKey(events, Self.parameter).map { $0["param_value"] as? String })
+    }
+
     /// A tool call sends at most as many arguments as a segmentation has values, the first ones by name, with one log code for
     /// each tool call that had more: the model picks the arguments, so it would pick the number of events otherwise.
     func test_aToolCall_sendsNoMoreArgumentsThanASegmentationHolds() throws {
