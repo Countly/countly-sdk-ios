@@ -44,6 +44,17 @@ class MockURLProtocol: URLProtocol {
 
     override func stopLoading() {}
 
+    /// Answers every later request with a failure, so requests stay queued and the behavior settings stay as they are.
+    static func failEveryRequest() {
+        requestHandler = { request in
+            (
+                #"{"result":"fail"}"#.data(using: .utf8),
+                HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil),
+                nil
+            )
+        }
+    }
+
     /// Answers every later request with an empty JSON object, so requests still in flight after a test do not fail the next one.
     static func replyEmptyToEveryRequest() {
         requestHandler = { request in

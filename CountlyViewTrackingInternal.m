@@ -784,6 +784,11 @@ static dispatch_once_t onceToken;
 }
 
 
+/**
+ * Stops every view. A view that already ended when the app went to the background gets no second end, it only does not
+ * start again.
+ * @param segmentation added to the end event of each view, nil for none
+ */
 - (void)stopAllViewsInternal:(NSDictionary *)segmentation
 {
     // TODO: Should apply all the segmenation operations here at one place instead of doing it for individual view
@@ -795,6 +800,14 @@ static dispatch_once_t onceToken;
     CLY_LOG_D(@"%s all views will be stopped, view count: [%lu], segmentation key count: [%lu]", __FUNCTION__, (unsigned long)self.viewDataDictionary.count, (unsigned long)segmentation.count);
     CLY_LOG_D(@"%s stop all views internal segmentation value detail, segmentation: [%@]", __FUNCTION__, segmentation);
     [self.viewDataDictionary enumerateKeysAndObjectsUsingBlock:^(NSString * _Nonnull key, CountlyViewData * _Nonnull viewData, BOOL * _Nonnull stop) {
+        if (viewData.willStartAgain)
+        {
+            CLY_LOG_D(@"%s the view already ended when the app went to the background, it will only not start again, name: [%@], view ID: [%@]", __FUNCTION__, viewData.viewName, key);
+            [self.viewDataDictionary removeObjectForKey:key];
+            [self forgetViewID:key];
+            return;
+        }
+
         [self stopViewWithIDInternal:key customSegmentation:segmentation];
     }];
 }

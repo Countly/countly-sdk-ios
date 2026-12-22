@@ -250,7 +250,7 @@ typedef enum : NSUInteger
 /**
  * For limiting features based on user consent.
  * @discussion If set, SDK will wait for explicit consent to be given for features to work.
- * @discussion SDK behavior settings can require consent when this is not set, but can never lift a requirement set here.
+ * @discussion SDK behavior settings can change this, also while the SDK runs: they can require consent when this is not set, and lift a requirement set here. This applies whenever they do not say whether consent is required.
  */
 @property (nonatomic) BOOL requiresConsent;
 
@@ -611,7 +611,7 @@ typedef enum : NSUInteger
 
 /**
  * Set the server configuration to be set while initializing the SDK
- * @discussion They apply only while no behavior settings from the server are stored, so on the first run. The first answer from the server replaces them as a whole, so a setting the server does not send goes back to its value in this configuration. A consent requirement that has to hold in any case belongs in @c requiresConsent, which no behavior setting lifts.
+ * @discussion They apply only while no behavior settings from the server are stored, so on the first run. The first answer from the server replaces them as a whole, so a setting the server does not send goes back to its value in this configuration.
  */
 @property(nonatomic, copy) NSString *sdkBehaviorSettings;
 

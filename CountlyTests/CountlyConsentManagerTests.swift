@@ -167,41 +167,282 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * Behavior settings can not lift a consent requirement the developer set, so consents given and
-     * withdrawn keep their effect, and a device ID change without merge still removes them.
+     * Behavior settings that do not require consent lift the requirement the developer set. Once they no longer carry a
+     * consent requirement, the developer's applies again to the consents given before the lift. Consent calls made in
+     * between are not remembered.
      *
-     * 1- Start requiring consent with events consent given, and hold a behavior settings answer that
-     *    does not require consent
-     * 2- Let the answer through and verify consent is still required and the events consent still given
-     * 3- Withdraw the events consent and verify it is withdrawn, then give it again and change the device
-     *    ID without merge
-     * 4- Verify the change removed the consent
+     * 1- Start requiring consent with the events consent given, then apply settings that do not require consent
+     * 2- Verify features without consent work and the lift sends no consent request
+     * 3- Give the views consent and withdraw the events consent, then apply settings without a consent requirement
+     * 4- Verify only the events consent is given, and that this state is sent once
      * </pre>
      */
-    func test_behaviorSettingsCanNotLiftTheDevelopersConsentRequirement() throws {
+    func test_behaviorSettingsThatDoNotRequireConsent_liftTheDevelopersRequirementUntilTheyStopSayingSo() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
-        let release = holdBehaviorSettingsAnswer(ServerConfigBuilder().consentRequired(false))
         defer { MockURLProtocol.replyEmptyToEveryRequest() }
         let config = mockedConfig()
         config.requiresConsent = true
         config.consents = [CLYConsent.events]
-        Countly.sharedInstance().start(with: config)
+        startWithFailingRequests(config)
+        XCTAssertEqual([["events"]], queuedConsentStates(), "start sends the consent state")
 
-        release.signal()
-        TestUtils.waitUntil("the behavior settings answer is stored") {
-            let stored = CountlyPersistency.sharedInstance().retrieveServerConfig()?["c"] as? [String: Any]
-            return (stored?["cr"] as? Bool) == false
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent,
+                       "the behavior settings lift the developer's requirement")
+        XCTAssertNotNil(Countly.sharedInstance().views().startView("without_consent"),
+                        "a feature without consent works")
+        XCTAssertEqual([["events"]], queuedConsentStates(), "the lift sends no consent request")
+
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.viewTracking)
+        Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.events)
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder(), to: config)
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
+                      "without the setting the developer's requirement applies again")
+        XCTAssertEqual([["events"], ["events"]], queuedConsentStates(),
+                       "for the consents given before the lift, sent once")
+    }
+
+    /**
+     * <pre>
+     * Lifting the consent requirement while the SDK runs acts like giving consent to every feature that has none, but
+     * sends no consent request.
+     *
+     * 1- Start with built in behavior settings that require consent, automatic sessions, a location and automatic
+     *    remote config downloads, and verify only the consent state and the empty location are queued
+     * 2- Apply settings that do not require consent
+     * 3- Verify the location is sent, a session with metrics begins, crash reporting starts and the remote config
+     *    values are downloaded, once each
+     * </pre>
+     */
+    func test_consentRequirementLiftedWhileRunning_startsTheFeaturesWithoutConsent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        NSSetUncaughtExceptionHandler(nil)
+        let config = mockedConfig()
+        config.manualSessionHandling = false
+        config.city = "Tokyo"
+        config.isoCountryCode = "JP"
+        config.enableRemoteConfigAutomaticTriggers = true
+        config.sdkBehaviorSettings = ServerConfigBuilder().consentRequired(true).build()
+        startWithFailingRequests(config)
+        XCTAssertEqual(["consent", "location"], queuedRequestKinds())
+        XCTAssertNil(NSGetUncaughtExceptionHandler(), "crash reporting waits for its consent")
+
+        let download = expectation(description: "the remote config values are downloaded once")
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config) { request in
+            if request.url?.absoluteString.contains("method=rc") == true {
+                download.fulfill()
+            }
         }
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "the developer's requirement stays")
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().consentForEvents, "and the consent given at start with it")
+        wait(for: [download], timeout: TestUtils.asyncTimeout)
+        XCTAssertEqual(["consent", "location", "city", "begin_session"], queuedRequestKinds())
+        XCTAssertNotNil(TestUtils.parseQueryString(TestUtils.getCurrentRQ()?.last ?? "")["metrics"],
+                        "the session begins with metrics")
+        XCTAssertNotNil(NSGetUncaughtExceptionHandler(), "crash reporting starts")
+    }
 
-        Countly.sharedInstance().cancelConsent(forFeatures: [CLYConsent.events])
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForEvents, "a withdrawal takes effect")
+    /**
+     * <pre>
+     * Turning the consent requirement on while the SDK runs acts like removing consent for every feature that has none:
+     * the running views and the session end, in this order, before the consent state is sent.
+     *
+     * 1- Start with automatic sessions and no consent requirement, record an event and start two views
+     * 2- Apply settings that require consent
+     * 3- Verify the event and the ends of both views go out before the end of the session, then the empty location and
+     *    the consent state, once each, and that crash reporting stopped
+     * </pre>
+     */
+    func test_consentRequirementTurnedOnWhileRunning_stopsTheFeaturesWithoutConsent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        NSSetUncaughtExceptionHandler(nil)
+        let config = mockedConfig()
+        config.manualSessionHandling = false
+        startWithFailingRequests(config)
+        Countly.sharedInstance().recordEvent("before_the_requirement")
+        Countly.sharedInstance().views().startView("View1")
+        Countly.sharedInstance().views().startView("View2")
+        XCTAssertEqual(["begin_session"], queuedRequestKinds())
+        XCTAssertNotNil(NSGetUncaughtExceptionHandler())
 
-        Countly.sharedInstance().giveConsent(forFeatures: [CLYConsent.events])
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(true), to: config)
+        XCTAssertEqual(["begin_session", "events", "end_session", "location", "consent"], queuedRequestKinds())
+        XCTAssertEqual([[]], queuedConsentStates(), "no feature has consent")
+        XCTAssertEqual(["before_the_requirement", "View1 starts", "View2 starts"], Array(queuedEvents().prefix(3)))
+        XCTAssertEqual(["View1 ends", "View2 ends"], queuedEvents().dropFirst(3).sorted())
+        XCTAssertNil(NSGetUncaughtExceptionHandler(), "crash reporting stopped")
+    }
+
+    /**
+     * <pre>
+     * A view that already ended because the app went to the background gets no second end when the requirement is
+     * turned on there, and it does not start again.
+     *
+     * 1- Start without a consent requirement, start a view and move the app to the background
+     * 2- Apply settings that require consent, then settings that do not
+     * 3- Return to the foreground and verify the view started once and ended once
+     * </pre>
+     */
+    func test_consentRequirementTurnedOnInTheBackground_endsAViewOnce() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        startWithFailingRequests(config)
+        Countly.sharedInstance().views().startView("View1")
+        CountlyViewTrackingInternal.sharedInstance().applicationDidEnterBackground()
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(true), to: config)
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
+        CountlyViewTrackingInternal.sharedInstance().applicationWillEnterForeground()
+        let recorded = queuedEvents() + (TestUtils.getCurrentEQ() ?? []).map(describe)
+        XCTAssertEqual(["View1 starts", "View1 ends"], recorded)
+    }
+
+    /**
+     * <pre>
+     * What was pending for a feature without consent when the requirement was turned on is dropped, so it does not go
+     * out when the app gives the consent later.
+     *
+     * 1- Start without a consent requirement, begin a session, start a timed event, set a user property without saving
+     *    it and record a breadcrumb
+     * 2- Apply settings that require consent and verify the session ends and the user property is not sent with it
+     * 3- Give every consent, end the timed event and verify neither it nor the user property is recorded, and that the
+     *    breadcrumb is gone
+     * </pre>
+     */
+    func test_consentRequirementTurnedOnWhileRunning_dropsWhatWaitsForAFeatureWithoutConsent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        startWithFailingRequests(config)
+        Countly.sharedInstance().beginSession()
+        Countly.sharedInstance().startEvent("timed")
+        Countly.user().set("pending_property", value: "value")
+        Countly.sharedInstance().recordCrashLog("breadcrumb")
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(true), to: config)
+        XCTAssertEqual(["begin_session", "end_session", "location", "consent"], queuedRequestKinds())
+
+        Countly.sharedInstance().giveAllConsents()
+        Countly.sharedInstance().endEvent("timed")
+        XCTAssertEqual([], TestUtils.getCurrentEQ()?.map { $0.key }, "the timed event was cleared")
+        XCTAssertFalse(TestUtils.getCurrentRQ()?.contains { $0.contains("pending_property") } ?? true,
+                       "the pending user property was dropped")
+        XCTAssertEqual(0, (CountlyCrashReporter.sharedInstance().value(forKey: "customCrashLogs") as? [Any])?.count,
+                       "the breadcrumbs were cleared")
+    }
+
+    /**
+     * <pre>
+     * A consent requirement that returns stops only the features without consent, the ones the app gave consent to
+     * before keep running.
+     *
+     * 1- Start requiring consent with the sessions and events consents given, with automatic sessions
+     * 2- Apply settings that do not require consent, then start a view and a timed event
+     * 3- Apply settings without a consent requirement, so the developer's returns
+     * 4- Verify the view ends while the session and the timed event keep running
+     * </pre>
+     */
+    func test_consentRequirementReturning_keepsTheFeaturesWithConsentRunning() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        config.manualSessionHandling = false
+        config.requiresConsent = true
+        config.consents = [CLYConsent.sessions, CLYConsent.events]
+        startWithFailingRequests(config)
+        XCTAssertEqual(["begin_session", "consent"], queuedRequestKinds())
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
+        XCTAssertNotNil(Countly.sharedInstance().views().startView("View1"),
+                        "views work while the requirement is lifted")
+        Countly.sharedInstance().startEvent("timed")
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder(), to: config)
+        XCTAssertEqual([["events", "sessions"], ["events", "sessions"]], queuedConsentStates())
+        XCTAssertEqual(["begin_session", "consent", "location", "consent"], queuedRequestKinds(),
+                       "the session has its consent and keeps running")
+        Countly.sharedInstance().endEvent("timed")
+        XCTAssertEqual(["View1 starts", "View1 ends", "timed"], TestUtils.getCurrentEQ()?.map(describe))
+    }
+
+    /**
+     * <pre>
+     * A device ID change without merge removes the consents also while the behavior settings lift the requirement, so
+     * the next user does not inherit them once consent is required again. Until then every feature keeps working.
+     *
+     * 1- Start with built in behavior settings that require consent, and give the events and crash reporting consents
+     * 2- Apply settings that do not require consent, then change the device ID without merge
+     * 3- Verify events and crash reporting still work and no consent request goes out
+     * 4- Apply settings that require consent and verify no feature has consent
+     * </pre>
+     */
+    func test_deviceIDChangeWithoutMergeWhileTheRequirementIsLifted_removesTheConsents() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        NSSetUncaughtExceptionHandler(nil)
+        let config = mockedConfig()
+        config.sdkBehaviorSettings = ServerConfigBuilder().consentRequired(true).build()
+        startWithFailingRequests(config)
+        Countly.sharedInstance().giveConsent(forFeatures: [CLYConsent.events, CLYConsent.crashReporting])
+        XCTAssertEqual([[], ["crashes", "events"]], queuedConsentStates())
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
         Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForEvents,
-                       "the next user does not inherit the consent")
+        Countly.sharedInstance().recordEvent("of_the_next_user")
+        XCTAssertEqual(["of_the_next_user"], TestUtils.getCurrentEQ()?.map(describe), "events need no consent")
+        XCTAssertNotNil(NSGetUncaughtExceptionHandler(), "and neither does crash reporting")
+        XCTAssertEqual([[], ["crashes", "events"]], queuedConsentStates(), "the change sends no consent request")
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(true), to: config)
+        XCTAssertEqual([[], ["crashes", "events"], []], queuedConsentStates(), "the next user has given no consent")
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().hasAnyConsent())
+    }
+
+    /// Starts the SDK against a server that fails every request, so requests stay queued.
+    private func startWithFailingRequests(_ config: CountlyConfig) {
+        MockURLProtocol.failEveryRequest()
+        Countly.sharedInstance().start(with: config)
+    }
+
+    /// What each queued request carries, in the order of the queue.
+    private func queuedRequestKinds() -> [String] {
+        let kinds = ["begin_session", "end_session", "events", "user_details", "consent", "location", "city"]
+        return (TestUtils.getCurrentRQ() ?? []).map { request in
+            let parameters = TestUtils.parseQueryString(request)
+            return kinds.first { parameters[$0] != nil } ?? request
+        }
+    }
+
+    /// The features with consent in each queued consent state, sorted by name.
+    private func queuedConsentStates() -> [[String]] {
+        (TestUtils.getCurrentRQ() ?? []).compactMap { request in
+            let state = TestUtils.parseQueryString(request)["consent"] as? [String: Bool]
+            return state?.filter { $0.value }.keys.sorted()
+        }
+    }
+
+    /// The events in the queued requests, as `describe` names them.
+    private func queuedEvents() -> [String] {
+        (TestUtils.getCurrentRQ() ?? []).flatMap { request -> [String] in
+            guard let events = TestUtils.parseQueryString(request)["events"] as? String,
+                let parsed = try? JSONSerialization.jsonObject(with: Data(events.utf8)) as? [[String: Any]]
+            else { return [] }
+            return parsed.map {
+                describe(key: $0["key"] as? String, segmentation: $0["segmentation"] as? [String: Any])
+            }
+        }
+    }
+
+    /// The key of a recorded event, or for a view its name and whether it starts or ends.
+    private func describe(_ event: CountlyEvent) -> String {
+        describe(key: event.key, segmentation: event.segmentation as? [String: Any])
+    }
+
+    /// The key of an event, or for a view its name and whether it starts or ends.
+    private func describe(key: String?, segmentation: [String: Any]?) -> String {
+        guard key == "[CLY]_view" else { return key ?? "" }
+        return "\(segmentation?["name"] ?? "") \(segmentation?["visit"] == nil ? "ends" : "starts")"
     }
 
     /// A configuration whose requests go to an in-process mock, with manual sessions.
