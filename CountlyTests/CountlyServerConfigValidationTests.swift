@@ -419,6 +419,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         release.signal()
 
         TestUtils.waitUntil("the empty answer to be stored") { self.storedConfigDictionary().isEmpty }
+        // the consent requirement is applied on the main thread
+        TestUtils.drainMainQueue()
         XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled())
         XCTAssertEqual(500, CountlyPersistency.sharedInstance().storedRequestsLimit)
         XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent, "without 'cr' the developer's choice applies again")

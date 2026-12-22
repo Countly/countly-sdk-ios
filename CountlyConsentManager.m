@@ -248,6 +248,52 @@ static dispatch_once_t onceToken;
 }
 
 
+- (void)applyConsentRequirement:(BOOL)requiresConsent
+{
+    if (requiresConsent == self.requiresConsent)
+        return;
+
+    CLY_LOG_I(@"%s the consent requirement changes while the SDK runs, features without a given consent will be %@", __FUNCTION__, requiresConsent ? @"stopped" : @"started");
+
+    if (requiresConsent)
+    {
+        // while every feature still has consent, and user details first, as sending the events would send them too
+        if (!_consentForUserDetails)
+            [CountlyUserDetails.sharedInstance clearUserDetails];
+
+        if (!_consentForViewTracking)
+            [CountlyViewTrackingInternal.sharedInstance stopAllViewsInternal:nil];
+
+        if (!_consentForSessions)
+        {
+            [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
+            [CountlyConnectionManager.sharedInstance endSession];
+        }
+    }
+
+    // before the features react, as each of them checks its consent
+    self.requiresConsent = requiresConsent;
+
+    BOOL isAllowed = !requiresConsent;
+    if (!_consentForLocation) self.consentForLocation = isAllowed;
+    if (!_consentForUserDetails) self.consentForUserDetails = isAllowed;
+    if (!_consentForSessions) self.consentForSessions = isAllowed;
+    if (!_consentForEvents) self.consentForEvents = isAllowed;
+    if (!_consentForCrashReporting) self.consentForCrashReporting = isAllowed;
+    if (!_consentForPushNotifications) self.consentForPushNotifications = isAllowed;
+    if (!_consentForViewTracking) self.consentForViewTracking = isAllowed;
+    if (!_consentForAttribution) self.consentForAttribution = isAllowed;
+    if (!_consentForPerformanceMonitoring) self.consentForPerformanceMonitoring = isAllowed;
+    if (!_consentForFeedback) self.consentForFeedback = isAllowed;
+    if (!_consentForRemoteConfig) self.consentForRemoteConfig = isAllowed;
+    if (!_consentForContent) self.consentForContent = isAllowed;
+    if (!_consentForMetrics) self.consentForMetrics = isAllowed;
+
+    if (requiresConsent)
+        [self sendConsents];
+}
+
+
 - (void)sendConsents
 {
     NSDictionary * consents =
@@ -330,10 +376,11 @@ static dispatch_once_t onceToken;
 
 #pragma mark -
 
+//NOTE: A consent is remembered only while consent is required. What a lifted requirement starts has no consent when the requirement returns.
 
 - (void)setConsentForSessions:(BOOL)consentForSessions
 {
-    _consentForSessions = consentForSessions;
+    _consentForSessions = self.requiresConsent && consentForSessions;
 
     if (consentForSessions)
     {
@@ -351,7 +398,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForEvents:(BOOL)consentForEvents
 {
-    _consentForEvents = consentForEvents;
+    _consentForEvents = self.requiresConsent && consentForEvents;
 
     if (consentForEvents)
     {
@@ -369,7 +416,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForUserDetails:(BOOL)consentForUserDetails
 {
-    _consentForUserDetails = consentForUserDetails;
+    _consentForUserDetails = self.requiresConsent && consentForUserDetails;
 
     if (consentForUserDetails)
     {
@@ -388,7 +435,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForCrashReporting:(BOOL)consentForCrashReporting
 {
-    _consentForCrashReporting = consentForCrashReporting;
+    _consentForCrashReporting = self.requiresConsent && consentForCrashReporting;
 
     if (consentForCrashReporting)
     {
@@ -407,7 +454,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForPushNotifications:(BOOL)consentForPushNotifications
 {
-    _consentForPushNotifications = consentForPushNotifications;
+    _consentForPushNotifications = self.requiresConsent && consentForPushNotifications;
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION || TARGET_OS_OSX)
     if (consentForPushNotifications)
@@ -431,7 +478,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForLocation:(BOOL)consentForLocation
 {
-    _consentForLocation = consentForLocation;
+    _consentForLocation = self.requiresConsent && consentForLocation;
 
     if (consentForLocation)
     {
@@ -450,7 +497,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForViewTracking:(BOOL)consentForViewTracking
 {
-    _consentForViewTracking = consentForViewTracking;
+    _consentForViewTracking = self.requiresConsent && consentForViewTracking;
 
 // Automatic view tracking is only implemented for iOS and tvOS, so the guard must not include
 // visionOS: the methods below would be declared but have no definition there
@@ -473,7 +520,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForAttribution:(BOOL)consentForAttribution
 {
-    _consentForAttribution = consentForAttribution;
+    _consentForAttribution = self.requiresConsent && consentForAttribution;
 
     if (consentForAttribution)
     {
@@ -488,7 +535,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForPerformanceMonitoring:(BOOL)consentForPerformanceMonitoring
 {
-    _consentForPerformanceMonitoring = consentForPerformanceMonitoring;
+    _consentForPerformanceMonitoring = self.requiresConsent && consentForPerformanceMonitoring;
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
     if (consentForPerformanceMonitoring)
@@ -508,7 +555,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForFeedback:(BOOL)consentForFeedback
 {
-    _consentForFeedback = consentForFeedback;
+    _consentForFeedback = self.requiresConsent && consentForFeedback;
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
     if (consentForFeedback)
@@ -526,7 +573,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForRemoteConfig:(BOOL)consentForRemoteConfig
 {
-    _consentForRemoteConfig = consentForRemoteConfig;
+    _consentForRemoteConfig = self.requiresConsent && consentForRemoteConfig;
 
     if (consentForRemoteConfig)
     {
@@ -542,7 +589,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForMetrics:(BOOL)consentForMetrics
 {
-    _consentForMetrics = consentForMetrics;
+    _consentForMetrics = self.requiresConsent && consentForMetrics;
 
     if (consentForMetrics)
     {
@@ -556,7 +603,7 @@ static dispatch_once_t onceToken;
 
 - (void)setConsentForContent:(BOOL)consentForContent
 {
-    _consentForContent = consentForContent;
+    _consentForContent = self.requiresConsent && consentForContent;
     
     if (consentForContent)
     {

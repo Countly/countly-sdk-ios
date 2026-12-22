@@ -343,8 +343,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             "views": 0,
             "metrics": 0
         ]
-        TestUtils.validateRequest(["consent": consents], 0)
-        TestUtils.validateRequest(["location": ""], 1)
+        TestUtils.validateRequest(["location": ""], 0)
+        TestUtils.validateRequest(["consent": consents], 1)
 
         validateCounts(tracker, hc: 1, fc: 0, rc: 0, cc: 0, sc: 1)
     }
@@ -924,6 +924,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         countly.start(with: countlyConfig)
 
         TestUtils.waitUntil("the settings to be stored") { !retrieveServerConfig().isEmpty }
+        // a consent requirement that arrives after start is applied on the main thread
+        TestUtils.drainMainQueue()
         builder.validateAgainst()
         
     }

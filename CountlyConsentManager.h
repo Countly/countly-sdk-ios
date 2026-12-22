@@ -32,6 +32,10 @@
 - (void)cancelConsentForFeatures:(NSArray *)features;
 - (void)cancelConsentForAllFeatures;
 - (void)cancelConsentForAllFeaturesWithoutSendingConsentsRequest;
+/// Changes on the main thread whether consent is required while the SDK runs, as SDK behavior settings can. Turning the requirement on
+/// acts like cancelling the consent of every feature that has none, and sends the consent state. Lifting it acts like giving these
+/// features their consent, but nothing is sent and none of it is remembered for the next requirement.
+- (void)applyConsentRequirement:(BOOL)requiresConsent;
 - (BOOL)hasAnyConsent;
 - (void)sendConsents;
 

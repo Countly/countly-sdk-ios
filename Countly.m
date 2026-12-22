@@ -319,12 +319,11 @@ static dispatch_once_t onceToken;
     [CountlyConnectionManager.sharedInstance proceedOnQueue];
     
     //TODO: Should move at the top after checking the the edge cases of current implementation
-    BOOL requiresConsent = [CountlyServerConfig.sharedInstance takeConsentRequirementForStart:config];
     if (config.enableAllConsents)
         [self giveAllConsents];
     else if (config.consents)
         [self giveConsentForFeatures:config.consents];
-    else if (requiresConsent)
+    else if (CountlyConsentManager.sharedInstance.requiresConsent)
         [CountlyConsentManager.sharedInstance sendConsents];
     
     if (!CountlyConsentManager.sharedInstance.consentForSessions)
