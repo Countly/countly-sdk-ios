@@ -470,6 +470,32 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         XCTAssertEqual([Countly.sharedInstance().deviceID()], devicesOfRequests(containing: "given_at_start"))
     }
 
+    /**
+     * <pre>
+     * A device ID change without merge while the app is in the background leaves the data of the previous user with
+     * that user, although the SDK is already suspended.
+     *
+     * 1- Start without a consent requirement and suspend the SDK as the background does
+     * 2- Record an event, then set a user property
+     * 3- Change the device ID without merge, save, and verify both are sent under the first user
+     * </pre>
+     */
+    func test_deviceIDChangeInTheBackground_leavesTheDataWithItsUser() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        startWithFailingRequests(mockedConfig())
+        let firstUser = Countly.sharedInstance().deviceID()
+        Countly.sharedInstance().perform(NSSelectorFromString("suspend"))
+        Countly.sharedInstance().recordEvent("event_of_the_first_user")
+        Countly.user().set("of_the_first_user", value: "value")
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        XCTAssertEqual([], TestUtils.getCurrentEQ()?.map(describe), "nothing waits for the next user")
+        Countly.user().save()
+        XCTAssertEqual([firstUser], devicesOfRequests(containing: "event_of_the_first_user"))
+        XCTAssertEqual([firstUser], devicesOfRequests(containing: "of_the_first_user\":\"value"))
+    }
+
     /// Starts the SDK against a server that fails every request, so requests stay queued.
     private func startWithFailingRequests(_ config: CountlyConfig) {
         MockURLProtocol.failEveryRequest()

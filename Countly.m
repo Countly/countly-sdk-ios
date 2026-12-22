@@ -929,6 +929,9 @@ static dispatch_once_t onceToken;
     {
         [self suspend];
 
+        // in the background the SDK is suspended already, so what was recorded since then is still waiting
+        [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
+
         [CountlyCommon.sharedInstance stopSdkLogGatheringForDeviceIDChange];
         CLY_LOG_D(@"%s device ID change detail, deviceID: [%@], onServer: [NO]", __FUNCTION__, deviceID);
 
