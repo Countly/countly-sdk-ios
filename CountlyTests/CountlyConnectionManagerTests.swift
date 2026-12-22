@@ -427,6 +427,32 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         CountlyPersistency.sharedInstance().saveToFileSync()
     }
 
+    /// A direct request with half of a character in it is sent, by GET and by POST, so it does not hold up the ones behind it.
+    func test_halfACharacter_inADirectRequest_doesNotBlockTheQueue() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        for alwaysUsePOST in [false, true] {
+            cleanupState()
+            let lock = NSLock()
+            var paths: [String] = []
+            MockURLProtocol.requestHandler = { request in
+                lock.lock()
+                paths.append(request.url?.query ?? "")
+                lock.unlock()
+                guard let url = request.url else { return (nil, nil, URLError(.badURL)) }
+                return (Data("{\"result\":\"Success\"}".utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+            }
+            let config = mockedConfig()
+            config.alwaysUsePOST = alwaysUsePOST
+            Countly.sharedInstance().start(with: config)
+
+            Countly.sharedInstance().addDirectRequest(["note": TestUtils.halfCharacter])
+            Countly.sharedInstance().addDirectRequest(["note": "behind it"])
+
+            XCTAssertTrue(TestUtils.waitUntil("the queue to be sent") { TestUtils.getCurrentRQ()?.isEmpty == true }, "POST: \(alwaysUsePOST)")
+        }
+        MockURLProtocol.replyEmptyToEveryRequest()
+    }
+
     /// A configuration whose requests go to MockURLProtocol, with manual sessions and no behavior settings fetch.
     private func mockedConfig() -> CountlyConfig {
         let sessionConfig = URLSessionConfiguration.ephemeral

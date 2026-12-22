@@ -24,6 +24,36 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         super.tearDown()
     }
 
+    /// An exception with half of a character in each of its texts is recorded, the half replaced.
+    func test_halfACharacter_inAnException_isRecorded() throws {
+        let half = TestUtils.halfCharacter
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
+
+        Countly.sharedInstance().recordCrashLog(half)
+        Countly.sharedInstance().record(NSException(name: NSExceptionName(half), reason: half), isFatal: false, stackTrace: [half], segmentation: [half: half])
+
+        let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&crash=") })
+        let crash = try XCTUnwrap(TestUtils.parseQueryString(request)["crash"] as? [String: Any])
+        XCTAssertEqual(["a\u{FFFD}b", "a\u{FFFD}b", "a\u{FFFD}b", "a\u{FFFD}b"], ["_type", "_name", "_error", "_logs"].map { crash[$0] as? String })
+        XCTAssertEqual(["a\u{FFFD}b": "a\u{FFFD}b"] as NSDictionary, crash["_custom"] as? NSDictionary)
+    }
+
+    /// A breadcrumb with half of a character is written to the breadcrumb file, both when it starts the file and after that.
+    func test_halfACharacter_inABreadcrumb_isWrittenToTheFile() throws {
+        Countly.sharedInstance().start(with: createBaseConfig())
+        let persistency = try XCTUnwrap(CountlyPersistency.sharedInstance())
+        persistency.deleteCustomCrashLogFile()
+
+        for expected in ["a\u{FFFD}b\n", "a\u{FFFD}b\na\u{FFFD}b\n"] {
+            persistency.writeCustomCrashLog(toFile: TestUtils.halfCharacter)
+            TestUtils.waitUntil("the breadcrumb to be written") { persistency.customCrashLogsFromFile()?.count == expected.count }
+            XCTAssertEqual(expected, persistency.customCrashLogsFromFile())
+        }
+        persistency.deleteCustomCrashLogFile()
+    }
+
     func testRecordHandledException_globalCrashFilter() throws {
         let cConfig = createBaseConfig()
         cConfig.manualSessionHandling = true

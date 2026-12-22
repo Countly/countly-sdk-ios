@@ -45,6 +45,9 @@ class TestUtils {
     static let SDK_VERSION = "26.8.1"
     static let SDK_NAME = "objc-native-ios"
 
+    /// Half of an emoji between two letters, as an app that cuts a text by its UTF-16 units leaves it.
+    static let halfCharacter = NSString(characters: [0x61, 0xD83D, 0x62] as [unichar], length: 3) as String
+
     static func cleanup() {
         let config = createBaseConfig()
         config.requiresConsent = false

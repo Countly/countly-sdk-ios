@@ -1173,7 +1173,8 @@ static dispatch_once_t onceToken;
         [queryString appendFormat:@"&%@=%@", key, value];
     }];
 
-    [CountlyPersistency.sharedInstance addToQueue:queryString.copy];
+    // the parameters are sent as given, and a request with half of a character in it could never be sent
+    [CountlyPersistency.sharedInstance addToQueue:queryString.cly_wholeCharacters];
 
     [self proceedOnQueue];
 }

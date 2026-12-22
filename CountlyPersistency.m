@@ -416,6 +416,10 @@ static dispatch_once_t onceToken;
         for (CountlyEvent *event in self.recordedEvents)
         {
             NSDictionary *eventDictionary = event.dictionaryRepresentation;
+            // half of a character in a text of the event is no reason to drop it
+            if (![NSJSONSerialization isValidJSONObject:eventDictionary])
+                eventDictionary = CountlyObjectForJSON(eventDictionary);
+
             // one event JSON can not represent would otherwise take every event of the batch down with it
             if ([NSJSONSerialization isValidJSONObject:eventDictionary])
                 [eventDictionaries addObject:eventDictionary];
@@ -524,7 +528,7 @@ static dispatch_once_t onceToken;
 
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^
     {
-        NSString* line = [NSString stringWithFormat:@"%@\n", log];
+        NSString* line = [NSString stringWithFormat:@"%@\n", log].cly_wholeCharacters;
         NSFileHandle* fileHandle = [NSFileHandle fileHandleForWritingAtPath:crashLogFileURL.path];
         if (fileHandle)
         {

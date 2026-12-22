@@ -16,6 +16,7 @@
 * Mitigated an issue where a content zone interval of 15 seconds, set with "setZoneTimerInterval:" or in SDK behavior settings, was ignored. 15 seconds is the smallest valid interval.
 * Mitigated an issue where "presentNPS", "presentSurvey" and "presentRating" with a name, ID or tag showed the first widget of the type when no widget matched, and could take a name or tag match before the ID match. They now show the widget with that ID, else that name, else the first one with that tag, and no widget when nothing matches.
 * Mitigated an issue where an event recorded on another thread while the SDK was starting could crash the app.
+* Mitigated an issue where half of a character, such as half of an emoji in a text the app cut, dropped events and user details, crashed the app in a recorded exception and blocked the request queue in a direct request. It is now sent as the replacement character.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.

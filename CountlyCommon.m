@@ -1803,37 +1803,82 @@ static BOOL CountlyIsSupportedNumber(id value)
     return [value isKindOfClass:NSNumber.class] && isfinite(((NSNumber *)value).doubleValue);
 }
 
+id CountlyObjectForJSON(id object)
+{
+    if ([object isKindOfClass:NSString.class])
+        return [object cly_wholeCharacters];
+
+    if ([object isKindOfClass:NSArray.class])
+    {
+        NSMutableArray* values = NSMutableArray.new;
+        for (id value in object)
+            [values addObject:CountlyObjectForJSON(value)];
+
+        return values;
+    }
+
+    if ([object isKindOfClass:NSDictionary.class])
+    {
+        NSMutableDictionary* fields = NSMutableDictionary.new;
+        for (id key in object)
+            fields[CountlyObjectForJSON(key)] = CountlyObjectForJSON(object[key]);
+
+        return fields;
+    }
+
+    return object;
+}
+
+/// The object as JSON, or nil with the reason when JSON can not represent it.
+static NSData* CountlyJSONDataFromObject(id object, NSError** error)
+{
+    return [NSJSONSerialization isValidJSONObject:object] ? [NSJSONSerialization dataWithJSONObject:object options:0 error:error] : nil;
+}
+
 NSString* CountlyJSONFromObject(id object)
 {
     if (!object)
         return nil;
 
-    if (![NSJSONSerialization isValidJSONObject:object])
-    {
-        CLY_LOG_E(@"%s object can not be represented as JSON and will be dropped, objectType: [%@]", __FUNCTION__, [object class]);
-        return nil;
-    }
-
     NSError *error = nil;
-    NSData *data = [NSJSONSerialization dataWithJSONObject:object options:0 error:&error];
-    if (error)
+    NSData *data = CountlyJSONDataFromObject(object, nil) ?: CountlyJSONDataFromObject(CountlyObjectForJSON(object), &error);
+    if (!data)
     {
-        CLY_LOG_E(@"%s JSON serialization failed and the data will be lost, objectType: [%@], error: [%@]", __FUNCTION__, [object class], error.localizedDescription);
+        CLY_LOG_E(@"%s object can not be represented as JSON and will be dropped, objectType: [%@], error: [%@]", __FUNCTION__, [object class], error.localizedDescription);
     }
 
     return [data cly_stringUTF8];
 }
 
 @implementation NSString (Countly)
+- (NSString *)cly_wholeCharacters
+{
+    // it measures 0 bytes when UTF-8 can not hold the text
+    if (self.length == 0 || [self lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > 0)
+        return self;
+
+    NSMutableString* whole = self.mutableCopy;
+    for (NSUInteger i = 0; i < whole.length; i++)
+    {
+        unichar unit = [whole characterAtIndex:i];
+        if (CFStringIsSurrogateHighCharacter(unit) && i + 1 < whole.length && CFStringIsSurrogateLowCharacter([whole characterAtIndex:i + 1]))
+            i++;
+        else if (CFStringIsSurrogateHighCharacter(unit) || CFStringIsSurrogateLowCharacter(unit))
+            [whole replaceCharactersInRange:NSMakeRange(i, 1) withString:@"\uFFFD"];
+    }
+
+    return whole.copy;
+}
+
 - (NSString *)cly_URLEscaped
 {
     NSCharacterSet* charset = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"];
-    return [self stringByAddingPercentEncodingWithAllowedCharacters:charset];
+    return [self.cly_wholeCharacters stringByAddingPercentEncodingWithAllowedCharacters:charset];
 }
 
 - (NSString *)cly_SHA256
 {
-    const char* s = [self UTF8String];
+    const char* s = [self.cly_wholeCharacters UTF8String];
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];
     CC_SHA256(s, (CC_LONG)strlen(s), digest);
 
@@ -1846,7 +1891,7 @@ NSString* CountlyJSONFromObject(id object)
 
 - (NSData *)cly_dataUTF8
 {
-    return [self dataUsingEncoding:NSUTF8StringEncoding];
+    return [self.cly_wholeCharacters dataUsingEncoding:NSUTF8StringEncoding];
 }
 
 - (NSString *)cly_valueForQueryStringKey:(NSString *)key
@@ -1864,7 +1909,6 @@ NSString* CountlyJSONFromObject(id object)
     return nil;
 }
 
-/// The text up to the limit, without a character, such as an emoji, that the limit would split: JSON can not hold half of one.
 - (NSString *)cly_cutToLimit:(NSUInteger)limit
 {
     BOOL isSplit = limit > 0 && CFStringIsSurrogateHighCharacter([self characterAtIndex:limit - 1]) && CFStringIsSurrogateLowCharacter([self characterAtIndex:limit]);
