@@ -561,17 +561,15 @@ static dispatch_once_t onceToken;
 /// The tool calls that have a name, in their order.
 - (NSArray<CountlyAIToolCall *> *)validTools:(NSArray<CountlyAIToolCall *> *)tools method:(NSString *)method
 {
-    if (![tools isKindOfClass:NSArray.class])
-        return @[];
-
+    NSArray* given = [self value:tools ofType:NSArray.class name:@"tools" method:method];
     NSMutableArray<CountlyAIToolCall *>* valid = NSMutableArray.new;
-    for (id tool in tools)
+    for (id tool in given)
     {
         if ([tool isKindOfClass:CountlyAIToolCall.class] && [CountlyAIInternal isNonEmptyString:[tool name]])
             [valid addObject:tool];
     }
 
-    if (valid.count < tools.count)
+    if (valid.count < given.count)
         [self warn:method reason:@"a tool that is missing or has no name is left out" code:@"w700"];
 
     return valid;
@@ -580,7 +578,7 @@ static dispatch_once_t onceToken;
 /// A copy of the token counts without the counts that are not numbers of at least 0, or nil for none.
 - (CountlyAIUsage *)validUsage:(CountlyAIUsage *)usage method:(NSString *)method
 {
-    if (![usage isKindOfClass:CountlyAIUsage.class])
+    if (![self value:usage ofType:CountlyAIUsage.class name:@"usage" method:method])
         return nil;
 
     CountlyAIUsage* valid = CountlyAIUsage.new;
@@ -593,7 +591,7 @@ static dispatch_once_t onceToken;
 /// The fields of the settings a call was made with.
 - (NSDictionary<NSString *, id> *)requestFields:(CountlyAIRequestConfig *)config method:(NSString *)method
 {
-    if (![config isKindOfClass:CountlyAIRequestConfig.class])
+    if (![self value:config ofType:CountlyAIRequestConfig.class name:@"requestConfig" method:method])
         return @{};
 
     NSMutableDictionary<NSString *, id>* fields = NSMutableDictionary.new;
@@ -610,7 +608,7 @@ static dispatch_once_t onceToken;
             [self warn:method reason:@"a request setting must be a finite number, it is ignored" code:@"w750"];
     }
 
-    if ([config.stream isKindOfClass:NSNumber.class])
+    if ([self value:config.stream ofType:NSNumber.class name:@"stream" method:method])
         fields[@"config_stream"] = @(config.stream.boolValue);
 
     return fields;
@@ -620,10 +618,7 @@ static dispatch_once_t onceToken;
 - (NSMutableDictionary<NSString *, id> *)metadata:(NSDictionary<NSString *, id> *)metadata method:(NSString *)method
 {
     NSMutableDictionary<NSString *, id>* kept = NSMutableDictionary.new;
-    if (![metadata isKindOfClass:NSDictionary.class])
-        return kept;
-
-    for (id key in metadata)
+    for (id key in [self value:metadata ofType:NSDictionary.class name:@"providerMetadata" method:method])
     {
         id value = [key isKindOfClass:NSString.class] ? [CountlyAIUtils frozenJSONValueOf:metadata[key]] : nil;
         if (value)
@@ -687,16 +682,18 @@ static dispatch_once_t onceToken;
 /// The value as given, or nil for a missing or blank value; a value that is not a string is ignored with a warning.
 - (NSString *)rawText:(NSString *)value name:(NSString *)name method:(NSString *)method
 {
-    if (!value)
-        return nil;
+    NSString* text = [self value:value ofType:NSString.class name:name ?: @"a text value" method:method];
+    return [CountlyAIInternal isNonEmptyString:text] ? text : nil;
+}
 
-    if (![value isKindOfClass:NSString.class])
-    {
-        [self warn:method reason:[NSString stringWithFormat:@"%@ must be a string, it is ignored", name ?: @"a text value"] code:@"w700"];
-        return nil;
-    }
+/// The value as given, or nil for a missing one; a value of another type is ignored with a warning.
+- (id)value:(id)value ofType:(Class)type name:(NSString *)name method:(NSString *)method
+{
+    if (!value || [value isKindOfClass:type])
+        return value;
 
-    return [CountlyAIInternal isNonEmptyString:value] ? value : nil;
+    [self warn:method reason:[NSString stringWithFormat:@"%@ must be of the type %@, it is ignored", name, type] code:@"w700"];
+    return nil;
 }
 
 /// Whether the value is a string with a character that is not white space.

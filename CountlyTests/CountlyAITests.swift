@@ -1191,6 +1191,28 @@ class CountlyAITests: CountlyAITestCase {
         assertSegmentation(["prompt_id": "run-1", "parent_event_key": "run", "rating": "scorer", "rating_kind": "other"], withoutEnvelope(try at(byKey(events, Self.feedback), 0)))
     }
 
+    /// A part of a call that is not of its type, such as one taken from parsed JSON, is left out with a warning, as a wrong text is.
+    func test_aPartOfTheWrongType_isLeftOutWithAWarning() throws {
+        startSDK()
+        let settings = CountlyAIRequestConfig()
+        settings.setValue("yes", forKey: "stream")
+        let parts: [(String, Any)] = [
+            ("usage", ["input": 10]), ("tools", "search"), ("providerMetadata", ["not", "a", "dictionary"]), ("requestConfig", ["stream": true]), ("requestConfig", settings),
+        ]
+        for (name, value) in parts {
+            let before = code("w700")
+            let interaction = CountlyAIInteraction()
+            interaction.setValue(value, forKey: name)
+
+            XCTAssertNotNil(ai.recordInteraction(interaction), name)
+
+            XCTAssertEqual(before + 1, code("w700"), name)
+            let row = try XCTUnwrap(byKey(aiEvents(), Self.interaction).last)
+            let expected = ["api_host_type", "cost_priced", "finish_reason", "generation_index", "model", "parent_event_key", "prompt_id", "provider", "status", "usage_state"]
+            XCTAssertEqual(expected, withoutEnvelope(row).keys.sorted(), name)
+        }
+    }
+
     /// A boolean, which Objective-C passes as a number too, is no count, duration, position, setting, price or score.
     func test_aBoolean_isNotTakenForANumber() throws {
         let yes = NSNumber(value: true)
