@@ -130,7 +130,7 @@ typedef NS_ENUM(NSInteger, CLYAIRating)
 @property (nonatomic, copy, nullable) id arguments;
 /// How the tool call ended, when the app saw its outcome: @c CLYAIStatusSuccess or @c CLYAIStatusError.
 @property (nonatomic) CLYAIStatus status;
-/// The error of a failed tool call.
+/// The error of a failed tool call, sent only at observability level 2, because it can quote the arguments.
 @property (nonatomic, copy, nullable) NSString *error;
 /// How long the tool call took, in milliseconds.
 @property (nonatomic, copy, nullable) NSNumber *latencyMs;

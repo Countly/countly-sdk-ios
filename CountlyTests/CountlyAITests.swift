@@ -718,11 +718,41 @@ class CountlyAITests: CountlyAITestCase {
             "type": "function_call",
             "status": "error",
             "latency": 30,
-            "error": "timeout",
             "agent_name": "router",
             "workflow_name": "wf",
             "trace_id": "tr",
         ], withoutEnvelope(row))
+    }
+
+    /// The error text of a tool can quote its arguments, so it is sent only at level 2, like them; the error of a model call is
+    /// sent at every level.
+    func test_theErrorTextOfATool_isSentOnlyAtLevel2() throws {
+        let failed = CountlyAIToolCall(name: "search_orders")
+        failed.status = .error
+        failed.error = "no order for customer C-1042"
+        failed.latencyMs = 5
+        for level in 0...2 {
+            startSDK(level: level)
+            let interaction = sampleInteraction()
+            interaction.tools = [failed]
+            interaction.status = .error
+            interaction.error = "model overloaded"
+
+            XCTAssertNotNil(ai.recordInteraction(interaction))
+            ai.recordToolCalls(CountlyAIToolRun(runID: "run-9", tools: [failed]))
+
+            let events = try aiEvents()
+            XCTAssertEqual("model overloaded", try at(byKey(events, Self.interaction), 0)["error"] as? String)
+            let rows = byKey(events, Self.toolUsed)
+            XCTAssertEqual(level == 0 ? 0 : 2, rows.count)
+            for row in rows {
+                XCTAssertEqual("error", row["status"] as? String)
+                XCTAssertEqual(5, row["latency"] as? Int)
+                XCTAssertEqual(level == 2 ? "no order for customer C-1042" : nil, row["error"] as? String)
+                XCTAssertEqual(level == 2, row.keys.contains("error"))
+            }
+            Countly.sharedInstance().halt(true)
+        }
     }
 
     /// The timer measures the latency and the time to first token, and fills in the model and provider it was started with.

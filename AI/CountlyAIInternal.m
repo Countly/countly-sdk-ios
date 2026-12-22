@@ -382,7 +382,9 @@ static dispatch_once_t onceToken;
             [self warn:method reason:@"the tool status must be success or error, unknown is used" code:@"w700"];
         fields[@"status"] = status ?: kCountlyAIUnknown;
         fields[@"latency"] = [self number:tool.latencyMs name:@"latencyMs" method:method];
-        fields[@"error"] = [self text:tool.error method:method];
+        // the text can quote the arguments, which are sent at level 2 only
+        if (self.level >= 2)
+            fields[@"error"] = [self text:tool.error method:method];
         [self emit:kCountlyAIEventToolUsed fields:fields call:call];
     }
 
