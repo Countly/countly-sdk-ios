@@ -1652,6 +1652,17 @@ static NSString* CountlySRShadow(CALayer *layer)
 
         children = beside;
         masksChildren = YES;
+        if ([field isKindOfClass:UISearchTextField.class] && field.borderStyle == UITextBorderStyleRoundedRect && !background)
+        {
+            // the system paints its search field itself
+            background = UIColor.tertiarySystemFillColor;
+            radius = MIN(10, bounds.size.height / 2);
+        }
+        else if (field.borderStyle == UITextBorderStyleRoundedRect)
+        {
+            radius = MAX(radius, 5);
+        }
+
         CGRect textRect = field.isEditing ? [field editingRectForBounds:bounds] : [field textRectForBounds:bounds];
         if (!CGRectIsEmpty(textRect))
             padding = [NSString stringWithFormat:@"%ld %ld", lround(MAX(0, textRect.origin.x - bounds.origin.x) * _scale.width * ownScale.width), lround(MAX(0, CGRectGetMaxX(bounds) - CGRectGetMaxX(textRect)) * _scale.width * ownScale.width)];
@@ -1814,6 +1825,9 @@ static NSString* CountlySRShadow(CALayer *layer)
                 UIColor* tint = _vibrancyDepth ? UIColor.secondaryLabelColor : imageView.tintColor;
                 pictureColor = [[tint resolvedColorWithTraitCollection:traits] colorWithAlphaComponent:0.35];
                 pictureRadius = MIN(place.size.width, place.size.height) / 4;
+                // over a color of its own the icon leaves the edges free, or the color would look like another one
+                if (background && CGColorGetAlpha(background.CGColor) > 0 && CGRectEqualToRect(place, bounds))
+                    place = CGRectInset(place, place.size.width / 4, place.size.height / 4);
             }
         }
     }
@@ -1917,7 +1931,7 @@ static NSString* CountlySRShadow(CALayer *layer)
 
     NSString* border = CountlySRBorder(view.layer);
     // a player draws a field with a border unless it is told that the field has none
-    if (!border.length && kind == CLYSRKindField && ([view isKindOfClass:UITextView.class] || ([view isKindOfClass:UITextField.class] && ((UITextField *)view).borderStyle == UITextBorderStyleNone)))
+    if (!border.length && kind == CLYSRKindField && ([view isKindOfClass:UITextView.class] || [view isKindOfClass:UISearchTextField.class] || ([view isKindOfClass:UITextField.class] && ((UITextField *)view).borderStyle == UITextBorderStyleNone)))
         border = @"none";
 
     NSString* shadow = CountlySRShadow(view.layer);

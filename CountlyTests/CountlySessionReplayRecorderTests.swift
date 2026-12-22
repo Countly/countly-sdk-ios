@@ -716,6 +716,25 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertEqual((node(of: round, read)?[7] as? [String])?[0], "rgb(255, 0, 0)")
     }
 
+    func test_recorder_aSearchFieldLooksLikeTheSystemsAndAnIconLeavesItsColorVisible() throws {
+        let search = UISearchBar(frame: CGRect(x: 0, y: 0, width: 390, height: 56))
+        let icon = UIImageView(image: UIImage(systemName: "heart.fill"))
+        icon.contentMode = .scaleToFill
+        icon.frame = CGRect(x: 10, y: 100, width: 40, height: 40)
+        icon.tintColor = .white
+        icon.backgroundColor = UIColor(red: 1, green: 0, blue: 0, alpha: 1)
+
+        let read = try read([search, icon])
+
+        let field = try XCTUnwrap(node(of: search.searchTextField, read)?[7] as? [String])
+        XCTAssertNotEqual(field[0], "")
+        XCTAssertEqual(field[2], "none")
+        XCTAssertEqual(field[3], "10px")
+        XCTAssertEqual((node(of: icon, read)?[7] as? [String])?[0], "rgb(255, 0, 0)")
+        let inside = nodes(read.frame, kind: 4).first { $0[1] as? Int == read.recorder.nodeID(for: icon) }
+        XCTAssertEqual(box(inside), [10, 10, 20, 20])
+    }
+
     func test_recorder_aSwitchIsItsTrackAndItsKnob() throws {
         let on = UISwitch(frame: CGRect(x: 10, y: 10, width: 0, height: 0))
         on.isOn = true
