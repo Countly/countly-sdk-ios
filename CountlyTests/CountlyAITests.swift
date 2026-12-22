@@ -801,6 +801,27 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual(latency, (row["run_latency_total"] as? NSNumber)?.int64Value)
     }
 
+    /// The run of a timed call is settled when the call starts, because the next run can have begun when it ends: the run ID
+    /// provider is asked then, once. A run ID the app gives at the end wins.
+    func test_timer_belongsToTheRunThatWasOpenWhenItStarted() throws {
+        var answers: [String?] = ["turn-1", "turn-1", "turn-2", nil]
+        startSDK { $0.ai().setRunIDProvider { answers.removeFirst() } }
+
+        let first = ai.startInteraction(model: "gpt-4o", provider: nil)
+        let given = ai.startInteraction(model: "gpt-4o", provider: nil)
+        let second = ai.startInteraction(model: "gpt-4o", provider: nil)
+        let unnamed = ai.startInteraction(model: "gpt-4o", provider: nil)
+        XCTAssertTrue(answers.isEmpty)
+        let values = CountlyAIInteraction()
+        values.runID = "own-run"
+
+        XCTAssertEqual("turn-2", second.fail(error: nil)?.runID)
+        XCTAssertEqual("turn-1", first.end(usage: nil, status: .success)?.runID)
+        XCTAssertEqual("own-run", given.end(values)?.runID)
+        XCTAssertTrue(isLowercaseUUID(unnamed.end(usage: nil, status: .success)?.runID))
+        XCTAssertEqual(["turn-2", "turn-1", "own-run"], byKey(try aiEvents(), Self.interaction).prefix(3).map { $0["run_id"] as? String ?? "" })
+    }
+
     /// Values the app gives at the end win over the timer's, the rest comes from the timer; a timer ends once.
     func test_timer_endsOnce_andTheAppsValuesWin() throws {
         startSDK()

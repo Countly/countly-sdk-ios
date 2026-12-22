@@ -25,6 +25,8 @@ extern NSString* const kCountlyAIEventFeedback;
 @property (nonatomic, copy, nullable) NSString *model;
 /// The provider the timer was started with.
 @property (nonatomic, copy, nullable) NSString *provider;
+/// The run that was open when the timer was started.
+@property (nonatomic, copy) NSString *runID;
 /// The measured latency, in milliseconds.
 @property (nonatomic, copy) NSNumber *latencyMs;
 /// The measured time to first token, in milliseconds, or nil when no first token was marked.
@@ -111,6 +113,13 @@ extern NSString* const kCountlyAIEventFeedback;
 @property (nonatomic, copy, readonly) NSArray<NSString *> *tags;
 /// The prices the app set, in the order it set them.
 @property (nonatomic, copy, readonly) NSArray<CountlyAIModelPrice *> *prices;
+
+/**
+ * The run of a model call that starts now and that the app gave no run ID: what the run ID provider of the app answers, else a new ID.
+ * @param method The public method, for the log
+ * @return The run ID
+ */
+- (NSString *)runIDForNewCall:(NSString *)method;
 
 /**
  * Records one model call and the tool events its level allows, then tells the prompt callback.

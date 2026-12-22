@@ -73,7 +73,7 @@ typedef void (^CLYAIPromptCallback)(CountlyAIPromptInfo *info);
 
 /**
  * Sets the provider of the app's own ID of the current run.
- * @discussion The SDK asks it once for each model call recorded without a run ID; nil or an empty answer makes the SDK generate one.
+ * @discussion The SDK asks it once for each model call recorded without a run ID, for a timer when the timer starts; nil or an empty answer makes the SDK generate one.
  * @param provider The run ID provider
  */
 - (void)setRunIDProvider:(CLYAIRunIDProvider)provider NS_SWIFT_NAME(setRunIDProvider(_:));

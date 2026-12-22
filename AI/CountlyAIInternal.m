@@ -121,7 +121,7 @@ static dispatch_once_t onceToken;
     if (![self mayRecord:method])
         return nil;
 
-    NSString* runID = [self rawText:interaction.runID name:@"runID" method:method] ?: [self providedRunID:method] ?: [CountlyAIInternal newID];
+    NSString* runID = [self rawText:interaction.runID name:@"runID" method:method] ?: timer.runID ?: [self runIDForNewCall:method];
     CountlyAICall* call = [self callOf:method endedAt:interaction.endedAt runID:runID threadID:interaction.threadID];
     NSArray<CountlyAIToolCall *>* tools = [self validTools:interaction.tools method:method];
     NSMutableDictionary<NSString *, id>* fields = [self interactionFields:interaction call:call tools:tools timer:timer];
@@ -243,6 +243,12 @@ static dispatch_once_t onceToken;
 {
     CLY_LOG_W(@"%s %@, the SDK has not been started, the call is ignored", __FUNCTION__, method);
     [CountlyHealthTracker.sharedInstance recordLogCode:@"w101"];
+}
+
+- (NSString *)runIDForNewCall:(NSString *)method
+{
+    NSString* provided = self.runIDProvider ? [self rawText:self.runIDProvider() name:@"the answer of the run ID provider" method:method] : nil;
+    return provided ?: [CountlyAIInternal newID];
 }
 
 /// Whether this module belongs to the running SDK, the consent for events is given and the server allows tracking.
@@ -501,12 +507,6 @@ static dispatch_once_t onceToken;
     }
 
     return llround(CountlyCommon.sharedInstance.uniqueTimestamp * 1000);
-}
-
-/// The answer of the run ID provider of the config, or nil when there is none or it gave no ID.
-- (NSString *)providedRunID:(NSString *)method
-{
-    return self.runIDProvider ? [self rawText:self.runIDProvider() name:@"the answer of the run ID provider" method:method] : nil;
 }
 
 /// The agent, workflow and trace fields that were given.
