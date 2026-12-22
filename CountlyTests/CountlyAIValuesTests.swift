@@ -489,6 +489,27 @@ class CountlyAIValuesTests: XCTestCase {
         XCTAssertNil(o3.fields()["cost_reason"])
     }
 
+    /// A reasoning rate of 0 is a rate: the app sets it for a model whose reasoning is free.
+    func test_aReasoningRateOf0_billsReasoningAt0() {
+        let usage = CountlyAIUsage(input: 1_000_000, output: 1_000_000)
+        usage.reasoning = 400_000
+        let price = CountlyAIModelPrice()
+        price.inputPerMillion = 1
+        price.outputPerMillion = 2
+        price.reasoningPerMillion = 0
+        let free = CountlyAIConfig()
+        free.setModelPrice(price, forModel: "m")
+        let own = CountlyAICost.cost(ofModel: "m", usage: CountlyAIUtils.splitUsage(usage), overrides: free.getModelPrices())
+        assertCosts(["cost_input": 1, "cost_output": 1.2, "cost_total": 2.2], own.fields())
+
+        let onlyReasoning = CountlyAIModelPrice()
+        onlyReasoning.reasoningPerMillion = 0
+        let replaced = CountlyAIConfig()
+        replaced.setModelPrice(onlyReasoning, forModel: "gemini-2.5-flash")
+        let table = CountlyAICost.cost(ofModel: "gemini-2.5-flash", usage: CountlyAIUtils.splitUsage(usage), overrides: replaced.getModelPrices())
+        assertCosts(["cost_input": 0.3, "cost_output": 1.5, "cost_total": 1.8], table.fields())
+    }
+
     /// Audio and image input tokens have no rate of their own, so they are billed at the text rate, and the fresh input count
     /// still leaves them out.
     func test_audioAndImageInput_isBilledAtTheTextRate() {
