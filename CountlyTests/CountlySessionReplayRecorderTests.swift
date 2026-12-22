@@ -11,6 +11,9 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
+/// A mask that holds every box to clip to, as SwiftUI makes them.
+@objc(CountlyTestMaskLayer) final class TestMaskLayer: CALayer {}
+
 /// How the recorder reads a UIKit screen as a scene of nodes placed relative to their parents.
 final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
 
@@ -534,6 +537,107 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
 
         bar.isHidden = true
         XCTAssertFalse(CountlySessionReplayRecorder.isLayoutPending(in: [window]), "a hidden view keeps nothing waiting")
+    }
+
+    func test_recorder_aMaskedViewIsTheBoxItsMaskLeaves() throws {
+        let avatar = UIImageView(image: image(.red, CGSize(width: 40, height: 40)))
+        avatar.frame = CGRect(x: 10, y: 10, width: 40, height: 40)
+        let circle = CAShapeLayer()
+        circle.path = UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 40, height: 40)).cgPath
+        avatar.layer.mask = circle
+
+        let card = UIView(frame: CGRect(x: 10, y: 100, width: 300, height: 200))
+        card.backgroundColor = .white
+        let label = UILabel(frame: CGRect(x: 20, y: 60, width: 100, height: 20))
+        label.text = "Inside"
+        card.addSubview(label)
+        let mask = TestMaskLayer()
+        let whole = CAShapeLayer()
+        whole.frame = CGRect(x: 0, y: 40, width: 300, height: 200)
+        whole.cornerRadius = 8
+        whole.backgroundColor = UIColor.black.cgColor
+        let upper = CAShapeLayer()
+        upper.frame = CGRect(x: 0, y: 40, width: 300, height: 100)
+        upper.backgroundColor = UIColor.black.cgColor
+        mask.addSublayer(whole)
+        mask.addSublayer(upper)
+        card.layer.mask = mask
+
+        let read = try read([avatar, card])
+
+        XCTAssertEqual(box(node(of: avatar, read)), [10, 10, 40, 40])
+        let radius = Double(((node(of: avatar, read)?[7] as? [String])?[3] ?? "").replacingOccurrences(of: "px", with: "")) ?? 0
+        XCTAssertEqual(radius, 20, accuracy: 1)
+        XCTAssertEqual(box(node(of: card, read)), [10, 140, 300, 100])
+        XCTAssertEqual((node(of: card, read)?[7] as? [String])?[3], "")
+        XCTAssertEqual(box(node(of: label, read)), [20, 20, 100, 20], "what is inside keeps its place on the screen")
+    }
+
+    func test_recorder_theLowestWindowIsBlackWhereNothingIsPainted() throws {
+        let lowest = UIWindow(frame: CGRect(origin: .zero, size: CountlySessionReplayRecorder.screenSize()))
+        let overlay = UIWindow(frame: lowest.frame)
+        overlay.windowLevel = .alert
+        lowest.isHidden = false
+        overlay.isHidden = false
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [lowest, overlay]
+
+        let frame = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
+
+        XCTAssertEqual((node(of: lowest, (recorder, frame))?[7] as? [String])?[0], "rgb(0, 0, 0)")
+        XCTAssertEqual((node(of: overlay, (recorder, frame))?[7] as? [String])?[0], "")
+    }
+
+    func test_recorder_aFieldSaysWhenItHasNoBorder() throws {
+        let plain = UITextField(frame: CGRect(x: 10, y: 10, width: 200, height: 40))
+        let framed = UITextField(frame: CGRect(x: 10, y: 60, width: 200, height: 40))
+        framed.borderStyle = .roundedRect
+
+        let read = try read([plain, framed])
+
+        XCTAssertEqual((node(of: plain, read)?[7] as? [String])?[2], "none")
+        XCTAssertEqual((node(of: framed, read)?[7] as? [String])?[2], "")
+    }
+
+    func test_recorder_aSwitchIsItsTrackAndItsKnob() throws {
+        let on = UISwitch(frame: CGRect(x: 10, y: 10, width: 0, height: 0))
+        on.isOn = true
+        on.onTintColor = UIColor(red: 1, green: 0, blue: 0, alpha: 1)
+        let off = UISwitch(frame: CGRect(x: 10, y: 60, width: 0, height: 0))
+
+        let read = try read([on, off])
+
+        let knobs = [on, off].map { view in
+            (read.frame[4] as? [[Any]])?.first { $0[1] as? Int == read.recorder.nodeID(for: view) }
+        }
+        XCTAssertEqual((node(of: on, read)?[7] as? [String])?[0], "rgb(255, 0, 0)")
+        XCTAssertEqual((knobs[0]?[7] as? [String])?[0], "rgb(255, 255, 255)")
+        XCTAssertGreaterThan(box(knobs[0])?[0] ?? 0, 10)
+        XCTAssertEqual(box(knobs[1])?[0], 2)
+    }
+
+    func test_recorder_aSmallFreeShapeIsAnIconAndOnlyTheRoundCornersAreRound() throws {
+        final class Shape: UIView {
+            override class var layerClass: AnyClass { CAShapeLayer.self }
+        }
+        let triangle = UIBezierPath()
+        triangle.move(to: .zero)
+        triangle.addLine(to: CGPoint(x: 24, y: 0))
+        triangle.addLine(to: CGPoint(x: 0, y: 24))
+        triangle.close()
+        let icon = Shape(frame: CGRect(x: 10, y: 10, width: 24, height: 24))
+        (icon.layer as? CAShapeLayer)?.path = triangle.cgPath
+        (icon.layer as? CAShapeLayer)?.fillColor = UIColor(red: 0, green: 0, blue: 1, alpha: 1).cgColor
+        let row = UIView(frame: CGRect(x: 10, y: 60, width: 300, height: 44))
+        row.backgroundColor = .white
+        row.layer.cornerRadius = 10
+        row.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+
+        let read = try read([icon, row])
+
+        XCTAssertEqual(node(of: icon, read)?[2] as? Int, 4)
+        XCTAssertEqual((node(of: icon, read)?[7] as? [String])?[0], "rgba(0, 0, 255, 0.35)")
+        XCTAssertEqual((node(of: row, read)?[7] as? [String])?[3], "10px 10px 0px 0px")
     }
 
     func test_recorder_anItalicTextIsItalic() throws {

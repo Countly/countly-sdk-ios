@@ -70,6 +70,8 @@ static const char kCountlySRTextPlaceKey;
 static const CGFloat kCountlySRThinnestLine = 0.2;
 // an image up to this size, in points, is a color to stretch and not a picture
 static const CGFloat kCountlySRLargestFillImage = 4.0;
+// a free shape up to this size, in points, is an icon
+static const CGFloat kCountlySRLargestIcon = 48.0;
 
 // positions of a node's fields
 static const NSUInteger kCountlySRNodeID = 0;
@@ -103,6 +105,22 @@ static NSString* CountlySRColor(UIColor *color, UITraitCollection *traits, CGFlo
 static NSString* CountlySRPixels(CGFloat value)
 {
     return [NSString stringWithFormat:@"%gpx", round(value * 100) / 100];
+}
+
+/// A radius as the player reads it, only for the corners of the layer that are round.
+static NSString* CountlySRRadius(CGFloat radius, CALayer *layer)
+{
+    if (radius <= 0)
+        return @"";
+
+    CACornerMask all = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner | kCALayerMaxXMaxYCorner | kCALayerMinXMaxYCorner;
+    CACornerMask corners = layer.maskedCorners & all;
+    NSString* round = CountlySRPixels(radius);
+    if (corners == all || layer.cornerRadius <= 0)
+        return round;
+
+    return [NSString stringWithFormat:@"%@ %@ %@ %@", corners & kCALayerMinXMinYCorner ? round : @"0px", corners & kCALayerMaxXMinYCorner ? round : @"0px",
+        corners & kCALayerMaxXMaxYCorner ? round : @"0px", corners & kCALayerMinXMaxYCorner ? round : @"0px"];
 }
 
 /// A layer's border as the player reads it, or an empty string when it has none.
@@ -188,6 +206,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSUInteger _vibrancyDepth;
     // above zero while what is inside a control that draws its pictures in its tint is read
     NSUInteger _tintingDepth;
+    // the window under all others, which is black where the app paints nothing
+    __weak UIWindow *_lowestWindow;
     // whether views of a class draw themselves
     NSMutableDictionary<Class, NSNumber *> *_drawingClasses;
     // the color of the images that only fill a place with one, and null for the pictures
@@ -672,6 +692,16 @@ static NSString* CountlySRShadow(CALayer *layer)
     CGSize screen = [CountlySessionReplayRecorder screenSize];
     CGRect screenRect = CGRectMake(0, 0, screen.width, screen.height);
     [self collectMarkersInWindows:windows];
+    _lowestWindow = nil;
+    for (UIWindow* window in windows)
+    {
+        if (!window.isHidden && CGRectContainsRect(window.frame, screenRect))
+        {
+            _lowestWindow = window;
+            break;
+        }
+    }
+
     for (UIWindow* window in windows)
     {
         // the system's own windows hold the keyboard, which is recorded as a box below
@@ -907,6 +937,20 @@ static NSString* CountlySRShadow(CALayer *layer)
     return CountlySRColor([UIColor colorWithCGColor:shape.fillColor], nil, 1);
 }
 
+/// The color an icon drawn as a free shape is shown in, a light tone of its fill as for an icon in a picture, or nil for
+/// any other layer.
+- (UIColor *)iconColorOfLayer:(CALayer *)layer
+{
+    if (![layer isKindOfClass:CAShapeLayer.class] || layer.sublayers.count || layer.bounds.size.width > kCountlySRLargestIcon || layer.bounds.size.height > kCountlySRLargestIcon)
+        return nil;
+
+    CAShapeLayer* shape = (CAShapeLayer *)layer;
+    if (!shape.path || !shape.fillColor || CGPathIsEmpty(shape.path) || CGColorGetAlpha(shape.fillColor) < 0.05)
+        return nil;
+
+    return [[UIColor colorWithCGColor:shape.fillColor] colorWithAlphaComponent:CGColorGetAlpha(shape.fillColor) * 0.35];
+}
+
 /// The text with every visible character replaced by an asterisk, keeping spaces and line breaks.
 - (NSString *)maskedText:(NSString *)text
 {
@@ -1086,6 +1130,62 @@ static NSString* CountlySRShadow(CALayer *layer)
 
     CGRect inWindow = [view convertRect:view.bounds toView:nil];
     return [self markerEffectOnRect:CGRectOffset(inWindow, window.frame.origin.x, window.frame.origin.y)] != CLYSRMarkerEffectNone;
+}
+
+/// The box a layer's mask leaves visible, in the layer's own coordinates, and how round its corners are. Null when it
+/// has no mask, or one that is not made of boxes. SwiftUI clips with a mask that holds every box to clip to.
+- (CGRect)visibleBoxOfLayer:(CALayer *)layer radius:(CGFloat *)radius
+{
+    CALayer* mask = layer.mask;
+    if (!mask)
+        return CGRectNull;
+
+    if (!mask.sublayers.count)
+        return [self boxOfMask:mask radius:radius];
+
+    if (![NSStringFromClass(mask.class) hasSuffix:@"MaskLayer"])
+        return CGRectNull;
+
+    CGRect visible = CGRectNull;
+    CGFloat visibleRadius = 0;
+    for (CALayer* part in mask.sublayers)
+    {
+        CGFloat partRadius = 0;
+        CGRect box = [self boxOfMask:part radius:&partRadius];
+        if (CGRectIsNull(box))
+            return CGRectNull;
+
+        box = CGRectOffset(box, mask.frame.origin.x - mask.bounds.origin.x, mask.frame.origin.y - mask.bounds.origin.y);
+        CGRect both = CGRectIsNull(visible) ? box : CGRectIntersection(visible, box);
+        // the corners are those of the box that is left whole
+        if (CGRectEqualToRect(both, box))
+            visibleRadius = CGRectEqualToRect(both, visible) ? MAX(visibleRadius, partRadius) : partRadius;
+        else if (!CGRectEqualToRect(both, visible))
+            visibleRadius = 0;
+
+        visible = both;
+        if (CGRectIsNull(visible))
+            return CGRectZero;
+    }
+
+    *radius = visibleRadius;
+    return visible;
+}
+
+/// The box one layer of a mask covers, where it is in the mask, or null when it is not a box.
+- (CGRect)boxOfMask:(CALayer *)mask radius:(CGFloat *)radius
+{
+    if (mask.backgroundColor && CGColorGetAlpha(mask.backgroundColor) > 0.5)
+    {
+        *radius = mask.cornerRadius;
+        return mask.frame;
+    }
+
+    CGRect box = CGRectNull;
+    if (![mask isKindOfClass:CAShapeLayer.class] || ![self fillOfLayer:mask box:&box radius:radius].length || CGRectIsNull(box))
+        return CGRectNull;
+
+    return CGRectOffset(box, mask.frame.origin.x - mask.bounds.origin.x, mask.frame.origin.y - mask.bounds.origin.y);
 }
 
 /// A place among the views being read as the player gets it, in whole pixels of the screen.
@@ -1328,6 +1428,13 @@ static NSString* CountlySRShadow(CALayer *layer)
     else if ((kind = [self specialKindForView:view]) != CLYSRKindSurface)
     {
         leaf = YES;
+        // a video need not fill its player
+        if ([NSStringFromClass(view.layer.class) isEqualToString:@"AVPlayerLayer"])
+        {
+            CGRect video = CGRectIntersection([[view.layer valueForKey:@"videoRect"] CGRectValue], bounds);
+            if (!CGRectIsEmpty(video))
+                place = video;
+        }
     }
     else if (_hostingDepth && [self drawnContentOfLayer:view.layer] != CLYSRDrawnContentNone)
     {
@@ -1406,12 +1513,19 @@ static NSString* CountlySRShadow(CALayer *layer)
     }
     else if ([view isKindOfClass:UISwitch.class])
     {
-        kind = CLYSRKindField;
+        // its track in the color of its state, with the knob on the side it is on
+        UISwitch* control = (UISwitch *)view;
+        BOOL startsRight = control.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        CGFloat knob = MAX(0, bounds.size.height - 4);
         flags |= CLYSRFlagField;
-        if (((UISwitch *)view).isOn)
+        if (control.isOn)
             flags |= CLYSRFlagChecked;
         leaf = YES;
+        background = control.isOn ? control.onTintColor ?: UIColor.systemGreenColor : UIColor.secondarySystemFillColor;
         radius = bounds.size.height / 2;
+        pictureColor = control.thumbTintColor ?: UIColor.whiteColor;
+        pictureRadius = knob / 2;
+        place = CGRectMake(control.isOn != startsRight ? CGRectGetMaxX(bounds) - knob - 2 : CGRectGetMinX(bounds) + 2, CGRectGetMinY(bounds) + 2, knob, knob);
     }
     else if ([view isKindOfClass:UIProgressView.class])
     {
@@ -1541,18 +1655,59 @@ static NSString* CountlySRShadow(CALayer *layer)
     if (!backgroundColor.length && !background)
         backgroundColor = [self fillOfLayer:view.layer box:NULL radius:NULL];
 
+    if (!backgroundColor.length && !background && kind == CLYSRKindSurface && !pictureColor && (pictureColor = [self iconColorOfLayer:view.layer]))
+    {
+        kind = CLYSRKindImage;
+        leaf = YES;
+        pictureRadius = MIN(bounds.size.width, bounds.size.height) / 4;
+    }
+
+    if (!backgroundColor.length && view == _lowestWindow)
+        backgroundColor = @"rgb(0, 0, 0)";
+
+    if (!pictureColor && CGRectEqualToRect(place, bounds))
+        pictureRadius = radius;
+
+    // what a mask leaves of the view is read as the view
+    CGRect box = bounds;
+    CGFloat maskRadius = 0;
+    CGRect visible = kind == CLYSRKindScroll || kind == CLYSRKindText || kind == CLYSRKindField ? CGRectNull : [self visibleBoxOfLayer:view.layer radius:&maskRadius];
+    BOOL isMasked = !CGRectIsNull(visible);
+    if (isMasked)
+    {
+        box = CGRectIntersection(visible, bounds);
+        if (CGRectIsEmpty(box))
+            return;
+
+        place = CGRectIntersection(place, box);
+        if (CGRectIsEmpty(place))
+            place = box;
+
+        radius = maskRadius;
+        if (!pictureColor)
+            pictureRadius = maskRadius;
+
+        clips = YES;
+        flags |= CLYSRFlagClip;
+    }
+
     NSString* border = CountlySRBorder(view.layer);
+    // a player draws a field with a border unless it is told that the field has none
+    if (!border.length && [view isKindOfClass:UITextField.class] && ((UITextField *)view).borderStyle == UITextBorderStyleNone)
+        border = @"none";
+
     NSString* shadow = CountlySRShadow(view.layer);
     BOOL hasPaint = backgroundColor.length || border.length || shadow.length;
     BOOL emitted = kind != CLYSRKindSurface || hasPaint || pictureColor || parentID == 0 || clips || view.alpha < 0.999;
 
     // a view painted itself, or holding others, is a box with its text or picture inside it, any other is that text or
     // picture, in its place
-    BOOL isPicture = kind == CLYSRKindImage || (pictureColor && kind == CLYSRKindSurface);
+    BOOL isPicture = kind == CLYSRKindImage || kind == CLYSRKindMedia || (pictureColor && kind == CLYSRKindSurface);
     BOOL movesText = kind == CLYSRKindText && fabs(place.origin.y - bounds.origin.y) >= 1;
     BOOL hasContent = (isPicture && (hasPaint || !leaf)) || (movesText && hasPaint);
     CLYSRKind contentKind = pictureColor && kind == CLYSRKindSurface ? CLYSRKindSurface : kind;
-    CGRect nodeFrame = frame;
+    CGRect nodeFrame = !isMasked ? frame : CGRectMake(frame.origin.x + (box.origin.x - bounds.origin.x) * ownScale.width, frame.origin.y + (box.origin.y - bounds.origin.y) * ownScale.height,
+        box.size.width * ownScale.width, box.size.height * ownScale.height);
     if (hasContent)
     {
         kind = CLYSRKindSurface;
@@ -1584,7 +1739,7 @@ static NSString* CountlySRShadow(CALayer *layer)
             backgroundColor,
             hasContent ? @"" : color,
             border,
-            radius > 0 ? CountlySRPixels(radius * evenScale) : @"",
+            CountlySRRadius(radius * evenScale, view.layer),
             hasContent ? @"" : textStyle[0],
             hasContent ? @"" : textStyle[1],
             hasContent ? @"" : textStyle[2],
@@ -1599,11 +1754,11 @@ static NSString* CountlySRShadow(CALayer *layer)
             style = [style arrayByAddingObject:@"italic"];
 
         nodeID = [self nodeIDForObject:view].integerValue;
-        CGRect box = [self placeOnScreenOf:CGRectOffset(nodeFrame, offset.x, offset.y)];
+        CGRect nodeBox = [self placeOnScreenOf:CGRectOffset(nodeFrame, offset.x, offset.y)];
         NSInteger boxFlags = hasContent ? flags & ~CLYSRFlagMasked : flags;
         NSMutableArray* node = [NSMutableArray arrayWithObjects:
             @(nodeID), @(parentID), @(kind),
-            @(box.origin.x), @(box.origin.y), @(box.size.width), @(box.size.height),
+            @(nodeBox.origin.x), @(nodeBox.origin.y), @(nodeBox.size.width), @(nodeBox.size.height),
             style, (hasContent ? nil : text) ?: NSNull.null, @(boxFlags), nil];
 
         if (kind == CLYSRKindScroll)
@@ -1614,7 +1769,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         }
         else
         {
-            childOffset = CGPointMake(-bounds.origin.x, -bounds.origin.y);
+            childOffset = CGPointMake(-box.origin.x, -box.origin.y);
         }
 
         [scene addObject:node];
@@ -1627,7 +1782,7 @@ static NSString* CountlySRShadow(CALayer *layer)
             if (isItalic)
                 contentStyle = [contentStyle arrayByAddingObject:@"italic"];
 
-            CGRect contentBox = [self placeOnScreenOf:CGRectOffset(place, -bounds.origin.x, -bounds.origin.y)];
+            CGRect contentBox = [self placeOnScreenOf:CGRectOffset(place, -box.origin.x, -box.origin.y)];
             [scene addObject:@[[self nodeIDForObject:[self contentKeyOfView:view]], @(nodeID), @(contentKind),
                 @(contentBox.origin.x), @(contentBox.origin.y), @(contentBox.size.width), @(contentBox.size.height),
                 contentStyle, text ?: NSNull.null, @(text ? flags : 0)]];
@@ -1645,7 +1800,7 @@ static NSString* CountlySRShadow(CALayer *layer)
     CGRect childClip = CountlySRRectInside(clip, frame, bounds, ownScale);
     if (clips)
     {
-        childClip = CGRectIntersection(childClip, bounds);
+        childClip = CGRectIntersection(childClip, box);
         if (CGRectIsEmpty(childClip))
             return;
     }
@@ -1757,9 +1912,38 @@ static NSString* CountlySRShadow(CALayer *layer)
         }
     }
 
+    CGRect inside = bounds;
+    CGFloat maskRadius = 0;
+    CGRect visible = [self visibleBoxOfLayer:layer radius:&maskRadius];
+    BOOL isMasked = !CGRectIsNull(visible);
+    if (isMasked)
+    {
+        inside = CGRectIntersection(visible, bounds);
+        CGRect visibleFrame = CGRectMake(frame.origin.x + (inside.origin.x - bounds.origin.x) * ownScale.width, frame.origin.y + (inside.origin.y - bounds.origin.y) * ownScale.height,
+            inside.size.width * ownScale.width, inside.size.height * ownScale.height);
+        if (!CGRectEqualToRect(nodeFrame, frame))
+            visibleFrame = CGRectIntersection(visibleFrame, nodeFrame);
+        else
+            radius = maskRadius;
+
+        if (CGRectIsEmpty(inside) || CGRectIsEmpty(visibleFrame))
+            return;
+
+        nodeFrame = visibleFrame;
+    }
+
+    UIColor* iconColor = backgroundColor.length || leaf ? nil : [self iconColorOfLayer:layer];
+    if (iconColor)
+    {
+        kind = CLYSRKindImage;
+        leaf = YES;
+        backgroundColor = CountlySRColor(iconColor, nil, 1);
+        radius = MIN(bounds.size.width, bounds.size.height) / 4;
+    }
+
     NSString* border = CountlySRBorder(layer);
     NSString* shadow = CountlySRShadow(layer);
-    BOOL clips = layer.masksToBounds;
+    BOOL clips = layer.masksToBounds || isMasked;
     BOOL hasPaint = backgroundColor.length || border.length || shadow.length;
     BOOL emitted = kind != CLYSRKindSurface || hasPaint || clips || shown.opacity < 0.999;
 
@@ -1769,7 +1953,7 @@ static NSString* CountlySRShadow(CALayer *layer)
     CGPoint childOffset = CGPointMake((offset.x + frame.origin.x) / ownScale.width - bounds.origin.x, (offset.y + frame.origin.y) / ownScale.height - bounds.origin.y);
     if (emitted)
     {
-        NSArray* style = @[backgroundColor, @"", border, radius > 0 ? CountlySRPixels(radius * MIN(scale.width, scale.height)) : @"", @"", @"", @"", @"",
+        NSArray* style = @[backgroundColor, @"", border, CountlySRRadius(radius * MIN(scale.width, scale.height), layer), @"", @"", @"", @"",
             shown.opacity >= 0.999 ? @"1" : [NSString stringWithFormat:@"%.2f", shown.opacity], shadow, @""];
 
         nodeID = [self nodeIDForObject:layer].integerValue;
@@ -1777,7 +1961,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         [scene addObject:@[@(nodeID), @(parentID), @(kind),
             @(box.origin.x), @(box.origin.y), @(box.size.width), @(box.size.height),
             style, NSNull.null, @(clips ? CLYSRFlagClip : 0)]];
-        childOffset = CGPointMake(-bounds.origin.x, -bounds.origin.y);
+        childOffset = CGPointMake(-inside.origin.x, -inside.origin.y);
     }
 
     if (leaf)
@@ -1786,7 +1970,7 @@ static NSString* CountlySRShadow(CALayer *layer)
     CGRect childClip = CountlySRRectInside(clip, frame, bounds, ownScale);
     if (clips)
     {
-        childClip = CGRectIntersection(childClip, bounds);
+        childClip = CGRectIntersection(childClip, inside);
         if (CGRectIsEmpty(childClip))
             return;
     }
