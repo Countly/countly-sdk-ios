@@ -197,7 +197,10 @@ static dispatch_once_t onceToken;
         [Countly.sharedInstance.userProfile setProperties:config.providedUserProperties];
     }
 
-    [Countly.sharedInstance.userProfile save];
+    // a save without the consent discards the properties, and the consents of the configuration are given further below
+    if (CountlyConsentManager.sharedInstance.consentForUserDetails)
+        [Countly.sharedInstance.userProfile save];
+
     // If something added related to server config, make sure to check CountlyServerConfig.notifySdkConfigChange
     [CountlyServerConfig.sharedInstance fetchServerConfig:config];
     
@@ -925,6 +928,9 @@ static dispatch_once_t onceToken;
     else
     {
         [self suspend];
+
+        // in the background the SDK is suspended already, so what was recorded since then is still waiting
+        [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
 
         [CountlyCommon.sharedInstance stopSdkLogGatheringForDeviceIDChange];
         CLY_LOG_D(@"%s device ID change detail, deviceID: [%@], onServer: [NO]", __FUNCTION__, deviceID);

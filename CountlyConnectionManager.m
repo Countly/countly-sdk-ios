@@ -776,10 +776,9 @@ static dispatch_once_t onceToken;
     {
         [CountlyUserDetails.sharedInstance save];
     }
-    else
-    {
-        [self sendEventsInternal];
-    }
+
+    // also after a save: without the consent for user details it sends no events
+    [self sendEventsInternal];
 }
 
 - (void)sendEvents
