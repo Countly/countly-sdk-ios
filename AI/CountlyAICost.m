@@ -42,6 +42,7 @@ static CountlyAIModelPrice* CountlyAIPrice(NSNumber* input, NSNumber* output, NS
 
     NSMutableDictionary<NSString *, NSNumber *>* fields = NSMutableDictionary.new;
     fields[@"cost_input"] = self.parts[@"cost_input"];
+    // nil without an output count, which leaves the field out
     fields[@"cost_output"] = self.parts[@"cost_output"];
     for (NSString* name in @[@"cost_cache_read", @"cost_cache_write", @"cost_reason", @"cost_cache_saved"])
     {
@@ -279,7 +280,7 @@ static CountlyAIModelPrice* CountlyAIPrice(NSNumber* input, NSNumber* output, NS
 
 + (CountlyAICostResult *)costOfModel:(NSString *)model usage:(CountlyAIUsageSplit *)usage overrides:(NSArray<CountlyAIModelPrice *> *)overrides
 {
-    if (!usage.reported)
+    if (usage.input == nil)
         return [CountlyAICostResult resultWithPriced:@"no_usage" parts:@{}];
 
     CountlyAIModelPrice* price = model ? [self priceOfModel:model overrides:overrides] : nil;
@@ -298,7 +299,8 @@ static CountlyAIModelPrice* CountlyAIPrice(NSNumber* input, NSNumber* output, NS
     parts[@"cost_input"] = @(textRateInput * input / perToken);
     parts[@"cost_cache_read"] = @([usage part:@"cache_read"] * cacheReadRate / perToken);
     parts[@"cost_cache_write"] = @([usage part:@"cache_write"] * cacheWriteRate / perToken);
-    parts[@"cost_output"] = @(MAX(usage.output - reasoning, 0) * price.outputPerMillion.doubleValue / perToken);
+    if (usage.output != nil)
+        parts[@"cost_output"] = @((usage.output.doubleValue - reasoning) * price.outputPerMillion.doubleValue / perToken);
     parts[@"cost_reason"] = @(reasoning * reasoningRate / perToken);
     parts[@"cost_cache_saved"] = @([usage part:@"cache_read"] * MAX(input - cacheReadRate, 0) / perToken);
     parts[@"cost_total"] = @(parts[@"cost_input"].doubleValue + parts[@"cost_cache_read"].doubleValue + parts[@"cost_cache_write"].doubleValue + parts[@"cost_output"].doubleValue + parts[@"cost_reason"].doubleValue);

@@ -203,6 +203,50 @@ class CountlyAIValuesTests: XCTestCase {
         XCTAssertFalse(CountlyAIUtils.splitUsage(impossible).reported)
     }
 
+    /// Without an output count the output, its parts and its cost are left out, and the input is priced.
+    func test_aMissingOutputCount_leavesOutItsPartsAndItsCostAndPricesTheInput() {
+        let usage = CountlyAIUsage()
+        usage.input = 1000
+        usage.cacheRead = 400
+        usage.reasoning = 7
+        usage.outputAudio = 3
+        let split = CountlyAIUtils.splitUsage(usage)
+        XCTAssertEqual(["usage_input": 1000, "usage_input_fresh": 600, "usage_cache_read": 400, "usage_total": 1000], split.fields() as NSDictionary)
+        XCTAssertTrue(split.reported)
+        XCTAssertFalse(split.clamped)
+
+        let cost = CountlyAICost.cost(ofModel: "gpt-4o", usage: split, overrides: [])
+        XCTAssertEqual("priced", cost.priced)
+        assertCosts(["cost_input": 0.0015, "cost_cache_read": 0.0005, "cost_total": 0.002, "cost_cache_saved": 0.0005], cost.fields())
+    }
+
+    /// Without an input count the call has no cost, whether its model has a price or not.
+    func test_aMissingInputCount_leavesTheCallWithoutACost() {
+        let usage = CountlyAIUsage()
+        usage.output = 50
+        usage.reasoning = 20
+        usage.cacheRead = 5
+        usage.inputAudio = 4
+        let split = CountlyAIUtils.splitUsage(usage)
+        XCTAssertEqual(["usage_output": 50, "usage_reasoning": 20, "usage_output_text": 30, "usage_total": 50], split.fields() as NSDictionary)
+        XCTAssertTrue(split.reported)
+        XCTAssertFalse(split.clamped)
+
+        for model in ["gpt-4o", "no-such-model"] {
+            let cost = CountlyAICost.cost(ofModel: model, usage: split, overrides: [])
+            XCTAssertEqual("no_usage", cost.priced, model)
+            XCTAssertTrue(cost.fields().isEmpty, model)
+        }
+    }
+
+    /// A reported count of 0 is a count.
+    func test_aReportedCountOf0_isACount() {
+        let split = CountlyAIUtils.splitUsage(CountlyAIUsage(input: 10, output: 0))
+        XCTAssertEqual(["usage_input": 10, "usage_input_fresh": 10, "usage_output": 0, "usage_total": 10], split.fields() as NSDictionary)
+        let cost = CountlyAICost.cost(ofModel: "gpt-4o", usage: split, overrides: [])
+        assertCosts(["cost_input": 0.000025, "cost_output": 0, "cost_total": 0.000025], cost.fields())
+    }
+
     /// Counts are sent as whole numbers.
     func test_counts_areWholeNumbers() throws {
         let data = try JSONSerialization.data(withJSONObject: [CountlyAIUtils.number(ofCount: 176), CountlyAIUtils.number(ofCount: 1.5)])

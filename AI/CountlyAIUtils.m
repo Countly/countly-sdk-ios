@@ -31,8 +31,8 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
 @interface CountlyAIUsageSplit ()
 @property (nonatomic) BOOL reported;
 @property (nonatomic) BOOL clamped;
-@property (nonatomic) double input;
-@property (nonatomic) double output;
+@property (nonatomic) NSNumber *input;
+@property (nonatomic) NSNumber *output;
 @property (nonatomic) double fresh;
 @property (nonatomic) double outputText;
 @property (nonatomic) NSMutableDictionary<NSString *, NSNumber *> *parts;
@@ -73,17 +73,20 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
         return @{};
 
     NSMutableDictionary<NSString *, NSNumber *>* fields = NSMutableDictionary.new;
-    fields[@"usage_input"] = [CountlyAIUtils numberOfCount:self.input];
-    fields[@"usage_input_fresh"] = [CountlyAIUtils numberOfCount:self.fresh];
-    for (NSString* name in [CountlyAIUsageSplit.inputParts arrayByAddingObjectsFromArray:CountlyAIUsageSplit.outputParts])
+    if (self.input != nil)
     {
-        if (self.parts[name] != nil)
-            fields[[@"usage_" stringByAppendingString:name]] = [CountlyAIUtils numberOfCount:self.parts[name].doubleValue];
+        fields[@"usage_input"] = [CountlyAIUtils numberOfCount:self.input.doubleValue];
+        fields[@"usage_input_fresh"] = [CountlyAIUtils numberOfCount:self.fresh];
     }
-    fields[@"usage_output"] = [CountlyAIUtils numberOfCount:self.output];
-    if (self.outputText != self.output)
-        fields[@"usage_output_text"] = [CountlyAIUtils numberOfCount:self.outputText];
-    fields[@"usage_total"] = [CountlyAIUtils numberOfCount:self.input + self.output];
+    if (self.output != nil)
+    {
+        fields[@"usage_output"] = [CountlyAIUtils numberOfCount:self.output.doubleValue];
+        if (self.outputText != self.output.doubleValue)
+            fields[@"usage_output_text"] = [CountlyAIUtils numberOfCount:self.outputText];
+    }
+    for (NSString* name in self.parts)
+        fields[[@"usage_" stringByAppendingString:name]] = [CountlyAIUtils numberOfCount:self.parts[name].doubleValue];
+    fields[@"usage_total"] = [CountlyAIUtils numberOfCount:self.input.doubleValue + self.output.doubleValue];
     return fields;
 }
 
@@ -591,13 +594,20 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
         return split;
 
     split.reported = YES;
-    split.input = MAX(input, 0);
-    split.output = MAX(output, 0);
-    double claimedInput = 0;
-    double claimedOutput = 0;
-    split.fresh = [self take:split.input names:CountlyAIUsageSplit.inputParts usage:usage into:split claimed:&claimedInput];
-    split.outputText = [self take:split.output names:CountlyAIUsageSplit.outputParts usage:usage into:split claimed:&claimedOutput];
-    split.clamped = claimedInput > split.input || claimedOutput > split.output;
+    if (input >= 0)
+    {
+        double claimed = 0;
+        split.input = @(input);
+        split.fresh = [self take:input names:CountlyAIUsageSplit.inputParts usage:usage into:split claimed:&claimed];
+        split.clamped = claimed > input;
+    }
+    if (output >= 0)
+    {
+        double claimed = 0;
+        split.output = @(output);
+        split.outputText = [self take:output names:CountlyAIUsageSplit.outputParts usage:usage into:split claimed:&claimed];
+        split.clamped = split.clamped || claimed > output;
+    }
     return split;
 }
 

@@ -33,7 +33,7 @@ extern NSString* const kCountlyAITruncationMarker;
 @end
 
 /**
- * Token counts split into parts that never overlap: each part is cut to what the earlier ones left.
+ * Token counts split into parts that never overlap: each part is cut to what the earlier ones left. A total that was not reported is nil, and its parts are left out.
  */
 @interface CountlyAIUsageSplit : NSObject
 
@@ -41,10 +41,10 @@ extern NSString* const kCountlyAITruncationMarker;
 @property (nonatomic, readonly) BOOL reported;
 /// Whether a part was cut, because the parts added up to more than their total.
 @property (nonatomic, readonly) BOOL clamped;
-/// Every input token.
-@property (nonatomic, readonly) double input;
-/// Every output token.
-@property (nonatomic, readonly) double output;
+/// Every input token, or nil when it was not reported.
+@property (nonatomic, readonly, nullable) NSNumber *input;
+/// Every output token, or nil when it was not reported.
+@property (nonatomic, readonly, nullable) NSNumber *output;
 /// The input tokens that are no part.
 @property (nonatomic, readonly) double fresh;
 /// The output tokens that are no part.
@@ -160,7 +160,7 @@ extern NSString* const kCountlyAITruncationMarker;
 + (NSString *)joinNames:(NSArray<NSString *> *)names;
 
 /**
- * Splits reported token counts into parts that never add up to more than their total. A count that is not a finite number of at least 0 counts as not reported.
+ * Splits reported token counts into parts that never add up to more than their total, and leaves out the parts of a total that was not reported. A count that is not a finite number of at least 0 counts as not reported.
  * @param usage The token counts, or nil
  * @return The split counts
  */
