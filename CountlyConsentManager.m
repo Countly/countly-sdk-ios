@@ -86,6 +86,57 @@ static dispatch_once_t onceToken;
 }
 
 
+/**
+ * Sets the consent of each of the given features that has none, which starts or stops the feature. It looks at the stored
+ * consents, as every feature counts as having its consent while none is required.
+ * @param consent whether the features get their consent
+ * @param features the features to look at, the ones that have consent are left alone
+ */
+- (void)setConsent:(BOOL)consent forFeaturesWithoutConsent:(NSArray *)features
+{
+    //NOTE: Due to some legacy Countly Server location info problems, giving consent for location should be the first.
+    //NOTE: Otherwise, if location consent is given after sessions consent, begin_session request will be sent with an empty string as location.
+    if ([features containsObject:CLYConsentLocation] && !_consentForLocation)
+        self.consentForLocation = consent;
+
+    if ([features containsObject:CLYConsentUserDetails] && !_consentForUserDetails)
+        self.consentForUserDetails = consent;
+
+    if ([features containsObject:CLYConsentSessions] && !_consentForSessions)
+        self.consentForSessions = consent;
+
+    if ([features containsObject:CLYConsentEvents] && !_consentForEvents)
+        self.consentForEvents = consent;
+
+    if ([features containsObject:CLYConsentCrashReporting] && !_consentForCrashReporting)
+        self.consentForCrashReporting = consent;
+
+    if ([features containsObject:CLYConsentPushNotifications] && !_consentForPushNotifications)
+        self.consentForPushNotifications = consent;
+
+    if ([features containsObject:CLYConsentViewTracking] && !_consentForViewTracking)
+        self.consentForViewTracking = consent;
+
+    if ([features containsObject:CLYConsentAttribution] && !_consentForAttribution)
+        self.consentForAttribution = consent;
+
+    if ([features containsObject:CLYConsentPerformanceMonitoring] && !_consentForPerformanceMonitoring)
+        self.consentForPerformanceMonitoring = consent;
+
+    if ([features containsObject:CLYConsentFeedback] && !_consentForFeedback)
+        self.consentForFeedback = consent;
+
+    if ([features containsObject:CLYConsentRemoteConfig] && !_consentForRemoteConfig)
+        self.consentForRemoteConfig = consent;
+
+    if ([features containsObject:CLYConsentContent] && !_consentForContent)
+        self.consentForContent = consent;
+
+    if ([features containsObject:CLYConsentMetrics] && !_consentForMetrics)
+        self.consentForMetrics = consent;
+}
+
+
 - (void)giveConsentForFeatures:(NSArray *)features
 {
     CLY_LOG_I(@"%s giving consent for features, feature count: [%lu], features: [%@]", __FUNCTION__, (unsigned long)features.count, features);
@@ -105,46 +156,7 @@ static dispatch_once_t onceToken;
 
     [self recordUnknownFeatures:features];
 
-    //NOTE: Due to some legacy Countly Server location info problems, giving consent for location should be the first.
-    //NOTE: Otherwise, if location consent is given after sessions consent, begin_session request will be sent with an empty string as location.
-    if ([features containsObject:CLYConsentLocation] && !self.consentForLocation)
-        self.consentForLocation = YES;
-    
-    if ([features containsObject:CLYConsentUserDetails] && !self.consentForUserDetails)
-        self.consentForUserDetails = YES;
-
-    if ([features containsObject:CLYConsentSessions] && !self.consentForSessions)
-        self.consentForSessions = YES;
-
-    if ([features containsObject:CLYConsentEvents] && !self.consentForEvents)
-        self.consentForEvents = YES;
-
-    if ([features containsObject:CLYConsentCrashReporting] && !self.consentForCrashReporting)
-        self.consentForCrashReporting = YES;
-
-    if ([features containsObject:CLYConsentPushNotifications] && !self.consentForPushNotifications)
-        self.consentForPushNotifications = YES;
-
-    if ([features containsObject:CLYConsentViewTracking] && !self.consentForViewTracking)
-        self.consentForViewTracking = YES;
-
-    if ([features containsObject:CLYConsentAttribution] && !self.consentForAttribution)
-        self.consentForAttribution = YES;
-
-    if ([features containsObject:CLYConsentPerformanceMonitoring] && !self.consentForPerformanceMonitoring)
-        self.consentForPerformanceMonitoring = YES;
-
-    if ([features containsObject:CLYConsentFeedback] && !self.consentForFeedback)
-        self.consentForFeedback = YES;
-
-    if ([features containsObject:CLYConsentRemoteConfig] && !self.consentForRemoteConfig)
-        self.consentForRemoteConfig = YES;
-    
-    if ([features containsObject:CLYConsentContent] && !self.consentForContent)
-        self.consentForContent = YES;
-    
-    if ([features containsObject:CLYConsentMetrics] && !self.consentForMetrics)
-        self.consentForMetrics = YES;
+    [self setConsent:YES forFeaturesWithoutConsent:features];
 
     [self sendConsents];
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
@@ -282,20 +294,7 @@ static dispatch_once_t onceToken;
     // before the features react, as each of them checks its consent
     self.requiresConsent = requiresConsent;
 
-    BOOL isAllowed = !requiresConsent;
-    if (!_consentForLocation) self.consentForLocation = isAllowed;
-    if (!_consentForUserDetails) self.consentForUserDetails = isAllowed;
-    if (!_consentForSessions) self.consentForSessions = isAllowed;
-    if (!_consentForEvents) self.consentForEvents = isAllowed;
-    if (!_consentForCrashReporting) self.consentForCrashReporting = isAllowed;
-    if (!_consentForPushNotifications) self.consentForPushNotifications = isAllowed;
-    if (!_consentForViewTracking) self.consentForViewTracking = isAllowed;
-    if (!_consentForAttribution) self.consentForAttribution = isAllowed;
-    if (!_consentForPerformanceMonitoring) self.consentForPerformanceMonitoring = isAllowed;
-    if (!_consentForFeedback) self.consentForFeedback = isAllowed;
-    if (!_consentForRemoteConfig) self.consentForRemoteConfig = isAllowed;
-    if (!_consentForContent) self.consentForContent = isAllowed;
-    if (!_consentForMetrics) self.consentForMetrics = isAllowed;
+    [self setConsent:!requiresConsent forFeaturesWithoutConsent:[self allFeatures]];
 
     if (requiresConsent)
         [self sendConsents];
