@@ -601,10 +601,11 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         XCTAssertFalse(CountlyServerConfig.sharedInstance().shouldRecordEvent("other_event"), "an event the whitelist does not name is dropped")
     }
 
-    /// The server can not lift a consent requirement the developer set, neither from the stored settings
-    /// nor from a live answer, while a 'cr' true it sends turns the requirement on for a developer who
-    /// did not set it.
-    func test_serverCanOnlyTurnTheConsentRequirementOn() throws {
+    /// A consent requirement the server sends wins over the developer's: a stored 'cr' false lifts the
+    /// requirement the developer set from start on, so consents given in the configuration have no
+    /// effect, and the developer's applies again once an answer carries no 'cr'. A 'cr' true requires
+    /// consent the developer did not require.
+    func test_consentRequirementTheServerSends_winsOverTheDevelopers() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         setStoredServerConfig(makeServerConfig([
             "cr": false
@@ -613,20 +614,22 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         let cfg = TestUtils.createBaseConfig()
         cfg.manualSessionHandling = true
         cfg.requiresConsent = true
-        let (sessionConfig, release) = heldMockURLSessionConfig(returning: [
-            "cr": false
-        ])
+        cfg.enableAllConsents = true
+        let (sessionConfig, release) = heldMockURLSessionConfig(returning: [:])
         cfg.urlSessionConfiguration = sessionConfig
 
         let countly = createLocalCountly()
         countly.start(with: cfg)
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
-                      "a stored 'cr' false does not lift the developer's requirement")
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent,
+                       "a stored 'cr' false lifts the developer's requirement")
+        XCTAssertEqual([], TestUtils.getCurrentRQ()?.filter { $0.contains("consent=") }, "no consent state is sent")
         release.signal()
 
-        TestUtils.sleep(2) {
-            XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "and neither does a live one")
-        }
+        TestUtils.waitUntil("the developer's requirement to return") { CountlyConsentManager.sharedInstance().requiresConsent }
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
+                      "without 'cr' the developer's requirement applies again")
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().hasAnyConsent(),
+                       "consents given in the configuration while none was required are not remembered")
 
         countly.halt(true)
         setStoredServerConfig(makeServerConfig([
