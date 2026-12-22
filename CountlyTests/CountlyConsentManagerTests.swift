@@ -425,6 +425,33 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
+     * User details that can not be saved do not hold back the events recorded after them.
+     *
+     * 1- Require consent and give it for events only
+     * 2- Set a user property after an event, so the details are unsaved when the device ID changes
+     * 3- Change the device ID without merge and verify the event is sent under the first user, the property not at all
+     * </pre>
+     */
+    func test_eventsRecordedBesideUserDetailsWithoutConsent_stayWithTheirUser() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        config.requiresConsent = true
+        config.consents = [CLYConsent.events]
+        startWithFailingRequests(config)
+        let firstUser = Countly.sharedInstance().deviceID()
+        Countly.sharedInstance().recordEvent("event_of_the_first_user")
+        Countly.user().set("of_the_first_user", value: "value")
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        XCTAssertEqual([], TestUtils.getCurrentEQ()?.map(describe), "nothing waits for the next user")
+        XCTAssertEqual([firstUser], devicesOfRequests(containing: "event_of_the_first_user"))
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.userDetails)
+        XCTAssertEqual([], devicesOfRequests(containing: "of_the_first_user\":\"value"))
+    }
+
+    /**
+     * <pre>
      * The user properties of the configuration are sent when the configuration also gives the consent for them,
      * although the consents are applied after the properties.
      *
