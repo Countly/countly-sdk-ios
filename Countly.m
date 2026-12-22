@@ -118,14 +118,13 @@ static dispatch_once_t onceToken;
 
 - (void)startWithConfig:(CountlyConfig *)config
 {
-    if (CountlyCommon.sharedInstance.hasStarted_)
+    if (![CountlyCommon.sharedInstance beginStart])
     {
         CLY_LOG_W(@"%s omitting the call, the SDK has already been started", __FUNCTION__);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w110"];
         return;
     }
     
-    CountlyCommon.sharedInstance.hasStarted = YES;
     [CountlyCommon.sharedInstance resumeSdkLogCaptureForStart];
     CountlyCommon.sharedInstance.enableDebug = config.enableDebug;
     CountlyCommon.sharedInstance.shouldIgnoreTrustCheck = config.shouldIgnoreTrustCheck;
@@ -194,6 +193,9 @@ static dispatch_once_t onceToken;
 
     NSDictionary* customMetricsTruncated = [config.customMetrics cly_truncated:@"Custom metric"];
     CountlyDeviceInfo.sharedInstance.customMetrics = [customMetricsTruncated cly_limited:@"Custom metric"];
+
+    // from here on the calls of every thread count, and so does the work the start hands to other threads
+    CountlyCommon.sharedInstance.hasStarted = YES;
 
     if (config.providedUserProperties.count > 0) {
         CLY_LOG_I(@"%s applying the user properties provided at init, count: [%lu]", __FUNCTION__, (unsigned long)config.providedUserProperties.count);

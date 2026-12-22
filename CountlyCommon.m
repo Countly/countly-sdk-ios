@@ -6,6 +6,7 @@
 
 #import "CountlyCommon.h"
 #include <CommonCrypto/CommonDigest.h>
+#include <pthread.h>
 #include <stdatomic.h>
 
 NSString* const kCountlyReservedEventOrientation = @"[CLY]_orientation";
@@ -55,9 +56,13 @@ static __thread BOOL s_isSdkLogsTransportWork = NO;
 static atomic_bool s_isSdkLogCaptureStoppedForCrash = false;
 // set by halt until the next start, so what the app logs between a logout and the next user's start is not gathered for that user
 static atomic_bool s_isSdkLogCapturePausedUntilStart = false;
+// the value of startedThread once the SDK counts as started on every thread, which no thread has as its own
+static const uintptr_t kCountlyEveryThread = UINTPTR_MAX;
 
 @interface CountlyCommon ()
 {
+    // the thread the SDK counts as started on: 0 before the start, the one that applies the settings while it does, then every thread
+    atomic_uintptr_t startedThread;
     NSCalendar* gregorianCalendar;
     NSTimeInterval startTime; // a monotonicTime reading, for timeSinceLaunch
     // lines dropped while undecided, per level: only the levels the adopted directive asks for become part of 'd'
@@ -168,7 +173,7 @@ static dispatch_once_t onceToken;
 #if (TARGET_OS_IOS)
     [NSNotificationCenter.defaultCenter removeObserver:self name:UIDeviceOrientationDidChangeNotification object:nil];
 #endif
-    _hasStarted = false;
+    atomic_store(&startedThread, 0);
     _hasFinishedInit       = false;
     // `startWithConfig:` only ever sets this flag to YES, so without clearing it here it
     // would survive a `halt:` and leak visibility segmentation into the next start.
@@ -201,18 +206,26 @@ static dispatch_once_t onceToken;
 }
 
 
-- (BOOL)hasStarted
+- (BOOL)beginStart
 {
-    if (!_hasStarted)
-        CountlyPrint(@"SDK should be started first!");
-
-    return _hasStarted;
+    uintptr_t none = 0;
+    return atomic_compare_exchange_strong(&startedThread, &none, (uintptr_t)pthread_self());
 }
 
-//NOTE: This is an equivalent of hasStarted, but without internal logging.
-- (BOOL)hasStarted_
+/// Counts the SDK as started on every thread, or as not started.
+- (void)setHasStarted:(BOOL)hasStarted
 {
-    return _hasStarted;
+    atomic_store(&startedThread, hasStarted ? kCountlyEveryThread : 0);
+}
+
+- (BOOL)hasStarted
+{
+    uintptr_t thread = atomic_load(&startedThread);
+    if (thread == kCountlyEveryThread || thread == (uintptr_t)pthread_self())
+        return YES;
+
+    CountlyPrint(@"SDK should be started first!");
+    return NO;
 }
 
 BOOL CountlyInternalLogIsEnabled(CLYInternalLogLevel level)

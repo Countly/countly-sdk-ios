@@ -168,7 +168,8 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 /** Records the current orientation also when it is the last recorded one, as every session begin reports it. */
 - (void)recordOrientationOnSessionBegin;
 
-- (BOOL)hasStarted_;
+/// Counts the SDK as started on the calling thread only, until hasStarted is set, so a call of another thread meets either the settings of the config or an SDK that has not started. Returns NO when the SDK has been started before.
+- (BOOL)beginStart;
 
 - (NSURLSession *)URLSession;
 
