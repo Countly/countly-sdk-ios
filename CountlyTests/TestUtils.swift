@@ -8,6 +8,35 @@ import Countly
 //
 import XCTest
 
+/// Runs a call on another thread when the start of the SDK logs a line with the text for the first time, and holds the start
+/// until the call is back, so the call lands at that moment in every run. Start the SDK on the main thread, with the debug
+/// log on and this as the logger delegate.
+final class CallWhileStarting: NSObject, CountlyLoggerDelegate {
+    private let text: String
+    private let call: () -> Void
+    private var isDue = true
+    /// Whether the call has come back.
+    private(set) var isDone = false
+
+    /// A logger that makes the call at the first line that contains the text.
+    init(at text: String, call: @escaping () -> Void) {
+        self.text = text
+        self.call = call
+    }
+
+    /// Makes the call when the line is the awaited one.
+    func internalLog(_ log: String, with level: CLYInternalLogLevel) {
+        guard Thread.isMainThread, isDue, log.contains(text) else { return }
+        isDue = false
+        let back = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            self.call()
+            back.signal()
+        }
+        isDone = back.wait(timeout: .now() + 10) == .success
+    }
+}
+
 class TestUtils {
 
     static let commonDeviceId: String = "deviceId"

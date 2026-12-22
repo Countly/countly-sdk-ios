@@ -135,6 +135,9 @@ static dispatch_once_t onceToken;
     if (config.disableHealthCheck)
         [CountlyHealthTracker.sharedInstance disableHealthCheck];
 
+    // early, so no model call of another thread is recorded with the default options
+    [CountlyAIInternal.sharedInstance applyConfig:config.ai];
+
     config = [self checkAndFixInternalLimitsConfig:config];
     _startConfig = config;
 
@@ -317,8 +320,6 @@ static dispatch_once_t onceToken;
     
     [CountlyPerformanceMonitoring.sharedInstance startWithConfig:config.apm];
 
-    [CountlyAIInternal.sharedInstance applyConfig:config.ai];
-    
     [CountlyConnectionManager.sharedInstance proceedOnQueue];
     
     //TODO: Should move at the top after checking the the edge cases of current implementation

@@ -1018,6 +1018,29 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual(1, code("w101"))
     }
 
+    /// A call that another thread records while the SDK starts is recorded with the options of the config, not with the defaults.
+    func test_aCallWhileTheSDKStarts_isRecordedWithTheOptionsOfTheConfig() throws {
+        let logger = CallWhileStarting(at: "apm module starting") {
+            self.ai.recordInteraction(self.sampleInteraction())
+        }
+        startSDK(level: 1) { config in
+            config.loggerDelegate = logger
+            config.ai().setEnvironment("staging")
+            let price = CountlyAIModelPrice()
+            price.inputPerMillion = 1000
+            price.outputPerMillion = 0
+            price.cacheReadPerMillion = 0
+            config.ai().setModelPrice(price, forModel: "gpt-4o-mini")
+        }
+
+        XCTAssertTrue(logger.isDone)
+        let events = try aiEvents()
+        XCTAssertEqual([Self.interaction, Self.toolUsed], keys(events))
+        let row = try at(byKey(events, Self.interaction), 0)
+        XCTAssertEqual("staging", row["environment"] as? String)
+        XCTAssertEqual(0.176, (row["cost_total"] as? NSNumber)?.doubleValue)
+    }
+
     /// Before the SDK starts the AI interface is there, and its calls record nothing.
     func test_beforeStart_callsRecordNothing() throws {
         let w101 = code("w101")
