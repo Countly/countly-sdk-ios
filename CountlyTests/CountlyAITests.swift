@@ -599,6 +599,41 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertGreaterThanOrEqual(code("w202") - w202, 6)
     }
 
+    /// The IDs that join the events of a run are sent whole, however small the value size limit is; other IDs are cut to it.
+    func test_theIDsThatJoinEvents_areNeverCut() throws {
+        let runID = UUID().uuidString.lowercased()
+        let parentID = UUID().uuidString.lowercased()
+        let providedID = UUID().uuidString.lowercased()
+        startSDK(level: 2) { config in
+            config.sdkInternalLimits().setMaxValueSize(20)
+            config.ai().setRunIDProvider { providedID }
+        }
+        let tool = CountlyAIToolCall(name: "search")
+        tool.arguments = ["q": "x"]
+        let interaction = CountlyAIInteraction()
+        interaction.runID = runID
+        interaction.parentRunID = parentID
+        interaction.threadID = String(repeating: "t", count: 30)
+        interaction.tools = [tool]
+
+        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+        ai.recordToolCalls(CountlyAIToolRun(runID: runID, tools: [tool]))
+        ai.recordFeedback(CountlyAIFeedback(promptID: runID, rating: .thumbsUp))
+        ai.recordFeedback(promptID: info.eventID, runID: runID, rating: .thumbsDown)
+        ai.recordFeedback(info, rating: .thumbsUp)
+        let provided = try XCTUnwrap(ai.recordInteraction(CountlyAIInteraction()))
+
+        XCTAssertEqual(runID, info.runID)
+        XCTAssertEqual(providedID, provided.runID)
+        let events = try aiEvents()
+        let rows = events.map { $0["segmentation"] as? [String: Any] ?? [:] }
+        XCTAssertEqual([Self.interaction, Self.toolUsed, Self.parameter, Self.toolUsed, Self.parameter, Self.feedback, Self.feedback, Self.feedback, Self.interaction], keys(events))
+        XCTAssertEqual(Array(repeating: runID, count: 8) + [providedID], rows.map { $0["run_id"] as? String })
+        XCTAssertEqual([info.eventID, info.eventID, info.eventID, runID, runID, runID, info.eventID, runID, provided.eventID], rows.map { $0["prompt_id"] as? String })
+        XCTAssertEqual(parentID, try at(rows, 0)["parent_prompt_id"] as? String)
+        XCTAssertEqual(String(repeating: "t", count: 20), try at(rows, 0)["thread_id"] as? String)
+    }
+
     /// Every event of one call gets the same time, and a valid end time of the app wins over the time of recording.
     func test_everyEventOfOneCall_getsTheSameTime_andEndedAtWins() throws {
         startSDK(level: 2)

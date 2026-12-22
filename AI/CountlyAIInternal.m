@@ -119,7 +119,7 @@ static dispatch_once_t onceToken;
     if (![self mayRecord:method])
         return nil;
 
-    NSString* runID = [self text:interaction.runID method:method] ?: [self providedRunID:method] ?: [CountlyAIInternal newID];
+    NSString* runID = [self rawText:interaction.runID name:@"runID" method:method] ?: [self providedRunID:method] ?: [CountlyAIInternal newID];
     CountlyAICall* call = [self callOf:method endedAt:interaction.endedAt runID:runID threadID:interaction.threadID];
     NSArray<CountlyAIToolCall *>* tools = [self validTools:interaction.tools method:method];
     NSMutableDictionary<NSString *, id>* fields = [self interactionFields:interaction call:call tools:tools timer:timer];
@@ -143,7 +143,7 @@ static dispatch_once_t onceToken;
         return;
     }
 
-    NSString* runID = [self text:run.runID method:method];
+    NSString* runID = [self rawText:run.runID name:@"runID" method:method];
     NSArray<CountlyAIToolCall *>* tools = [self validTools:run.tools method:method];
     if (!runID || tools.count == 0)
     {
@@ -173,7 +173,7 @@ static dispatch_once_t onceToken;
         return;
     }
 
-    NSString* promptID = [self text:feedback.promptID method:method];
+    NSString* promptID = [self rawText:feedback.promptID name:@"promptID" method:method];
     NSString* rating = [self text:feedback.rating method:method];
     if (!promptID || !rating)
     {
@@ -184,7 +184,7 @@ static dispatch_once_t onceToken;
     if (![self mayRecord:method])
         return;
 
-    NSString* runID = [self text:feedback.runID method:method] ?: promptID;
+    NSString* runID = [self rawText:feedback.runID name:@"runID" method:method] ?: promptID;
     CountlyAICall* call = [self callOf:method endedAt:nil runID:runID threadID:feedback.threadID];
     NSMutableDictionary<NSString *, id>* fields = [self envelope:call];
     fields[@"prompt_id"] = promptID;
@@ -277,7 +277,7 @@ static dispatch_once_t onceToken;
     fields[@"prompt_id"] = fields[@"event_id"];
     fields[@"parent_event_key"] = kCountlyAIEventInteraction;
     fields[@"generation_index"] = @([self index:it.generationIndex method:method]);
-    fields[@"parent_prompt_id"] = [self text:it.parentRunID method:method];
+    fields[@"parent_prompt_id"] = [self rawText:it.parentRunID name:@"parentRunID" method:method];
 
     NSString* model = [self rawText:it.model name:@"model" method:method] ?: [self rawText:timer.model name:@"model" method:method];
     NSString* givenProvider = [self rawText:it.provider name:@"provider" method:method] ?: [self rawText:timer.provider name:@"provider" method:method];
@@ -493,7 +493,7 @@ static dispatch_once_t onceToken;
 /// The answer of the run ID provider of the config, or nil when there is none or it gave no ID.
 - (NSString *)providedRunID:(NSString *)method
 {
-    return self.runIDProvider ? [self text:self.runIDProvider() method:method] : nil;
+    return self.runIDProvider ? [self rawText:self.runIDProvider() name:@"the answer of the run ID provider" method:method] : nil;
 }
 
 /// The agent, workflow and trace fields that were given.
@@ -624,7 +624,8 @@ static dispatch_once_t onceToken;
     return nil;
 }
 
-/// The value cut to the value size limit, or nil for a missing or blank value.
+/// The value cut to the value size limit, or nil for a missing or blank value. Run and prompt IDs are read with rawText: and
+/// never cut, because the server joins events by them.
 - (NSString *)text:(NSString *)value method:(NSString *)method
 {
     NSString* raw = [self rawText:value name:nil method:method];
