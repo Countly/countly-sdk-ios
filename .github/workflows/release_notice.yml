@@ -16,6 +16,8 @@ jobs:
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       RELEASE_URL: ${{ github.event.release.html_url || format('{0}/{1}/releases/tag/{2}', github.server_url, github.repository, inputs.tag) }}
+      # The full tag ref, as GitHub shows a branch of the same name for a bare tag name.
+      CHANGELOG_URL: ${{ github.server_url }}/${{ github.repository }}/blob/refs/tags/${{ github.event.release.tag_name || inputs.tag }}/CHANGELOG.md
     steps:
       # To check the github context
       - name: Dump Github context
@@ -34,7 +36,6 @@ jobs:
         shell: python
         env:
           RELEASE_BODY: ${{ github.event.release.body }}
-          CHANGELOG_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ env.TAG }}/CHANGELOG.md
         run: |
           import os, re, secrets
 
@@ -92,5 +93,5 @@ jobs:
           title: New ${{ github.repository }} version ${{ env.TAG }} published by ${{ github.actor }}
           description: |
             Release URL: ${{ env.RELEASE_URL }}
-            Click [here](${{ github.server_url }}/${{ github.repository }}/blob/master/CHANGELOG.md) to view the change log.
+            Click [here](${{ env.CHANGELOG_URL }}) to view the change log.
             `${{ steps.notes.outputs.body }}`
