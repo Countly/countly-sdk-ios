@@ -131,7 +131,10 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
     static NSSet* prefixes;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        prefixes = [NSSet setWithArray:@[@"openai", @"azure", @"azure_ai", @"anthropic", @"bedrock", @"google", @"googleai", @"google_vertexai", @"vertex_ai", @"vertexai", @"models", @"cohere", @"mistral", @"mistralai", @"meta", @"deepseek", @"xai", @"alibaba", @"accounts", @"us", @"eu", @"apac", @"global"]];
+        prefixes = [NSSet setWithArray:@[
+            @"openai", @"azure", @"azure_ai", @"anthropic", @"bedrock", @"google", @"gemini", @"googleai", @"google_vertexai", @"vertex_ai", @"vertexai", @"models",
+            @"cohere", @"mistral", @"mistralai", @"meta", @"deepseek", @"xai", @"alibaba", @"accounts", @"us", @"eu", @"apac", @"global",
+        ]];
     });
     return prefixes;
 }
@@ -204,6 +207,9 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
     NSString* key = [self trimmed:model].lowercaseString;
     while (YES)
     {
+        if ([key hasPrefix:@"arn:"])
+            key = [key componentsSeparatedByString:@"/"].lastObject;
+
         NSRange separator = [key rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"./"]];
         if (separator.location == NSNotFound || separator.location == 0 || ![self.modelIDPrefixes containsObject:[key substringToIndex:separator.location]])
             break;
@@ -235,8 +241,18 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
     if (![model isKindOfClass:NSString.class] || [self trimmed:model].length == 0)
         return nil;
 
+    NSString* name = [self normalizedModelKey:model];
+    for (NSString* region in @[@"jp.", @"au.", @"in.", @"ca.", @"us-gov."])
+    {
+        if ([name hasPrefix:region])
+        {
+            name = [self normalizedModelKey:[name substringFromIndex:region.length]];
+            break;
+        }
+    }
+
     NSString* lastPart = [[self trimmed:model].lowercaseString componentsSeparatedByString:@"/"].lastObject;
-    return [self vendorOf:lastPart] ?: [self vendorOf:[self normalizedModelKey:model]];
+    return [self vendorOf:lastPart] ?: [self vendorOf:name];
 }
 
 /// The host of the authority of a URL in lower case, read the way a URL parser splits a URL. Sets broken to YES for an

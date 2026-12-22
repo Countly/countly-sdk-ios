@@ -221,6 +221,44 @@ class CountlyAIValuesTests: XCTestCase {
         }
     }
 
+    /// A Bedrock name is read without its region, and an ARN only from the part after its last "/".
+    func test_aBedrockName_isReadWithoutItsRegionOrARN() {
+        let prefixes = [
+            "us.", "eu.", "apac.", "global.", "arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.",
+            "bedrock/arn:aws:bedrock:eu-west-1:123456789012:inference-profile/eu.", "arn:aws:bedrock:us-east-1::foundation-model/",
+        ]
+        for prefix in prefixes {
+            let model = prefix + "anthropic.claude-sonnet-4-5-20250929-v1:0"
+            XCTAssertEqual("claude-sonnet-4-5-20250929", CountlyAIUtils.normalizedModelKey(model), model)
+            XCTAssertEqual("anthropic", CountlyAIUtils.provider(fromModel: model), model)
+            XCTAssertEqual([3, 15], rates(model), model)
+        }
+    }
+
+    /// The Bedrock regions with higher prices name the vendor only, so their models have no price.
+    func test_aBedrockRegionWithHigherPrices_namesOnlyTheVendor() {
+        for prefix in ["jp.", "au.", "in.", "ca.", "us-gov.", "bedrock/jp.", "arn:aws-us-gov:bedrock:us-gov-west-1:123456789012:inference-profile/us-gov."] {
+            let model = prefix + "anthropic.claude-sonnet-4-5-20250929-v1:0"
+            XCTAssertEqual("anthropic", CountlyAIUtils.provider(fromModel: model), model)
+            XCTAssertNil(rates(model), model)
+        }
+    }
+
+    /// An ARN that names no model has no vendor and no price.
+    func test_anARNThatNamesNoModel_isUnknown() {
+        for model in ["arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/a1b2c3d4e5f6", "arn:aws:sagemaker:us-east-1:123456789012:endpoint"] {
+            XCTAssertNil(CountlyAIUtils.provider(fromModel: model), model)
+            XCTAssertNil(rates(model), model)
+        }
+    }
+
+    /// A Gemini name is read without the vendor prefix "gemini/".
+    func test_aGeminiName_isReadWithoutItsVendorPrefix() {
+        XCTAssertEqual("gemini-2.5-flash", CountlyAIUtils.normalizedModelKey("gemini/gemini-2.5-flash"))
+        XCTAssertEqual("google", CountlyAIUtils.provider(fromModel: "gemini/gemini-2.5-flash"))
+        XCTAssertEqual([0.3, 2.5], rates("gemini/gemini-2.5-flash"))
+    }
+
     /// The longest matching price wins, and prices of the developer merge into the table's.
     func test_theLongestMatchingPriceWins_andDeveloperPricesMerge() throws {
         XCTAssertEqual(0.15, CountlyAICost.price(ofModel: "gpt-4o-mini-2024-07-18", overrides: [])?.inputPerMillion?.doubleValue)

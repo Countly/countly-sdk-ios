@@ -87,6 +87,7 @@ extern NSString* const kCountlyAITruncationMarker;
 
 /**
  * A model ID without vendor and region prefixes or a version suffix, in lower case.
+ * @discussion Of an ARN only the part after its last "/" is read. The Bedrock regions whose prices are higher keep their prefix, so that no price is found for them.
  * @param model The model ID
  * @return The model key
  */
