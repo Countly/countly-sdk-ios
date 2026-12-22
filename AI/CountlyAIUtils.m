@@ -156,7 +156,10 @@ static const NSUInteger kCountlyAIJSONDigits = 100;
     static NSSet* hosts;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        hosts = [NSSet setWithArray:@[@"api.openai.com", @"api.anthropic.com", @"generativelanguage.googleapis.com", @"api.cohere.com", @"api.cohere.ai", @"api.mistral.ai", @"api.deepseek.com", @"api.x.ai", @"api.groq.com", @"api.perplexity.ai", @"api.voyageai.com", @"api.together.xyz", @"api.fireworks.ai"]];
+        hosts = [NSSet setWithArray:@[
+            @"api.openai.com", @"api.anthropic.com", @"generativelanguage.googleapis.com", @"api.cohere.com", @"api.cohere.ai", @"api.mistral.ai", @"api.deepseek.com",
+            @"api.x.ai", @"api.groq.com", @"api.perplexity.ai", @"api.voyageai.com", @"api.together.xyz", @"api.fireworks.ai",
+        ]];
     });
     return hosts;
 }

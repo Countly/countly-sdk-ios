@@ -91,7 +91,8 @@
         return NO;
 
     CountlyAIPromptInfo* other = object;
-    return [_runID isEqualToString:other.runID] && [_eventID isEqualToString:other.eventID] && _generationIndex == other.generationIndex && [_provider isEqualToString:other.provider] && [_model isEqualToString:other.model] && _status == other.status && (_threadID == other.threadID || [_threadID isEqualToString:other.threadID]);
+    return [_runID isEqualToString:other.runID] && [_eventID isEqualToString:other.eventID] && _generationIndex == other.generationIndex && [_provider isEqualToString:other.provider]
+        && [_model isEqualToString:other.model] && _status == other.status && (_threadID == other.threadID || [_threadID isEqualToString:other.threadID]);
 }
 
 /// The hash of the event ID, which is unique for each recorded call.

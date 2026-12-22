@@ -356,7 +356,10 @@ class CountlyAITests: CountlyAITestCase {
         ], only(try at(byKey(events, Self.interaction), 0), "text_"))
         let params = byKey(events, Self.parameter)
         assertSegmentation(["prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders", "call_id": "c1", "param_name": "customer_id", "param_value": "C-1042", "param_value_state": "complete"], withoutEnvelope(try at(params, 0)))
-        assertSegmentation(["prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders", "call_id": "c1", "param_name": "filters", "param_value": "{\"open\"" + Self.marker, "param_value_state": "truncated", "param_value_length": 13], withoutEnvelope(try at(params, 1)))
+        assertSegmentation([
+            "prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders", "call_id": "c1",
+            "param_name": "filters", "param_value": "{\"open\"" + Self.marker, "param_value_state": "truncated", "param_value_length": 13,
+        ], withoutEnvelope(try at(params, 1)))
         assertSegmentation(["prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "lookup", "param_name": "input", "param_value": "plain-i" + Self.marker, "param_value_state": "truncated", "param_value_length": 11], withoutEnvelope(try at(params, 2)))
     }
 
