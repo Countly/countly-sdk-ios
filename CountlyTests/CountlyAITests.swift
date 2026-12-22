@@ -742,6 +742,26 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertGreaterThanOrEqual((row["latency_total"] as? NSNumber)?.int64Value ?? -1, 0)
     }
 
+    /// A value the SDK ignores, such as a blank model or a negative latency, counts as missing: the timer's own value is used.
+    func test_timer_fillsInForValuesThatAreIgnored() throws {
+        startSDK()
+        let timer = ai.startInteraction(model: "gemini-2.5-flash", provider: "google")
+        timer.firstToken()
+        let values = CountlyAIInteraction()
+        values.model = " "
+        values.provider = ""
+        values.latencyMs = -5
+        values.timeToFirstTokenMs = NSNumber(value: Double.nan)
+
+        XCTAssertNotNil(timer.end(values))
+
+        let row = try at(byKey(try aiEvents(), Self.interaction), 0)
+        XCTAssertEqual("gemini-2.5-flash", row["model"] as? String)
+        XCTAssertEqual("google", row["provider"] as? String)
+        XCTAssertNotNil(row["latency_total"])
+        XCTAssertNotNil(row["latency_ttft"])
+    }
+
     /// Provider metadata is taken as it is when the call is recorded: a later change of a nested value by the app does not
     /// reach the event, and does not make the queue drop it.
     func test_providerMetadata_isNotSharedWithTheApp() throws {

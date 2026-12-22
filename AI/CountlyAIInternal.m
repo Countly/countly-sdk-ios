@@ -279,8 +279,8 @@ static dispatch_once_t onceToken;
     fields[@"generation_index"] = @([self index:it.generationIndex method:method]);
     fields[@"parent_prompt_id"] = [self text:it.parentRunID method:method];
 
-    NSString* model = [self rawText:(it.model || !timer ? it.model : timer.model) name:@"model" method:method];
-    NSString* givenProvider = [self rawText:(it.provider || !timer ? it.provider : timer.provider) name:@"provider" method:method];
+    NSString* model = [self rawText:it.model name:@"model" method:method] ?: [self rawText:timer.model name:@"model" method:method];
+    NSString* givenProvider = [self rawText:it.provider name:@"provider" method:method] ?: [self rawText:timer.provider name:@"provider" method:method];
     NSString* provider = [CountlyAIUtils normalizedProvider:givenProvider] ?: [CountlyAIUtils providerFromModel:model] ?: kCountlyAIUnknown;
     fields[@"model"] = model ? [self cut:model method:method] : kCountlyAIUnknown;
     fields[@"provider"] = [self cut:provider method:method];
@@ -318,7 +318,7 @@ static dispatch_once_t onceToken;
         fields[@"provider_metadata"] = metadata;
 
     fields[@"api_host"] = host ? [self cut:host method:method] : nil;
-    NSNumber* latency = [self number:(it.latencyMs || !timer ? it.latencyMs : timer.latencyMs) name:@"latencyMs" method:method];
+    NSNumber* latency = [self number:it.latencyMs name:@"latencyMs" method:method] ?: timer.latencyMs;
     NSNumber* runLatency = [self number:it.runLatencyMs name:@"runLatencyMs" method:method];
     fields[@"latency_total"] = latency;
     fields[@"run_latency_total"] = runLatency ?: latency;
@@ -337,7 +337,7 @@ static dispatch_once_t onceToken;
         fields[@"model_requested"] = [self cut:requested method:method];
     if (rawReason)
         fields[@"finish_reason_raw"] = [self cut:rawReason method:method];
-    fields[@"latency_ttft"] = [self number:(it.timeToFirstTokenMs || !timer ? it.timeToFirstTokenMs : timer.timeToFirstTokenMs) name:@"timeToFirstTokenMs" method:method];
+    fields[@"latency_ttft"] = [self number:it.timeToFirstTokenMs name:@"timeToFirstTokenMs" method:method] ?: timer.timeToFirstTokenMs;
     [fields addEntriesFromDictionary:[self requestFields:it.requestConfig method:method]];
     fields[@"error"] = [self text:it.error method:method];
 
