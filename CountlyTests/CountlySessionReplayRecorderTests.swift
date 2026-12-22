@@ -780,6 +780,38 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertEqual(box(node(of: line, moved)), [20, 42, 280, 1])
     }
 
+    func test_recorder_theTextOfATextViewIsInsideItsMarginsAndCutWhereItIsScrolled() throws {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 4
+        let font = UIFont.systemFont(ofSize: 15)
+        let still = UITextView(frame: CGRect(x: 10, y: 10, width: 300, height: 100))
+        still.isEditable = false
+        still.isScrollEnabled = false
+        still.backgroundColor = .clear
+        still.attributedText = NSAttributedString(string: "A comment", attributes: [.font: font, .paragraphStyle: paragraph])
+        let long = UITextView(frame: CGRect(x: 10, y: 200, width: 300, height: 100))
+        long.isEditable = false
+        long.text = Array(repeating: "A line", count: 40).joined(separator: "\n")
+        long.layoutIfNeeded()
+        long.contentOffset = CGPoint(x: 0, y: 50)
+
+        let read = try read([still, long])
+
+        XCTAssertEqual(box(node(of: still, read)), [15, 18, 290, 84])
+        let height = Double(((node(of: still, read)?[7] as? [String])?[10] ?? "").replacingOccurrences(of: "px", with: "")) ?? 0
+        XCTAssertEqual(height, Double(font.lineHeight) + 4, accuracy: 0.1)
+
+        let style = UIFont.preferredFont(forTextStyle: .subheadline)
+        still.attributedText = NSAttributedString(string: "A comment", attributes: [.font: style])
+        let restyled = (read.recorder, try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000)))
+        let styled = Double(((node(of: still, restyled)?[7] as? [String])?[10] ?? "").replacingOccurrences(of: "px", with: "")) ?? 0
+        XCTAssertEqual(styled, Double(style.lineHeight + style.leading), accuracy: 0.1)
+        XCTAssertEqual(box(node(of: long, read)), [10, 200, 300, 100])
+        let inside = nodes(read.frame, kind: 1).first { $0[1] as? Int == read.recorder.nodeID(for: long) }
+        XCTAssertEqual(inside?[4] as? Int, -42)
+        XCTAssertGreaterThan(inside?[6] as? Int ?? 0, 300)
+    }
+
     func test_recorder_aSwitchIsItsTrackAndItsKnob() throws {
         let on = UISwitch(frame: CGRect(x: 10, y: 10, width: 0, height: 0))
         on.isOn = true

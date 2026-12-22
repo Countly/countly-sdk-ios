@@ -1439,6 +1439,17 @@ static NSString* CountlySRShadow(CALayer *layer)
     return CGRectIsEmpty(place) ? bounds : place;
 }
 
+/// How far apart the lines of a text in a font are, as its paragraph style asks for.
+- (CGFloat)lineHeightOf:(UIFont *)font paragraph:(NSParagraphStyle *)paragraph
+{
+    CGFloat height = MAX(font.lineHeight * (paragraph.lineHeightMultiple > 0 ? paragraph.lineHeightMultiple : 1), paragraph.minimumLineHeight);
+    if (paragraph.maximumLineHeight > 0)
+        height = MIN(height, paragraph.maximumLineHeight);
+
+    // the fonts of the system's text styles ask for more space between lines
+    return height + font.leading + paragraph.lineSpacing;
+}
+
 /// Whether a label chooses where in itself it draws its text, as one that keeps a space around the text does.
 - (BOOL)placesItsText:(UILabel *)label
 {
@@ -1514,8 +1525,10 @@ static NSString* CountlySRShadow(CALayer *layer)
     if (!CGRectIsNull(drawn) && height > 0)
     {
         // letters fill a line only in part, so the lines are those the box reaches into
-        CGFloat lines = floor(drawn.size.height / height) + 1;
-        *lineHeight = height;
+        pitch = height + font.leading;
+        CGFloat lines = floor(drawn.size.height / pitch) + 1;
+        height = pitch;
+        *lineHeight = pitch;
         // a player's font can run a little wider, and would break the lines of a longer text earlier
         CGFloat play = lines > 1 ? drawn.size.width * 0.04 : 1;
         CGFloat start = label.textAlignment == NSTextAlignmentRight ? drawn.origin.x - play : label.textAlignment == NSTextAlignmentCenter ? drawn.origin.x - play / 2 : drawn.origin.x;
@@ -1531,11 +1544,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         {
             CGFloat measured = [label textRectForBounds:bounds limitedToNumberOfLines:label.numberOfLines].size.height;
             NSParagraphStyle* paragraph = [label.attributedText attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:NULL];
-            CGFloat expected = MAX(height * (paragraph.lineHeightMultiple > 0 ? paragraph.lineHeightMultiple : 1), paragraph.minimumLineHeight);
-            if (paragraph.maximumLineHeight > 0)
-                expected = MIN(expected, paragraph.maximumLineHeight);
-
-            expected += paragraph.lineSpacing;
+            CGFloat expected = [self lineHeightOf:font paragraph:paragraph];
             NSInteger lines = MAX(1, lround(measured / MAX(1, expected)));
             known = @[key, @(measured), @(measured / lines)];
             objc_setAssociatedObject(label, &kCountlySRTextPlaceKey, known, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1737,6 +1746,18 @@ static NSString* CountlySRShadow(CALayer *layer)
         else if (textView.text.length)
         {
             kind = CLYSRKindText;
+            NSDictionary* first = [textView.textStorage attributesAtIndex:0 effectiveRange:NULL];
+            font = first[NSFontAttributeName] ?: font;
+            textColor = first[NSForegroundColorAttributeName] ?: textColor;
+            lineHeight = [self lineHeightOf:font paragraph:first[NSParagraphStyleAttributeName]];
+            // the text is in the content, inside its margins, which a scrolled view shows a part of
+            UIEdgeInsets margins = textView.textContainerInset;
+            margins.left += textView.textContainer.lineFragmentPadding;
+            margins.right += textView.textContainer.lineFragmentPadding;
+            CGRect filled = UIEdgeInsetsInsetRect(CGRectMake(0, 0, bounds.size.width, MAX(bounds.size.height, textView.contentSize.height)), margins);
+            if (filled.size.width > 0 && filled.size.height > 0)
+                place = filled;
+
             text = [self cutText:textView.text];
             if (masksText)
             {
@@ -1974,7 +1995,9 @@ static NSString* CountlySRShadow(CALayer *layer)
     // picture, in its place
     BOOL isPicture = kind == CLYSRKindImage || kind == CLYSRKindMedia || (pictureColor && kind == CLYSRKindSurface);
     BOOL movesText = kind == CLYSRKindText && (fabs(place.origin.y - bounds.origin.y) >= 1 || fabs(place.origin.x - bounds.origin.x) >= 1 || fabs(place.size.width - bounds.size.width) >= 1);
-    BOOL hasContent = (isPicture && (hasPaint || !leaf)) || (movesText && hasPaint);
+    // a text that goes on past the view is cut by it
+    BOOL isCut = movesText && !CGRectContainsRect(CGRectInset(bounds, -1, -1), place);
+    BOOL hasContent = (isPicture && (hasPaint || !leaf)) || (movesText && (hasPaint || isCut));
     CLYSRKind contentKind = pictureColor && kind == CLYSRKindSurface ? CLYSRKindSurface : kind;
     CGRect nodeFrame = !isMasked ? frame : CGRectMake(frame.origin.x + (box.origin.x - bounds.origin.x) * ownScale.width, frame.origin.y + (box.origin.y - bounds.origin.y) * ownScale.height,
         box.size.width * ownScale.width, box.size.height * ownScale.height);
