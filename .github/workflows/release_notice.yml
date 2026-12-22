@@ -80,10 +80,12 @@ jobs:
                   changelog = handle.read().replace("\r\n", "\n")
           match = re.search(rf"^## {re.escape(tag)}[ \t]*$(.*?)(?=^## |\Z)", changelog, re.MULTILINE | re.DOTALL)
           notes = match.group(1).strip() if match else ""
+          link = os.environ["CHANGELOG_URL"]
           if not notes:
               print(f'::warning::CHANGELOG.md has no "## {tag}" section, sending the release body instead.')
               notes = release_body(tag).replace("\r\n", "\n").strip()
-          values = {"body": notes, "slack_body": clip(notes, SLACK_LIMIT, f"...\nFull changelog: {os.environ['CHANGELOG_URL']}")}
+              link = os.environ["RELEASE_URL"]
+          values = {"body": notes, "slack_body": clip(notes, SLACK_LIMIT, f"...\nFull changelog: {link}"), "link": link}
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
               for key, value in values.items():
                   delimiter = f"EOF_{secrets.token_hex(16)}"
@@ -111,5 +113,5 @@ jobs:
           title: New ${{ github.repository }} version ${{ env.TAG }} published by ${{ github.actor }}
           description: |
             Release URL: ${{ env.RELEASE_URL }}
-            Click [here](${{ env.CHANGELOG_URL }}) to view the change log.
+            Click [here](${{ steps.notes.outputs.link }}) to view the change log.
             `${{ steps.notes.outputs.body }}`
