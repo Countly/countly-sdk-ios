@@ -480,6 +480,8 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         let read = try read([blur, none])
 
         XCTAssertEqual((node(of: blur, read)?[7] as? [String])?[0], "rgba(247, 247, 247, 0.94)")
+        XCTAssertEqual((node(of: blur, read)?[7] as? [String])?.count, 17)
+        XCTAssertEqual((node(of: blur, read)?[7] as? [String])?.last, "blur(20px)")
         let painted = (read.frame[4] as? [[Any]])?.filter { (($0[7] as? [String])?[0] ?? "").hasPrefix("rgba(247") }
         XCTAssertEqual(painted?.count, 1)
     }
@@ -614,6 +616,80 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         let radius = Double(((white.first?[7] as? [String])?[3] ?? "").replacingOccurrences(of: "px", with: "")) ?? 0
         XCTAssertGreaterThan(radius, 10)
         XCTAssertEqual(nodes(read.frame, kind: 4).count, 0)
+    }
+
+    func test_recorder_aLabelThatPlacesItsTextIsReadWhereItDrawsIt() throws {
+        final class Bubble: UILabel {
+            override func drawText(in rect: CGRect) {
+                super.drawText(in: rect.inset(by: UIEdgeInsets(top: 8, left: 24, bottom: 8, right: 10)))
+            }
+        }
+        let bubble = Bubble(frame: CGRect(x: 10, y: 10, width: 200, height: 36))
+        bubble.font = .systemFont(ofSize: 17)
+        bubble.text = "Hello there"
+
+        let read = try read([bubble])
+
+        let place = try XCTUnwrap(box(node(of: bubble, read)))
+        XCTAssertEqual(Double(place[0]), 34, accuracy: 3)
+        XCTAssertEqual(Double(place[1]), 18, accuracy: 3)
+        XCTAssertEqual(Double(place[2]), Double(bubble.intrinsicContentSize.width), accuracy: 5)
+        XCTAssertEqual(Double(place[3]), 20, accuracy: 1)
+
+        bubble.attributedText = NSAttributedString(string: "Small and red", attributes: [.font: UIFont.systemFont(ofSize: 12), .foregroundColor: UIColor(red: 1, green: 0, blue: 0, alpha: 1)])
+        let styled = try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000))
+        let style = node(of: bubble, (read.recorder, styled))?[7] as? [String]
+        XCTAssertEqual(style?[4], "12px")
+        XCTAssertEqual(style?[1], "rgb(255, 0, 0)")
+    }
+
+    func test_recorder_aViewMaskedByAStretchedImageIsAsRoundAsTheImage() throws {
+        let bubble = UIView(frame: CGRect(x: 10, y: 10, width: 200, height: 60))
+        bubble.backgroundColor = UIColor(red: 0, green: 1, blue: 0, alpha: 1)
+        let mask = UIImageView(image: image(.black, CGSize(width: 40, height: 40), cornerRadius: 8)
+            .resizableImage(withCapInsets: UIEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)))
+        mask.frame = bubble.bounds
+        bubble.mask = mask
+
+        let read = try read([bubble])
+
+        XCTAssertEqual(box(node(of: bubble, read)), [10, 10, 200, 60])
+        let radius = Double(((node(of: bubble, read)?[7] as? [String])?[3] ?? "").replacingOccurrences(of: "px", with: "")) ?? 0
+        XCTAssertEqual(radius, 8, accuracy: 1.5)
+    }
+
+    func test_recorder_theHintOfATextViewIsReadUntilSomethingIsTyped() throws {
+        let input = UITextView(frame: CGRect(x: 10, y: 10, width: 200, height: 40))
+        let hint = UILabel(frame: CGRect(x: 5, y: 8, width: 100, height: 20))
+        hint.text = "Message"
+        input.addSubview(hint)
+
+        let read = try read([input])
+        XCTAssertEqual(nodes(read.frame, kind: 1).map { $0[8] as? String }, ["Message"])
+        XCTAssertEqual((node(of: input, read)?[7] as? [String])?[2], "none")
+
+        input.text = "typed"
+        let typed = try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000))
+        XCTAssertEqual(nodes(typed, kind: 1).count, 0)
+        XCTAssertFalse("\(typed)".contains("typed"))
+    }
+
+    func test_recorder_aViewThatHandsItsColorOnIsNotPaintedInIt() throws {
+        final class Holder: UIView {
+            let inner = UIView(frame: CGRect(x: 0, y: 0, width: 50, height: 30))
+            override var backgroundColor: UIColor? {
+                get { inner.backgroundColor }
+                set { inner.backgroundColor = newValue }
+            }
+        }
+        let holder = Holder(frame: CGRect(x: 10, y: 10, width: 300, height: 30))
+        holder.addSubview(holder.inner)
+        holder.backgroundColor = UIColor(red: 1, green: 0, blue: 0, alpha: 1)
+
+        let read = try read([holder])
+
+        let painted = (read.frame[4] as? [[Any]])?.filter { ($0[7] as? [String])?[0] == "rgb(255, 0, 0)" } ?? []
+        XCTAssertEqual(painted.map { $0[0] as? Int }, [read.recorder.nodeID(for: holder.inner)])
     }
 
     func test_recorder_aSwitchIsItsTrackAndItsKnob() throws {

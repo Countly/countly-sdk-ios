@@ -66,12 +66,15 @@ static const char kCountlySRBlockedKey;
 static const char kCountlySRSelectionKey;
 static const char kCountlySRContentKey;
 static const char kCountlySRTextPlaceKey;
+static const char kCountlySRDrawnTextKey;
 // a line thinner than a pixel is still drawn as one, down to this
 static const CGFloat kCountlySRThinnestLine = 0.2;
 // an image up to this size, in points, is a color to stretch and not a picture
 static const CGFloat kCountlySRLargestFillImage = 4.0;
 // an image to stretch with a side longer than this, in pixels, is not looked through for its shape
-static const size_t kCountlySRLargestShapeImage = 256;
+static const size_t kCountlySRLargestShapeImage = 1024;
+// a label with a side longer than this, in points, is not drawn to find its text
+static const size_t kCountlySRLargestDrawnLabel = 1024;
 // a free shape up to this size, in points, is an icon
 static const CGFloat kCountlySRLargestIcon = 48.0;
 
@@ -210,6 +213,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSUInteger _tintingDepth;
     // the window under all others, which is black where the app paints nothing
     __weak UIWindow *_lowestWindow;
+    // whether labels of a class choose where in themselves they draw their text
+    NSMutableDictionary<Class, NSNumber *> *_placingLabels;
     // whether views of a class draw themselves
     NSMutableDictionary<Class, NSNumber *> *_drawingClasses;
     // the color of the images that only fill a place with one, and null for the pictures
@@ -229,6 +234,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         _fittedFonts.countLimit = 256;
         _scale = CGSizeMake(1, 1);
         _drawingClasses = NSMutableDictionary.new;
+        _placingLabels = NSMutableDictionary.new;
         _imageFills = [NSMapTable weakToStrongObjectsMapTable];
         _mediaViewClasses = [self existingClasses:@[@"MKMapView", @"SCNView", @"SKView", @"ARSCNView", @"ARSKView", @"GLKView", @"MTKView", @"PKCanvasView"]];
         _mediaLayerClasses = [self existingClasses:@[@"CAMetalLayer", @"CAEAGLLayer", @"AVPlayerLayer", @"AVCaptureVideoPreviewLayer", @"AVSampleBufferDisplayLayer"]];
@@ -920,19 +926,27 @@ static NSString* CountlySRShadow(CALayer *layer)
 
     if (radius)
     {
-        // the fill starts further along the diagonal the rounder the corner is
+        // the fill starts further along the diagonal the rounder the corner is; the roundest corner counts
         CGFloat side = MIN(filled.size.width, filled.size.height);
-        CGFloat outside = 0, covered = side * 0.15;
-        for (NSUInteger i = 0; i < 6; i++)
+        CGFloat roundest = 0;
+        for (NSUInteger corner = 0; corner < 4; corner++)
         {
-            CGFloat middle = (outside + covered) / 2;
-            if (CGPathContainsPoint(path, NULL, CGPointMake(CGRectGetMinX(filled) + middle, CGRectGetMinY(filled) + middle), evenOdd))
-                covered = middle;
-            else
-                outside = middle;
+            BOOL fromRight = corner % 2, fromBottom = corner / 2;
+            CGFloat outside = 0, covered = side * 0.15;
+            for (NSUInteger i = 0; i < 6; i++)
+            {
+                CGFloat middle = (outside + covered) / 2;
+                CGPoint point = CGPointMake(fromRight ? CGRectGetMaxX(filled) - middle : CGRectGetMinX(filled) + middle, fromBottom ? CGRectGetMaxY(filled) - middle : CGRectGetMinY(filled) + middle);
+                if (CGPathContainsPoint(path, NULL, point, evenOdd))
+                    covered = middle;
+                else
+                    outside = middle;
+            }
+
+            roundest = MAX(roundest, covered);
         }
 
-        CGFloat found = covered / (1 - M_SQRT1_2);
+        CGFloat found = roundest / (1 - M_SQRT1_2);
         *radius = found < side * 0.02 ? 0 : MIN(found, side / 2);
     }
 
@@ -1183,6 +1197,20 @@ static NSString* CountlySRShadow(CALayer *layer)
         return mask.frame;
     }
 
+    // an image made to be stretched is a mask in the shape of a bubble
+    id view = mask.delegate;
+    if ([view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image)
+    {
+        UIEdgeInsets margins = UIEdgeInsetsZero;
+        CGFloat found = 0;
+        if (![self fillOfImage:((UIImageView *)view).image radius:&found margins:&margins])
+            return CGRectNull;
+
+        CGRect filled = UIEdgeInsetsInsetRect(mask.frame, margins);
+        *radius = MIN(found, MIN(filled.size.width, filled.size.height) / 2);
+        return filled;
+    }
+
     CGRect box = CGRectNull;
     if (![mask isKindOfClass:CAShapeLayer.class] || ![self fillOfLayer:mask box:&box radius:radius].length || CGRectIsNull(box))
         return CGRectNull;
@@ -1357,12 +1385,89 @@ static NSString* CountlySRShadow(CALayer *layer)
     return CGRectIsEmpty(place) ? bounds : place;
 }
 
-/// The part of a label its lines are drawn in, in the middle of its height, and how far apart the lines are.
-- (CGRect)placeOfTextIn:(UILabel *)label lineHeight:(CGFloat *)lineHeight
+/// Whether a label chooses where in itself it draws its text, as one that keeps a space around the text does.
+- (BOOL)placesItsText:(UILabel *)label
+{
+    Class labelClass = label.class;
+    NSNumber* known = _placingLabels[labelClass];
+    if (known == nil)
+    {
+        BOOL isSystem = [NSStringFromClass(labelClass) hasPrefix:@"UI"] || [NSStringFromClass(labelClass) hasPrefix:@"_UI"];
+        known = @(!isSystem && [labelClass instanceMethodForSelector:@selector(drawTextInRect:)] != [UILabel instanceMethodForSelector:@selector(drawTextInRect:)]);
+        _placingLabels[(id<NSCopying>)labelClass] = known;
+    }
+
+    return known.boolValue;
+}
+
+/// Where a label that places its text itself draws it, or null when that can not be told. The label draws the text once
+/// into memory for this, and only the box around it is kept, until the label changes.
+- (CGRect)drawnTextBoxOf:(UILabel *)label font:(UIFont *)font
 {
     CGRect bounds = label.bounds;
-    CGFloat height = label.font.lineHeight;
+    size_t across = (size_t)ceil(bounds.size.width), down = (size_t)ceil(bounds.size.height);
+    if (!across || !down || across > kCountlySRLargestDrawnLabel || down > kCountlySRLargestDrawnLabel)
+        return CGRectNull;
+
+    NSArray* key = @[label.text, font, @(bounds.size.width), @(bounds.size.height), @(label.numberOfLines), @(label.textAlignment)];
+    NSArray* known = objc_getAssociatedObject(label, &kCountlySRDrawnTextKey);
+    if ([known.firstObject isEqual:key])
+        return [known[1] CGRectValue];
+
+    CGRect found = CGRectNull;
+    NSMutableData* data = [NSMutableData dataWithLength:across * down];
+    CGContextRef context = CGBitmapContextCreate(data.mutableBytes, across, down, 8, across, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
+    if (context)
+    {
+        CGContextTranslateCTM(context, -bounds.origin.x, down + bounds.origin.y);
+        CGContextScaleCTM(context, 1, -1);
+        UIGraphicsPushContext(context);
+        [label drawTextInRect:bounds];
+        UIGraphicsPopContext();
+        CGContextRelease(context);
+
+        const uint8_t* pixels = data.bytes;
+        size_t left = across, right = 0, top = down, bottom = 0;
+        for (size_t y = 0; y < down; y++)
+        {
+            for (size_t x = 0; x < across; x++)
+            {
+                if (pixels[y * across + x] < 32)
+                    continue;
+
+                left = MIN(left, x);
+                right = MAX(right, x);
+                top = MIN(top, y);
+                bottom = MAX(bottom, y);
+            }
+        }
+
+        if (left <= right && top <= bottom)
+            found = CGRectMake(bounds.origin.x + left, bounds.origin.y + top, right - left + 1, bottom - top + 1);
+    }
+
+    objc_setAssociatedObject(label, &kCountlySRDrawnTextKey, @[key, [NSValue valueWithCGRect:found]], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return found;
+}
+
+/// The part of a label its lines are drawn in, in the middle of its height, and how far apart the lines are.
+- (CGRect)placeOfTextIn:(UILabel *)label font:(UIFont *)font lineHeight:(CGFloat *)lineHeight
+{
+    CGRect bounds = label.bounds;
+    CGFloat height = font.lineHeight;
     CGFloat pitch = height;
+    CGRect drawn = [self placesItsText:label] ? [self drawnTextBoxOf:label font:font] : CGRectNull;
+    if (!CGRectIsNull(drawn) && height > 0)
+    {
+        // letters fill a line only in part, so the lines are those the box reaches into
+        CGFloat lines = floor(drawn.size.height / height) + 1;
+        *lineHeight = height;
+        // a player's font can run a little wider, and would break the lines of a longer text earlier
+        CGFloat play = lines > 1 ? drawn.size.width * 0.04 : 1;
+        CGFloat start = label.textAlignment == NSTextAlignmentRight ? drawn.origin.x - play : label.textAlignment == NSTextAlignmentCenter ? drawn.origin.x - play / 2 : drawn.origin.x;
+        return CGRectMake(start, CGRectGetMidY(drawn) - lines * height / 2, drawn.size.width + play, lines * height);
+    }
+
     if (bounds.size.height > height * 1.5)
     {
         // the text has to be laid out to know its lines, so what came out is kept until the label changes
@@ -1437,12 +1542,18 @@ static NSString* CountlySRShadow(CALayer *layer)
     UIColor* textColor = nil;
     NSTextAlignment alignment = NSTextAlignmentNatural;
     UIColor* background = view.backgroundColor;
+    // a view can hand its color on to the views inside it and paint nothing itself; only a label, or a view that draws
+    // itself, paints a color its layer does not have
+    if (background && !view.layer.backgroundColor && !view.layer.contents && ![view isKindOfClass:UILabel.class])
+        background = nil;
+
     CGFloat radius = view.layer.cornerRadius;
     BOOL leaf = NO;
     BOOL isPictureControl = NO;
     BOOL isVibrant = NO;
     BOOL tintsPictures = NO;
     BOOL masksChildren = NO;
+    BOOL isBlur = NO;
     NSString* padding = nil;
     NSArray<UIView *>* children = nil;
     // where in the view its text or its picture is, and the line height of the text
@@ -1535,7 +1646,15 @@ static NSString* CountlySRShadow(CALayer *layer)
     else if ([view isKindOfClass:UITextView.class])
     {
         UITextView* textView = (UITextView *)view;
-        leaf = YES;
+        // of the views inside only a label the app put there as a hint is read, and only while nothing is typed
+        NSMutableArray<UIView *>* hints = NSMutableArray.new;
+        for (UIView* subview in textView.text.length ? @[] : textView.subviews)
+        {
+            if ([subview isKindOfClass:UILabel.class])
+                [hints addObject:subview];
+        }
+
+        children = hints;
         font = textView.font;
         textColor = textView.textColor;
         alignment = textView.textAlignment;
@@ -1605,8 +1724,16 @@ static NSString* CountlySRShadow(CALayer *layer)
         font = label.font;
         textColor = label.textColor;
         alignment = label.textAlignment;
+        if ([self placesItsText:label])
+        {
+            // such a label can draw a styled text without taking over its font and color
+            NSDictionary* first = [label.attributedText attributesAtIndex:0 effectiveRange:NULL];
+            font = first[NSFontAttributeName] ?: font;
+            textColor = first[NSForegroundColorAttributeName] ?: textColor;
+        }
+
         lineHeight = font.lineHeight;
-        place = [self placeOfTextIn:label lineHeight:&lineHeight];
+        place = [self placeOfTextIn:label font:font lineHeight:&lineHeight];
         text = [self cutText:label.text];
         if (masksText)
         {
@@ -1687,6 +1814,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         isVibrant = [((UIVisualEffectView *)view).effect isKindOfClass:UIVibrancyEffect.class];
         if (!isVibrant && [self isBlur:(UIVisualEffectView *)view])
         {
+            isBlur = YES;
             BOOL dark = traits.userInterfaceStyle == UIUserInterfaceStyleDark;
             background = dark ? [UIColor colorWithWhite:0.11 alpha:0.94] : [UIColor colorWithWhite:0.97 alpha:0.94];
         }
@@ -1758,7 +1886,7 @@ static NSString* CountlySRShadow(CALayer *layer)
 
     NSString* border = CountlySRBorder(view.layer);
     // a player draws a field with a border unless it is told that the field has none
-    if (!border.length && [view isKindOfClass:UITextField.class] && ((UITextField *)view).borderStyle == UITextBorderStyleNone)
+    if (!border.length && kind == CLYSRKindField && ([view isKindOfClass:UITextView.class] || ([view isKindOfClass:UITextField.class] && ((UITextField *)view).borderStyle == UITextBorderStyleNone)))
         border = @"none";
 
     NSString* shadow = CountlySRShadow(view.layer);
@@ -1768,7 +1896,7 @@ static NSString* CountlySRShadow(CALayer *layer)
     // a view painted itself, or holding others, is a box with its text or picture inside it, any other is that text or
     // picture, in its place
     BOOL isPicture = kind == CLYSRKindImage || kind == CLYSRKindMedia || (pictureColor && kind == CLYSRKindSurface);
-    BOOL movesText = kind == CLYSRKindText && fabs(place.origin.y - bounds.origin.y) >= 1;
+    BOOL movesText = kind == CLYSRKindText && (fabs(place.origin.y - bounds.origin.y) >= 1 || fabs(place.origin.x - bounds.origin.x) >= 1 || fabs(place.size.width - bounds.size.width) >= 1);
     BOOL hasContent = (isPicture && (hasPaint || !leaf)) || (movesText && hasPaint);
     CLYSRKind contentKind = pictureColor && kind == CLYSRKindSurface ? CLYSRKindSurface : kind;
     CGRect nodeFrame = !isMasked ? frame : CGRectMake(frame.origin.x + (box.origin.x - bounds.origin.x) * ownScale.width, frame.origin.y + (box.origin.y - bounds.origin.y) * ownScale.height,
@@ -1817,6 +1945,8 @@ static NSString* CountlySRShadow(CALayer *layer)
             style = [style arrayByAddingObjectsFromArray:@[isItalic ? @"italic" : @"", @"", @"", padding]];
         else if (isItalic && !hasContent)
             style = [style arrayByAddingObject:@"italic"];
+        else if (isBlur)
+            style = [style arrayByAddingObjectsFromArray:@[@"", @"", @"", @"", @"", @"blur(20px)"]];
 
         nodeID = [self nodeIDForObject:view].integerValue;
         CGRect nodeBox = [self placeOnScreenOf:CGRectOffset(nodeFrame, offset.x, offset.y)];
