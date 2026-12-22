@@ -1371,8 +1371,39 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual(texts.map { $0.count }, byKey(events, Self.parameter).map { $0["param_value_length"] as? Int })
     }
 
-    /// Metadata nested deeper than 100 levels, token counts whose sums and costs are beyond the largest number and an index no
-    /// integer holds are left out or bounded, and the call is still sent.
+    /// Two counts can each be a number while their sum or their cost is none: the call is recorded with the counts, without that
+    /// sum and without a price.
+    func test_aSumOrACostThatNoNumberCanHold_isLeftOut() throws {
+        startSDK()
+        let interaction = CountlyAIInteraction()
+        interaction.model = "gpt-4o"
+        let usage = CountlyAIUsage()
+        usage.input = 1.7e308
+        usage.output = 1.7e308
+        interaction.usage = usage
+
+        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+
+        let events = try sentEvents()
+        XCTAssertEqual([Self.interaction], keys(events))
+        assertSegmentation([
+            "prompt_id": info.eventID,
+            "parent_event_key": Self.interaction,
+            "generation_index": 0,
+            "model": "gpt-4o",
+            "provider": "openai",
+            "api_host_type": "unknown",
+            "status": "unknown",
+            "finish_reason": "not_reported",
+            "usage_state": "reported",
+            "usage_input": 1.7e308,
+            "usage_input_fresh": 1.7e308,
+            "usage_output": 1.7e308,
+            "cost_priced": "unpriced_model",
+        ], withoutEnvelope(try at(byKey(events, Self.interaction), 0)))
+    }
+
+    /// Metadata and arguments nested deeper than 100 levels and an index no integer holds are left out, and the call is still sent.
     func test_valuesTooDeepOrTooLargeForJSON_doNotLoseTheCall() throws {
         startSDK(level: 2)
         let w206 = code("w206")
@@ -1380,10 +1411,6 @@ class CountlyAITests: CountlyAITestCase {
         let nested = { (levels: Int) -> [Any] in (1..<levels).reduce([]) { value, _ in [value] } }
         let interaction = CountlyAIInteraction()
         interaction.model = "gpt-4o"
-        let usage = CountlyAIUsage()
-        usage.input = 1e308
-        usage.output = 1e308
-        interaction.usage = usage
         interaction.generationIndex = 1e300
         interaction.providerMetadata = ["whole": nested(100), "deep": nested(101), "deeper": nested(3000)]
         let tool = CountlyAIToolCall(name: "search")
@@ -1398,9 +1425,6 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual(["whole"], (row["provider_metadata"] as? [String: Any])?.keys.sorted())
         XCTAssertEqual(0, row["generation_index"] as? Int)
         XCTAssertEqual(0, info.generationIndex)
-        let largest = Double.greatestFiniteMagnitude
-        assertSegmentation(["usage_input": 1e308, "usage_input_fresh": 1e308, "usage_output": 1e308, "usage_total": largest, "usage_state": "reported"], only(row, "usage_"))
-        assertSegmentation(["cost_input": largest, "cost_output": largest, "cost_total": largest], costs(row))
         XCTAssertEqual(["q"], byKey(events, Self.parameter).map { $0["param_name"] as? String })
         XCTAssertEqual(w206 + 2, code("w206"))
         XCTAssertEqual(w750 + 1, code("w750"))

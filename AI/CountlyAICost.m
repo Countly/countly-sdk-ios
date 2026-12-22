@@ -19,10 +19,10 @@ static CountlyAIModelPrice* CountlyAIPrice(NSNumber* input, NSNumber* output, NS
     return price;
 }
 
-/// What so many tokens cost at a rate per 1,000,000 of them, at most the largest number JSON can hold.
+/// What so many tokens cost at a rate per 1,000,000 of them.
 static NSNumber* CountlyAICostOf(double tokens, double rate)
 {
-    return @(MIN(tokens * rate / 1000000, DBL_MAX));
+    return @(tokens * rate / 1000000);
 }
 
 @interface CountlyAICostResult ()
@@ -309,8 +309,13 @@ static NSNumber* CountlyAICostOf(double tokens, double rate)
         parts[@"cost_output"] = CountlyAICostOf(usage.output.doubleValue - reasoning, price.outputPerMillion.doubleValue);
     parts[@"cost_reason"] = CountlyAICostOf(reasoning, reasoningRate);
     parts[@"cost_cache_saved"] = CountlyAICostOf([usage part:@"cache_read"], MAX(input - cacheReadRate, 0));
-    double total = parts[@"cost_input"].doubleValue + parts[@"cost_cache_read"].doubleValue + parts[@"cost_cache_write"].doubleValue + parts[@"cost_output"].doubleValue + parts[@"cost_reason"].doubleValue;
-    parts[@"cost_total"] = @(MIN(total, DBL_MAX));
+    parts[@"cost_total"] = @(parts[@"cost_input"].doubleValue + parts[@"cost_cache_read"].doubleValue + parts[@"cost_cache_write"].doubleValue + parts[@"cost_output"].doubleValue + parts[@"cost_reason"].doubleValue);
+    for (NSNumber* part in parts.allValues)
+    {
+        if (!isfinite(part.doubleValue))
+            return [CountlyAICostResult resultWithPriced:@"unpriced_model" parts:@{}];
+    }
+
     double modality = [usage part:@"input_audio"] + [usage part:@"input_image"] + [usage part:@"output_audio"] + [usage part:@"output_image"];
     return [CountlyAICostResult resultWithPriced:modality > 0 ? @"priced_modality_approx" : @"priced" parts:parts];
 }

@@ -48,7 +48,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable CountlyAIModelPrice *)priceOfModel:(NSString *)model overrides:(NSArray<CountlyAIModelPrice *> *)overrides;
 
 /**
- * Prices a call from its split token counts: every token is billed in exactly one cost part. Without an input count there is no cost, without an output count only the input is priced.
+ * Prices a call from its split token counts: every token is billed in exactly one cost part. Without an input count there is no cost, without an output count only the input is priced. A cost that no number can hold counts as no price.
  * @param model The model ID
  * @param usage The split token counts
  * @param overrides The prices the app set, in the order it set them

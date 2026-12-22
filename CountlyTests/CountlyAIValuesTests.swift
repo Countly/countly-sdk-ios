@@ -575,6 +575,30 @@ class CountlyAIValuesTests: XCTestCase {
         XCTAssertEqual(40, split.fields()["usage_input_fresh"]?.intValue)
     }
 
+    /// A cost that no number can hold, or a saving of the cache that none can, leaves the call without a price.
+    func test_aCostThatNoNumberCanHold_isNoPrice() {
+        let price = CountlyAIModelPrice()
+        price.inputPerMillion = 1_000_000
+        price.cacheReadPerMillion = 0
+        let config = CountlyAIConfig()
+        config.setModelPrice(price, forModel: "my-model")
+        let cases: [(Double, Double?, String, [String])] = [
+            (1e302, nil, "priced", ["cost_input", "cost_output", "cost_total"]),
+            (1e303, nil, "unpriced_model", []),
+            (1e302, 1e302, "priced", ["cost_cache_saved", "cost_input", "cost_output", "cost_total"]),
+            (1e303, 1e303, "unpriced_model", []),
+        ]
+        for (input, cacheRead, priced, fields) in cases {
+            let usage = CountlyAIUsage()
+            usage.input = input as NSNumber
+            usage.output = 0
+            usage.cacheRead = cacheRead as NSNumber?
+            let cost = CountlyAICost.cost(ofModel: "my-model", usage: CountlyAIUtils.splitUsage(usage), overrides: config.getModelPrices())
+            XCTAssertEqual(priced, cost.priced, "\(input), \(String(describing: cacheRead)) of it from the cache")
+            XCTAssertEqual(fields, cost.fields().keys.sorted(), "\(input), \(String(describing: cacheRead)) of it from the cache")
+        }
+    }
+
     /// The cost marker says why a cost is missing.
     func test_theCostMarker_saysWhyACostIsMissing() {
         let five = CountlyAIUsage(input: 5, output: 5)

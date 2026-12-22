@@ -58,7 +58,7 @@ extern NSString* const kCountlyAITruncationMarker;
 - (double)part:(NSString *)name;
 
 /**
- * The usage fields of an interaction event.
+ * The usage fields of an interaction event, without the total when no number can hold it.
  * @return The fields, none when the model reported no usage
  */
 - (NSDictionary<NSString *, NSNumber *> *)fields;
@@ -175,7 +175,7 @@ extern NSString* const kCountlyAITruncationMarker;
 + (CountlyAIUsageSplit *)splitUsage:(nullable CountlyAIUsage *)usage;
 
 /**
- * A count as the events send it: a whole number without a fraction, at most the largest number JSON can hold.
+ * A count as the events send it: a whole number without a fraction.
  * @param value The count
  * @return The number
  */

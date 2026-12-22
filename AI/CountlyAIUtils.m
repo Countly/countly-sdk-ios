@@ -92,7 +92,9 @@ static const NSUInteger kCountlyAIJSONDigits = 100;
     }
     for (NSString* name in self.parts)
         fields[[@"usage_" stringByAppendingString:name]] = [CountlyAIUtils numberOfCount:self.parts[name].doubleValue];
-    fields[@"usage_total"] = [CountlyAIUtils numberOfCount:self.input.doubleValue + self.output.doubleValue];
+    double total = self.input.doubleValue + self.output.doubleValue;
+    if (isfinite(total))
+        fields[@"usage_total"] = [CountlyAIUtils numberOfCount:total];
     return fields;
 }
 
@@ -673,7 +675,7 @@ static const NSUInteger kCountlyAIJSONDigits = 100;
     if (value == floor(value) && fabs(value) < 9007199254740992.0)
         return @((long long)value);
 
-    return @(MIN(value, DBL_MAX));
+    return @(value);
 }
 
 @end
