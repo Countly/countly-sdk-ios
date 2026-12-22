@@ -427,6 +427,20 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         CountlyPersistency.sharedInstance().saveToFileSync()
     }
 
+    /// A trace metric that is not a number is left out of its trace.
+    func test_aTraceMetricThatIsNotANumber_costsNoTrace() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        MockURLProtocol.replyEmptyToEveryRequest()
+        Countly.sharedInstance().start(with: mockedConfig())
+        Countly.sharedInstance().startCustomTrace("render")
+
+        Countly.sharedInstance().endCustomTrace("render", metrics: ["ratio": NSNumber(value: Double.nan), "frames": 60])
+
+        let trace = try XCTUnwrap(TestUtils.parseQueryString(try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&apm=") }))["apm"] as? [String: Any])
+        XCTAssertEqual("render", trace["name"] as? String)
+        XCTAssertEqual(["duration", "frames"], (trace["apm_metrics"] as? [String: Any])?.keys.sorted())
+    }
+
     /// A direct request with half of a character in it is sent, by GET and by POST, so it does not hold up the ones behind it.
     func test_halfACharacter_inADirectRequest_doesNotBlockTheQueue() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()

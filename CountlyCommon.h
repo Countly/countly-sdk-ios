@@ -122,8 +122,9 @@ void CountlySDKLogsStopCaptureForCrash(void);
 void CountlySDKLogsResumeCaptureAfterCrash(void);
 void CountlyPrint(NSString *stringToPrint);
 NSString* CountlyJSONFromObject(id object);
-/// The object as JSON can hold it: each half of a character in its texts and keys is replaced, see cly_wholeCharacters.
-id CountlyObjectForJSON(id object);
+/// The object as JSON can hold it: each half of a character in its texts and keys is replaced, see cly_wholeCharacters, and
+/// each value JSON has no form for, such as NaN or a date, is left out with a warning.
+id _Nullable CountlyObjectForJSON(id object);
 /// Runs the block right away when called on the main thread, so the state it reads is the state at the call, and queues it there otherwise.
 void CountlyRunOnMainThread(dispatch_block_t block);
 

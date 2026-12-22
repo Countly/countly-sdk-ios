@@ -651,7 +651,7 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
 }
 
 - (BOOL)isValidDataType:(id) value {
-    if ([value isKindOfClass:[NSNumber class]] ||
+    if (([value isKindOfClass:[NSNumber class]] && isfinite([value doubleValue])) ||
         [value isKindOfClass:[NSString class]] ||
         ([value isKindOfClass:[NSArray class]] && (value = [(NSArray *)value cly_filterSupportedDataTypes]))) {
         return YES;

@@ -36,6 +36,26 @@ class CountlySegmentationTests: CountlyBaseTestCase {
         XCTAssertTrue(recorded.allSatisfy { JSONSerialization.isValidJSONObject($0.dictionaryRepresentation()) })
     }
 
+    /// A number that is infinite, or as large as a number gets, costs neither its event nor the others of the batch.
+    func test_anInfiniteOrHugeNumber_costsNoEvent() throws {
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
+
+        Countly.sharedInstance().recordEvent("before")
+        Countly.sharedInstance().recordEvent("infinite", segmentation: ["ratio": Double.infinity, "list": [-Double.infinity, 1]], count: 1, sum: .infinity, duration: .infinity)
+        Countly.sharedInstance().recordEvent("huge", segmentation: ["ratio": Double.greatestFiniteMagnitude], count: 1, sum: .greatestFiniteMagnitude, duration: .greatestFiniteMagnitude)
+        CountlyConnectionManager.sharedInstance().sendEvents()
+
+        let queued = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&events=") })
+        let events = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(XCTUnwrap(TestUtils.parseQueryString(queued)["events"] as? String).utf8)) as? [[String: Any]])
+        XCTAssertEqual(["before", "infinite", "huge"], events.map { $0["key"] as? String })
+        XCTAssertEqual(["list": [1]] as NSDictionary, events[1]["segmentation"] as? NSDictionary)
+        XCTAssertFalse(events[1].keys.contains("sum") || events[1].keys.contains("dur"))
+        XCTAssertEqual([Double.greatestFiniteMagnitude, Double.greatestFiniteMagnitude], ["sum", "dur"].map { events[2][$0] as? Double })
+        XCTAssertEqual(["ratio": Double.greatestFiniteMagnitude] as NSDictionary, events[2]["segmentation"] as? NSDictionary)
+    }
+
     /// Half of a character, which JSON can not hold, goes out as the replacement character in every text of an event. It
     /// costs neither its event nor the others of the batch, and the stored queue holds what is sent.
     func test_halfACharacter_costsNoEvent() throws {

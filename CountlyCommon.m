@@ -1808,11 +1808,18 @@ id CountlyObjectForJSON(id object)
     if ([object isKindOfClass:NSString.class])
         return [object cly_wholeCharacters];
 
+    if (CountlyIsSupportedNumber(object) || [object isKindOfClass:NSNull.class])
+        return object;
+
     if ([object isKindOfClass:NSArray.class])
     {
         NSMutableArray* values = NSMutableArray.new;
-        for (id value in object)
-            [values addObject:CountlyObjectForJSON(value)];
+        for (id item in object)
+        {
+            id value = CountlyObjectForJSON(item);
+            if (value)
+                [values addObject:value];
+        }
 
         return values;
     }
@@ -1821,12 +1828,14 @@ id CountlyObjectForJSON(id object)
     {
         NSMutableDictionary* fields = NSMutableDictionary.new;
         for (id key in object)
-            fields[CountlyObjectForJSON(key)] = CountlyObjectForJSON(object[key]);
+            fields[[key description].cly_wholeCharacters] = CountlyObjectForJSON(object[key]);
 
         return fields;
     }
 
-    return object;
+    CLY_LOG_W(@"%s a value JSON can not hold is left out, type: [%@]", __FUNCTION__, [object class]);
+    [CountlyHealthTracker.sharedInstance recordLogCode:@"w206"];
+    return nil;
 }
 
 /// The object as JSON, or nil with the reason when JSON can not represent it.

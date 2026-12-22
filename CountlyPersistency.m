@@ -414,25 +414,11 @@ static dispatch_once_t onceToken;
 
         NSMutableArray *eventDictionaries = NSMutableArray.new;
         for (CountlyEvent *event in self.recordedEvents)
-        {
-            NSDictionary *eventDictionary = event.dictionaryRepresentation;
-            // half of a character in a text of the event is no reason to drop it
-            if (![NSJSONSerialization isValidJSONObject:eventDictionary])
-                eventDictionary = CountlyObjectForJSON(eventDictionary);
-
-            // one event JSON can not represent would otherwise take every event of the batch down with it
-            if ([NSJSONSerialization isValidJSONObject:eventDictionary])
-                [eventDictionaries addObject:eventDictionary];
-            else
-                CLY_LOG_D(@"%s an event JSON can not represent is dropped, key: [%@]", __FUNCTION__, event.key);
-        }
+            [eventDictionaries addObject:event.dictionaryRepresentation];
 
         CLY_LOG_D(@"%s serializing the recorded events for the next request, event count: [%lu]", __FUNCTION__, (unsigned long)eventDictionaries.count);
 
         [self.recordedEvents removeAllObjects];
-
-        if (eventDictionaries.count == 0)
-            return nil;
 
         return [eventDictionaries cly_JSONify];
     }

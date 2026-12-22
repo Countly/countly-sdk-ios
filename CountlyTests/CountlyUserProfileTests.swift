@@ -583,6 +583,24 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual("value2", custom["key2"] as? String)
     }
 
+    /// A value JSON can not hold, such as NaN or a date, costs only itself and not the properties saved with it.
+    func test_aValueJSONCanNotHold_costsNoOtherProperty() throws {
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
+        let nan = NSNumber(value: Double.nan)
+
+        Countly.user().custom = ["plain": "1", "ratio": nan, "when": Date(), "nested": ["a": 1, "b": nan]] as NSDictionary
+        Countly.user().setProperties(["key": "2", "nan": nan, "list": [nan, "x"]])
+        Countly.user().max("top", value: NSNumber(value: Double.infinity))
+        Countly.user().push("tags", values: ["vip", nan])
+        Countly.user().save()
+
+        let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&user_details=") })
+        XCTAssertEqual(["custom": ["plain": "1", "nested": ["a": 1], "key": "2", "list": ["x"], "tags": ["$push": ["vip"]]]] as NSDictionary,
+                       TestUtils.parseQueryString(request)["user_details"] as? NSDictionary)
+    }
+
     /// Android parity: `testClear` (line 289)
     /// After `clear`, `hasUnsyncedChanges` returns false and `save` produces no
     /// user_details request.

@@ -54,6 +54,22 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         persistency.deleteCustomCrashLogFile()
     }
 
+    /// An exception is recorded without the values of its user info that JSON can not hold, such as the object an exception
+    /// of the system names, and without a segmentation value that is not a number.
+    func test_anExceptionWithAnObjectInItsUserInfo_isRecorded() throws {
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
+        let unknownKey = NSException(name: .undefinedKeyException, reason: "no such key", userInfo: ["NSTargetObjectUserInfoKey": NSObject(), "NSUnknownUserInfoKey": "color"])
+
+        Countly.sharedInstance().record(unknownKey)
+        Countly.sharedInstance().record(NSException(name: .genericException, reason: "second"), isFatal: false, stackTrace: ["frame"], segmentation: ["ratio": NSNumber(value: Double.nan), "kept": "value"])
+
+        let crashes = (TestUtils.getCurrentRQ() ?? []).filter { $0.contains("&crash=") }.map { TestUtils.parseQueryString($0)["crash"] as? [String: Any] }
+        XCTAssertEqual(["NSUnknownKeyException", "NSGenericException"], crashes.map { $0?["_type"] as? String })
+        XCTAssertEqual([["NSUnknownUserInfoKey": "color"], ["kept": "value"]] as [NSDictionary?], crashes.map { $0?["_custom"] as? NSDictionary })
+    }
+
     func testRecordHandledException_globalCrashFilter() throws {
         let cConfig = createBaseConfig()
         cConfig.manualSessionHandling = true

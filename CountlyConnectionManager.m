@@ -918,7 +918,7 @@ static dispatch_once_t onceToken;
     
     if (!report)
     {
-        CLY_LOG_D(@"%s crash report is nil, converting it to JSON may have failed due to custom objects in the initial config crashSegmentation property", __FUNCTION__);
+        CLY_LOG_D(@"%s crash report is nil, it could not be converted to JSON", __FUNCTION__);
         return;
     }
 
