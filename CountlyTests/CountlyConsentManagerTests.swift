@@ -332,6 +332,39 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         XCTAssertEqual(["View1 starts", "View1 ends", "timed"], TestUtils.getCurrentEQ()?.map(describe))
     }
 
+    /**
+     * <pre>
+     * A device ID change without merge removes the consents also while the behavior settings lift the requirement, so the
+     * next user does not inherit them once consent is required again. Until then every feature keeps working.
+     *
+     * 1- Start with built in behavior settings that require consent, and give the events and crash reporting consents
+     * 2- Apply settings that do not require consent, then change the device ID without merge
+     * 3- Verify events and crash reporting still work and no consent request goes out
+     * 4- Apply settings that require consent and verify no feature has consent
+     * </pre>
+     */
+    func test_deviceIDChangeWithoutMergeWhileTheRequirementIsLifted_removesTheConsents() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        NSSetUncaughtExceptionHandler(nil)
+        let config = mockedConfig()
+        config.sdkBehaviorSettings = ServerConfigBuilder().consentRequired(true).build()
+        startWithFailingRequests(config)
+        Countly.sharedInstance().giveConsent(forFeatures: [CLYConsent.events, CLYConsent.crashReporting])
+        XCTAssertEqual([[], ["crashes", "events"]], queuedConsentStates())
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        Countly.sharedInstance().recordEvent("of_the_next_user")
+        XCTAssertEqual(["of_the_next_user"], TestUtils.getCurrentEQ()?.map(describe), "events need no consent")
+        XCTAssertNotNil(NSGetUncaughtExceptionHandler(), "and neither does crash reporting")
+        XCTAssertEqual([[], ["crashes", "events"]], queuedConsentStates(), "the change sends no consent request")
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(true), to: config)
+        XCTAssertEqual([[], ["crashes", "events"], []], queuedConsentStates(), "the next user has given no consent")
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().hasAnyConsent())
+    }
+
     /// Starts the SDK against a server that fails every request, so requests stay queued.
     private func startWithFailingRequests(_ config: CountlyConfig) {
         MockURLProtocol.failEveryRequest()

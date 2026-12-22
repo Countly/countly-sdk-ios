@@ -31,6 +31,8 @@
 - (void)giveAllConsents;
 - (void)cancelConsentForFeatures:(NSArray *)features;
 - (void)cancelConsentForAllFeatures;
+/// Forgets every given consent at a device ID change without merge, and sends no consent request. While consent is required it also
+/// stops the features, otherwise they keep working for the next user.
 - (void)cancelConsentForAllFeaturesWithoutSendingConsentsRequest;
 /// Changes on the main thread whether consent is required while the SDK runs, as SDK behavior settings can. Turning the requirement on
 /// acts like cancelling the consent of every feature that has none, and sends the consent state. Lifting it acts like giving these

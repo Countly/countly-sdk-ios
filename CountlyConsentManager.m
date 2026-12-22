@@ -164,6 +164,14 @@ static dispatch_once_t onceToken;
 
 - (void)cancelConsentForAllFeaturesWithoutSendingConsentsRequest
 {
+    if (!self.requiresConsent)
+    {
+        CLY_LOG_D(@"%s consent is not required, the given consents are forgotten while every feature keeps working", __FUNCTION__);
+        _consentForSessions = _consentForEvents = _consentForUserDetails = _consentForCrashReporting = NO;
+        _consentForPushNotifications = _consentForLocation = _consentForViewTracking = _consentForAttribution = NO;
+        _consentForPerformanceMonitoring = _consentForFeedback = _consentForRemoteConfig = _consentForContent = _consentForMetrics = NO;
+    }
+
     NSArray* allFeatures = [self allFeatures];
     [self cancelConsentForFeatures:allFeatures shouldSkipSendingConsentsRequest:YES];
 }
