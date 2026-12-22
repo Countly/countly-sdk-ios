@@ -283,6 +283,20 @@ class CountlyAIValuesTests: XCTestCase {
         XCTAssertNil(o3.fields()["cost_reason"])
     }
 
+    /// Audio and image input tokens have no rate of their own, so they are billed at the text rate, and the fresh input count
+    /// still leaves them out.
+    func test_audioAndImageInput_isBilledAtTheTextRate() {
+        let usage = CountlyAIUsage(input: 100, output: 5)
+        usage.cacheRead = 20
+        usage.inputAudio = 30
+        usage.inputImage = 10
+        let split = CountlyAIUtils.splitUsage(usage)
+        let cost = CountlyAICost.cost(ofModel: "gpt-4o", usage: split, overrides: [:])
+        XCTAssertEqual("priced_modality_approx", cost.priced)
+        assertCosts(["cost_input": 0.0002, "cost_cache_read": 0.000025, "cost_output": 0.00005, "cost_total": 0.000275, "cost_cache_saved": 0.000025], cost.fields())
+        XCTAssertEqual(40, split.fields()["usage_input_fresh"]?.intValue)
+    }
+
     /// The cost marker says why a cost is missing.
     func test_theCostMarker_saysWhyACostIsMissing() {
         let five = CountlyAIUsage(input: 5, output: 5)

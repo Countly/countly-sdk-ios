@@ -185,9 +185,11 @@ static CountlyAIModelPrice* CountlyAIPrice(NSNumber* input, NSNumber* output, NS
     double cacheWriteRate = price.cacheWritePerMillion != nil ? price.cacheWritePerMillion.doubleValue : input;
     double reasoningRate = price.reasoningPerMillion.doubleValue;
     double reasoning = reasoningRate ? [usage part:@"reasoning"] : 0;
+    // the table has no audio or image rates, so those input tokens are billed at the text rate
+    double textRateInput = usage.fresh + [usage part:@"input_audio"] + [usage part:@"input_image"];
     double perToken = 1000000;
     NSMutableDictionary<NSString *, NSNumber *>* parts = NSMutableDictionary.new;
-    parts[@"cost_input"] = @(usage.fresh * input / perToken);
+    parts[@"cost_input"] = @(textRateInput * input / perToken);
     parts[@"cost_cache_read"] = @([usage part:@"cache_read"] * cacheReadRate / perToken);
     parts[@"cost_cache_write"] = @([usage part:@"cache_write"] * cacheWriteRate / perToken);
     parts[@"cost_output"] = @(MAX(usage.output - reasoning, 0) * price.outputPerMillion.doubleValue / perToken);
