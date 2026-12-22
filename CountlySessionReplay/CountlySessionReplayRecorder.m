@@ -873,20 +873,25 @@ static NSString* CountlySRShadow(CALayer *layer)
     return NO;
 }
 
-/// Whether a view with nothing inside it drew itself, like a chart or a button of another framework. The classes of
+/// Whether a view with nothing inside it drew itself or was given a picture, like a chart or a payment button. The classes of
 /// UIKit are read for what they are instead.
 - (BOOL)isDrawnByItself:(UIView *)view
 {
-    if (view.subviews.count || !view.layer.contents)
+    if (!view.layer.contents)
         return NO;
+
+    for (UIView* subview in view.subviews)
+    {
+        if (!subview.isHidden && subview.alpha >= 0.01 && !CGRectIsEmpty(subview.frame))
+            return NO;
+    }
 
     Class viewClass = view.class;
     NSNumber* known = _drawingClasses[viewClass];
     if (known == nil)
     {
         NSString* name = NSStringFromClass(viewClass);
-        BOOL draws = [viewClass instanceMethodForSelector:@selector(drawRect:)] != [UIView instanceMethodForSelector:@selector(drawRect:)];
-        known = @(draws && ![name hasPrefix:@"UI"] && ![name hasPrefix:@"_UI"] && ![view isKindOfClass:UILabel.class]);
+        known = @(![name hasPrefix:@"UI"] && ![name hasPrefix:@"_UI"] && ![view isKindOfClass:UILabel.class]);
         _drawingClasses[(id<NSCopying>)viewClass] = known;
     }
 
@@ -949,8 +954,13 @@ static NSString* CountlySRShadow(CALayer *layer)
         CGPointMake(CGRectGetMaxX(filled) - insetX, CGRectGetMidY(filled)),
         CGPointMake(CGRectGetMidX(filled), CGRectGetMinY(filled) + insetY),
         CGPointMake(CGRectGetMidX(filled), CGRectGetMaxY(filled) - insetY),
+        // towards the corners, which a cross does not cover and an ellipse does
+        CGPointMake(CGRectGetMinX(filled) + insetX * 1.8, CGRectGetMinY(filled) + insetY * 1.8),
+        CGPointMake(CGRectGetMaxX(filled) - insetX * 1.8, CGRectGetMinY(filled) + insetY * 1.8),
+        CGPointMake(CGRectGetMinX(filled) + insetX * 1.8, CGRectGetMaxY(filled) - insetY * 1.8),
+        CGPointMake(CGRectGetMaxX(filled) - insetX * 1.8, CGRectGetMaxY(filled) - insetY * 1.8),
     };
-    for (NSUInteger i = 0; i < 5; i++)
+    for (NSUInteger i = 0; i < sizeof(inside) / sizeof(inside[0]); i++)
         if (!CGPathContainsPoint(path, NULL, inside[i], evenOdd))
             return @"";
 
@@ -1653,12 +1663,7 @@ static NSString* CountlySRShadow(CALayer *layer)
     {
         leaf = YES;
         // a video need not fill its player
-        if ([NSStringFromClass(view.layer.class) isEqualToString:@"AVPlayerLayer"])
-        {
-            CGRect video = CGRectIntersection([[view.layer valueForKey:@"videoRect"] CGRectValue], bounds);
-            if (!CGRectIsEmpty(video))
-                place = video;
-        }
+        place = [self placeOfVideoIn:view.layer];
     }
     else if (_hostingDepth && [self drawnContentOfLayer:view.layer] != CLYSRDrawnContentNone)
     {
@@ -1894,6 +1899,12 @@ static NSString* CountlySRShadow(CALayer *layer)
         radius = 8;
         isPictureControl = YES;
     }
+    else if ([view isKindOfClass:UIButton.class] && [self isDrawnByItself:view])
+    {
+        kind = CLYSRKindImage;
+        leaf = YES;
+        pictureRadius = radius;
+    }
     else if ([view isKindOfClass:UIButton.class])
     {
         UIButton* button = (UIButton *)view;
@@ -2020,6 +2031,14 @@ static NSString* CountlySRShadow(CALayer *layer)
     CGSize holderSize = _holderSize, holderPixels = _holderPixels;
     CGSize scale = CGSizeMake(parentScale.width * ownScale.width, parentScale.height * ownScale.height);
     CGFloat evenScale = MIN(scale.width, scale.height);
+    // a text drawn in no color is not seen, and a player would draw it in a color of its own
+    if (kind == CLYSRKindText && textColor && !CountlySRColor(textColor, traits, 1).length)
+    {
+        text = nil;
+        font = nil;
+        flags &= ~CLYSRFlagMasked;
+    }
+
     // a text with no alignment of its own is on the side the screen starts on
     if (font && alignment == NSTextAlignmentNatural && [self startsRight:view])
         alignment = NSTextAlignmentRight;
@@ -2132,6 +2151,13 @@ static NSString* CountlySRShadow(CALayer *layer)
     }
     else
     {
+        // a video is often put in a view as a layer, which no view stands for
+        for (CALayer* sublayer in children ? @[] : view.layer.sublayers)
+        {
+            if ([self isMediaLayer:sublayer])
+                [self visitLayer:sublayer parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
+        }
+
         for (UIView* child in children ?: view.subviews)
             [self visit:child parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
     }
@@ -2151,6 +2177,31 @@ static NSString* CountlySRShadow(CALayer *layer)
     _scale = parentScale;
     _holderSize = parentHolderSize;
     _holderPixels = parentHolderPixels;
+}
+
+/// Whether a layer that is no view's own shows a video, a camera or a 3D scene.
+- (BOOL)isMediaLayer:(CALayer *)layer
+{
+    if ([layer.delegate isKindOfClass:UIView.class])
+        return NO;
+
+    for (Class mediaClass in _mediaLayerClasses)
+    {
+        if ([layer isKindOfClass:mediaClass])
+            return YES;
+    }
+
+    return NO;
+}
+
+/// The part of a video's layer the video fills, in the layer's own coordinates.
+- (CGRect)placeOfVideoIn:(CALayer *)layer
+{
+    if (![NSStringFromClass(layer.class) isEqualToString:@"AVPlayerLayer"])
+        return layer.bounds;
+
+    CGRect video = CGRectIntersection([[layer valueForKey:@"videoRect"] CGRectValue], layer.bounds);
+    return CGRectIsEmpty(video) ? layer.bounds : video;
 }
 
 /// Reads the layers inside a layer, in the order they are drawn: the layer of a view as that view, any other as a layer.
@@ -2200,6 +2251,15 @@ static NSString* CountlySRShadow(CALayer *layer)
 
     NSString* backgroundColor = CountlySRColor(background, nil, 1);
     CGRect nodeFrame = frame;
+    if (!leaf && [self isMediaLayer:layer])
+    {
+        kind = CLYSRKindMedia;
+        leaf = YES;
+        CGRect video = [self placeOfVideoIn:layer];
+        nodeFrame = CGRectMake(frame.origin.x + (video.origin.x - bounds.origin.x) * ownScale.width, frame.origin.y + (video.origin.y - bounds.origin.y) * ownScale.height,
+            video.size.width * ownScale.width, video.size.height * ownScale.height);
+    }
+
     if (!backgroundColor.length && !leaf)
     {
         // a shape is painted where its path is, which need not be the whole layer

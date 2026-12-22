@@ -496,13 +496,21 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         let chart = Chart(frame: CGRect(x: 10, y: 10, width: 200, height: 100))
         chart.backgroundColor = .clear
         let empty = UILabel(frame: CGRect(x: 10, y: 200, width: 200, height: 20))
+        final class PayButton: UIButton {}
+        let pay = PayButton(frame: CGRect(x: 10, y: 240, width: 200, height: 44))
+        pay.layer.contents = image(.black, CGSize(width: 200, height: 44)).cgImage
+        let hidden = UIView(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
+        hidden.isHidden = true
+        pay.addSubview(hidden)
+        let plain = PayButton(frame: CGRect(x: 10, y: 300, width: 200, height: 44))
         chart.layer.displayIfNeeded()
-        let read = try read([chart, empty])
+        let read = try read([chart, empty, pay, plain])
 
         chart.layer.displayIfNeeded()
         let drawn = try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000))
 
-        XCTAssertEqual(nodes(drawn, kind: 4).map { $0[0] as? Int }, [read.recorder.nodeID(for: chart)])
+        XCTAssertEqual(nodes(drawn, kind: 4).map { $0[0] as? Int }, [read.recorder.nodeID(for: chart), read.recorder.nodeID(for: pay)])
+        XCTAssertEqual(nodes(drawn, kind: 2).map { $0[0] as? Int }, [read.recorder.nodeID(for: plain)])
     }
 
     func test_recorder_aFieldKeepsTheViewsBesideItsTextAndHidesWhatTheySay() throws {
@@ -844,6 +852,33 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertEqual(box(inside(bar))?[0], 150)
     }
 
+    func test_recorder_aVideoInALayerOfAViewIsUnderTheViewsInsideIt() throws {
+        let holder = UIView(frame: CGRect(x: 10, y: 10, width: 300, height: 200))
+        let video = CAMetalLayer()
+        video.frame = CGRect(x: 0, y: 20, width: 300, height: 160)
+        holder.layer.addSublayer(video)
+        let title = UILabel(frame: CGRect(x: 20, y: 40, width: 100, height: 20))
+        title.text = "Title"
+        holder.addSubview(title)
+
+        let read = try read([holder])
+
+        let media = try XCTUnwrap(nodes(read.frame, kind: 5).first)
+        XCTAssertEqual(box(media), [10, 30, 300, 160])
+        let order = (read.frame[4] as? [[Any]])?.compactMap { $0[0] as? Int } ?? []
+        XCTAssertLessThan(try XCTUnwrap(order.firstIndex(of: media[0] as? Int ?? 0)), try XCTUnwrap(order.firstIndex(of: read.recorder.nodeID(for: title))))
+    }
+
+    func test_recorder_aTextInNoColorIsNotRead() throws {
+        let hidden = UILabel(frame: CGRect(x: 10, y: 10, width: 100, height: 20))
+        hidden.text = "Back"
+        hidden.textColor = .clear
+
+        let read = try read([hidden])
+
+        XCTAssertFalse("\(read.frame)".contains("Back"))
+    }
+
     func test_recorder_aSwitchIsItsTrackAndItsKnob() throws {
         let on = UISwitch(frame: CGRect(x: 10, y: 10, width: 0, height: 0))
         on.isOn = true
@@ -873,14 +908,19 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         let icon = Shape(frame: CGRect(x: 10, y: 10, width: 24, height: 24))
         (icon.layer as? CAShapeLayer)?.path = triangle.cgPath
         (icon.layer as? CAShapeLayer)?.fillColor = UIColor(red: 0, green: 0, blue: 1, alpha: 1).cgColor
+        let cross = UIBezierPath(rect: CGRect(x: 0, y: 9, width: 20, height: 2))
+        cross.append(UIBezierPath(rect: CGRect(x: 9, y: 0, width: 2, height: 20)))
+        let plus = Shape(frame: CGRect(x: 60, y: 10, width: 20, height: 20))
+        (plus.layer as? CAShapeLayer)?.path = cross.cgPath
         let row = UIView(frame: CGRect(x: 10, y: 60, width: 300, height: 44))
         row.backgroundColor = .white
         row.layer.cornerRadius = 10
         row.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
 
-        let read = try read([icon, row])
+        let read = try read([icon, plus, row])
 
         XCTAssertEqual(node(of: icon, read)?[2] as? Int, 4)
+        XCTAssertEqual(node(of: plus, read)?[2] as? Int, 4, "a cross is an icon and not a box")
         XCTAssertEqual((node(of: icon, read)?[7] as? [String])?[0], "rgba(0, 0, 255, 0.35)")
         XCTAssertEqual((node(of: row, read)?[7] as? [String])?[3], "10px 10px 0px 0px")
     }
