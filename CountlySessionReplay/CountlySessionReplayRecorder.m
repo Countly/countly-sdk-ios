@@ -70,6 +70,8 @@ static const char kCountlySRTextPlaceKey;
 static const CGFloat kCountlySRThinnestLine = 0.2;
 // an image up to this size, in points, is a color to stretch and not a picture
 static const CGFloat kCountlySRLargestFillImage = 4.0;
+// an image to stretch with a side longer than this, in pixels, is not looked through for its shape
+static const size_t kCountlySRLargestShapeImage = 256;
 // a free shape up to this size, in points, is an icon
 static const CGFloat kCountlySRLargestIcon = 48.0;
 
@@ -1211,8 +1213,9 @@ static NSString* CountlySRShadow(CALayer *layer)
 }
 
 /// The color an image fills its place with when it is not a picture: a tiny image, or the middle of one made to be
-/// stretched, which buttons and bubbles are drawn with. Nil for a picture.
-- (UIColor *)fillOfImage:(UIImage *)image radius:(CGFloat *)radius
+/// stretched, which buttons and bubbles are drawn with. Gives back how round it is and how far the color stays from the
+/// edges, where such an image often has a shadow. Nil for a picture.
+- (UIColor *)fillOfImage:(UIImage *)image radius:(CGFloat *)radius margins:(UIEdgeInsets *)margins
 {
     UIEdgeInsets caps = image.capInsets;
     BOOL isTiny = image.size.width <= kCountlySRLargestFillImage && image.size.height <= kCountlySRLargestFillImage;
@@ -1227,19 +1230,66 @@ static NSString* CountlySRShadow(CALayer *layer)
         CGFloat middleX = isStretched ? (caps.left + image.size.width - caps.right) / 2 * image.scale : across / 2;
         CGFloat middleY = isStretched ? (caps.top + image.size.height - caps.bottom) / 2 * image.scale : down / 2;
         UIColor* middle = [self colorOfImage:image.CGImage atX:MIN(middleX, across - 1) y:MIN(middleY, down - 1)];
-        UIColor* corner = isStretched ? [self colorOfImage:image.CGImage atX:0 y:0] : middle;
+        CGFloat around = 0;
+        UIEdgeInsets edges = UIEdgeInsetsZero;
+        if (isStretched && middle)
+            [self readShapeOfImage:image asOpaqueAs:CGColorGetAlpha(middle.CGColor) radius:&around margins:&edges];
+
         // a middle that is clear is an outline, which is not a color
-        known = middle && CGColorGetAlpha(middle.CGColor) > 0.05 ? @[middle, @(CGColorGetAlpha(corner.CGColor) < 0.5 ? MIN(caps.top, caps.left) : 0)] : @[];
+        known = middle && CGColorGetAlpha(middle.CGColor) > 0.05 ? @[middle, @(around), [NSValue valueWithUIEdgeInsets:edges]] : @[];
         [_imageFills setObject:known forKey:image];
     }
 
     if (!known.count)
         return nil;
 
-    if (radius && [known[1] doubleValue] > 0)
-        *radius = [known[1] doubleValue];
-
+    *radius = [known[1] doubleValue];
+    *margins = [known[2] UIEdgeInsetsValue];
     return known[0];
+}
+
+/// Finds the part of an image that is as opaque as its middle: how far it stays from the edges and how round it is.
+- (void)readShapeOfImage:(UIImage *)image asOpaqueAs:(CGFloat)alpha radius:(CGFloat *)radius margins:(UIEdgeInsets *)margins
+{
+    size_t across = CGImageGetWidth(image.CGImage), down = CGImageGetHeight(image.CGImage);
+    if (!across || !down || across > kCountlySRLargestShapeImage || down > kCountlySRLargestShapeImage)
+        return;
+
+    NSMutableData* data = [NSMutableData dataWithLength:across * down];
+    CGContextRef context = CGBitmapContextCreate(data.mutableBytes, across, down, 8, across, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
+    if (!context)
+        return;
+
+    CGContextDrawImage(context, CGRectMake(0, 0, across, down), image.CGImage);
+    CGContextRelease(context);
+
+    const uint8_t* pixels = data.bytes;
+    uint8_t opaque = (uint8_t)(alpha * 0.9 * 255);
+    size_t left = across, right = 0, top = down, bottom = 0;
+    for (size_t y = 0; y < down; y++)
+    {
+        for (size_t x = 0; x < across; x++)
+        {
+            if (pixels[y * across + x] < opaque)
+                continue;
+
+            left = MIN(left, x);
+            right = MAX(right, x);
+            top = MIN(top, y);
+            bottom = MAX(bottom, y);
+        }
+    }
+
+    if (left > right || top > bottom)
+        return;
+
+    // the color starts further along the diagonal the rounder the corner is
+    size_t side = MIN(right - left, bottom - top) + 1, start = 0;
+    while (start < side / 2 && pixels[(top + start) * across + left + start] < opaque)
+        start++;
+
+    *radius = MIN(start / (1 - M_SQRT1_2), side / 2.0) / image.scale;
+    *margins = UIEdgeInsetsMake(top / image.scale, left / image.scale, (down - 1 - bottom) / image.scale, (across - 1 - right) / image.scale);
 }
 
 /// The color of one pixel of an image, or nil when it can not be read.
@@ -1572,13 +1622,28 @@ static NSString* CountlySRShadow(CALayer *layer)
         UIImage* image = imageView.image;
         BOOL isTinted = image.isSymbolImage || image.renderingMode == UIImageRenderingModeAlwaysTemplate || (_tintingDepth && image.renderingMode == UIImageRenderingModeAutomatic);
         CGFloat fillRadius = 0;
-        UIColor* fill = [self fillOfImage:image radius:&fillRadius];
+        UIEdgeInsets margins = UIEdgeInsetsZero;
+        UIColor* fill = [self fillOfImage:image radius:&fillRadius margins:&margins];
         if (fill)
         {
             // an image that is one color to stretch is the color of the view
             kind = CLYSRKindSurface;
-            background = isTinted ? [imageView.tintColor colorWithAlphaComponent:CGColorGetAlpha(imageView.tintColor.CGColor) * CGColorGetAlpha(fill.CGColor)] : fill;
-            radius = MAX(radius, MIN(fillRadius, MIN(bounds.size.width, bounds.size.height) / 2));
+            if (isTinted)
+                fill = [imageView.tintColor colorWithAlphaComponent:CGColorGetAlpha(imageView.tintColor.CGColor) * CGColorGetAlpha(fill.CGColor)];
+
+            CGRect filled = UIEdgeInsetsInsetRect(bounds, margins);
+            fillRadius = MIN(fillRadius, MIN(filled.size.width, filled.size.height) / 2);
+            if (MAX(MAX(margins.left, margins.right), MAX(margins.top, margins.bottom)) < 1 || CGRectIsEmpty(filled) || filled.size.width < 0 || filled.size.height < 0)
+            {
+                background = fill;
+                radius = MAX(radius, fillRadius);
+            }
+            else
+            {
+                place = filled;
+                pictureColor = fill;
+                pictureRadius = fillRadius;
+            }
         }
         else
         {

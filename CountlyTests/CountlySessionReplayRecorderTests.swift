@@ -340,7 +340,7 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         let green = UIColor(red: 0, green: 1, blue: 0, alpha: 1)
         let tiny = UIImageView(image: image(green, CGSize(width: 1, height: 1)))
         tiny.frame = CGRect(x: 10, y: 10, width: 200, height: 40)
-        let bubble = UIImageView(image: image(green, CGSize(width: 40, height: 40), cornerRadius: 16)
+        let bubble = UIImageView(image: image(green, CGSize(width: 40, height: 40), cornerRadius: 8)
             .resizableImage(withCapInsets: UIEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)))
         bubble.frame = CGRect(x: 10, y: 60, width: 200, height: 60)
         let picture = UIImageView(image: image(green, CGSize(width: 40, height: 40)))
@@ -351,7 +351,8 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertEqual(node(of: tiny, read)?[2] as? Int, 0)
         XCTAssertEqual((node(of: tiny, read)?[7] as? [String])?[0], "rgb(0, 255, 0)")
         XCTAssertEqual((node(of: bubble, read)?[7] as? [String])?[0], "rgb(0, 255, 0)")
-        XCTAssertEqual((node(of: bubble, read)?[7] as? [String])?[3], "18px")
+        let bubbleRadius = Double(((node(of: bubble, read)?[7] as? [String])?[3] ?? "").replacingOccurrences(of: "px", with: "")) ?? 0
+        XCTAssertEqual(bubbleRadius, 8, accuracy: 1.5)
         XCTAssertEqual(node(of: picture, read)?[2] as? Int, 4, "a picture is a placeholder whatever is in it")
         XCTAssertEqual((node(of: picture, read)?[7] as? [String])?[0], "")
     }
@@ -597,6 +598,22 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
 
         XCTAssertEqual((node(of: plain, read)?[7] as? [String])?[2], "none")
         XCTAssertEqual((node(of: framed, read)?[7] as? [String])?[2], "")
+    }
+
+    func test_recorder_theKnobOfASliderIsRoundAndWithoutItsShadow() throws {
+        let slider = UISlider(frame: CGRect(x: 10, y: 10, width: 200, height: 31))
+        slider.value = 0.5
+
+        let read = try read([slider])
+
+        let white = (read.frame[4] as? [[Any]])?.filter { ($0[7] as? [String])?[0] == "rgb(255, 255, 255)" } ?? []
+        XCTAssertEqual(white.count, 1)
+        let knob = try XCTUnwrap(box(white.first))
+        XCTAssertEqual(Double(knob[2]), 28, accuracy: 4)
+        XCTAssertEqual(Double(knob[3]), 28, accuracy: 4)
+        let radius = Double(((white.first?[7] as? [String])?[3] ?? "").replacingOccurrences(of: "px", with: "")) ?? 0
+        XCTAssertGreaterThan(radius, 10)
+        XCTAssertEqual(nodes(read.frame, kind: 4).count, 0)
     }
 
     func test_recorder_aSwitchIsItsTrackAndItsKnob() throws {
