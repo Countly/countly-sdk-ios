@@ -368,18 +368,54 @@ class CountlyAIValuesTests: XCTestCase {
         XCTAssertEqual(["cost_input": 0, "cost_output": 8, "cost_total": 8], unknown.fields() as NSDictionary)
     }
 
-    /// The price table has the 47 models of the other Countly SDKs.
-    func test_thePriceTable_hasTheModelsOfTheOtherSDKs() throws {
+    /// The price list holds the 134 models of every Countly SDK, each under the name a lookup reads.
+    func test_thePriceList_hasEveryModelUnderTheNameALookupReads() {
         let prices = CountlyAICost.prices()
-        XCTAssertEqual(47, prices.count)
-        let flash = try XCTUnwrap(prices["gemini-2.5-flash"])
-        XCTAssertEqual([0.3, 2.5, 0.03, 2.5], [flash.inputPerMillion, flash.outputPerMillion, flash.cacheReadPerMillion, flash.reasoningPerMillion].map { $0?.doubleValue ?? -1 })
-        XCTAssertNil(flash.cacheWritePerMillion)
-        let command = try XCTUnwrap(prices["command-a-03-2025"])
-        XCTAssertEqual(2.5, command.inputPerMillion?.doubleValue)
-        XCTAssertNil(command.cacheReadPerMillion)
-        let haiku = try XCTUnwrap(prices["claude-3-haiku-20240307"])
-        XCTAssertEqual([0.25, 1.25, 0.03, 0.3], [haiku.inputPerMillion, haiku.outputPerMillion, haiku.cacheReadPerMillion, haiku.cacheWritePerMillion].map { $0?.doubleValue ?? -1 })
+        XCTAssertEqual(134, prices.count)
+        XCTAssertEqual([], prices.keys.filter { CountlyAIUtils.normalizedModelKey($0) != $0 })
+    }
+
+    /// A current model has the rates of its vendor: input, output, cache read, cache write and reasoning.
+    func test_aCurrentModel_hasItsListedPrice() {
+        let cases: [(String, [Double?])] = [
+            ("gpt-6.2-sol", [2, 10, 0.1, 2.5, nil]), ("gpt-5.6", [5, 30, 0.5, 6.25, nil]), ("o1-pro", [150, 600, nil, nil, nil]),
+            ("gpt-4-0613", [30, 60, nil, nil, nil]), ("gpt-4-0125-preview", [10, 30, nil, nil, nil]), ("claude-opus-5-6", [4, 20, 0.2, 5, nil]),
+            ("claude-opus-5-6-20261201", [4, 20, 0.2, 5, nil]), ("us.anthropic.claude-haiku-5-5-v1:0", [0.1, 0.5, 0.01, 0.125, nil]),
+            ("gemini-4-carbon", [4, 20, 0.2, nil, 20]), ("gemini/gemini-3.8-flash", [0.75, 3.75, 0.075, nil, 3.75]),
+            ("command-r-plus-08-2024", [2.5, 10, nil, nil, nil]), ("command-a-03-2025", [2.5, 10, nil, nil, nil]),
+            ("gemini-2.5-flash", [0.3, 2.5, 0.03, nil, 2.5]), ("claude-3-haiku-20240307", [0.25, 1.25, 0.03, 0.3, nil]),
+        ]
+        for (model, expected) in cases {
+            let price = CountlyAICost.price(ofModel: model, overrides: [])
+            XCTAssertEqual(expected, [price?.inputPerMillion, price?.outputPerMillion, price?.cacheReadPerMillion, price?.cacheWritePerMillion, price?.reasoningPerMillion].map { $0?.doubleValue }, model)
+        }
+    }
+
+    /// A model that is not listed yet is not priced as the one before it.
+    func test_aModelThatIsNotListedYet_isNotPricedAsTheOneBeforeIt() {
+        for model in ["claude-opus-5-7", "claude-fable-5-3", "gpt-5.7", "gpt-6-sol-2", "gpt-4-32k", "jp.anthropic.claude-opus-5-6-v1:0"] {
+            XCTAssertNil(rates(model), model)
+        }
+    }
+
+    /// The first gpt-4o costs more than the versions after it.
+    func test_theFirstGPT4o_hasItsOwnPrice() {
+        let usage = CountlyAIUsage(input: 1_000_000, output: 1_000_000)
+        usage.cacheRead = 400_000
+        for model in ["gpt-4o-2024-05-13", "azure/gpt-4o-2024-05-13"] {
+            let cost = CountlyAICost.cost(ofModel: model, usage: CountlyAIUtils.splitUsage(usage), overrides: [])
+            assertCosts(["cost_input": 3, "cost_cache_read": 2, "cost_output": 15, "cost_total": 20], cost.fields())
+        }
+    }
+
+    /// Cached input costs the input rate where the vendor gives no discount.
+    func test_cachedInput_costsTheInputRateWhereTheVendorGivesNoDiscount() {
+        let usage = CountlyAIUsage(input: 1_000_000, output: 0)
+        usage.cacheRead = 1_000_000
+        for model in ["gpt-5.4-pro", "gpt-5.5-pro"] {
+            let cost = CountlyAICost.cost(ofModel: model, usage: CountlyAIUtils.splitUsage(usage), overrides: [])
+            assertCosts(["cost_input": 0, "cost_cache_read": 30, "cost_output": 0, "cost_total": 30], cost.fields())
+        }
     }
 
     /// Cost parts bill each token once.
