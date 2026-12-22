@@ -1531,7 +1531,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         *lineHeight = pitch;
         // a player's font can run a little wider, and would break the lines of a longer text earlier
         CGFloat play = lines > 1 ? drawn.size.width * 0.04 : 1;
-        CGFloat start = label.textAlignment == NSTextAlignmentRight ? drawn.origin.x - play : label.textAlignment == NSTextAlignmentCenter ? drawn.origin.x - play / 2 : drawn.origin.x;
+        CGFloat start = label.textAlignment == NSTextAlignmentRight || (label.textAlignment == NSTextAlignmentNatural && [self startsRight:label]) ? drawn.origin.x - play : label.textAlignment == NSTextAlignmentCenter ? drawn.origin.x - play / 2 : drawn.origin.x;
         return CGRectMake(start, CGRectGetMidY(drawn) - lines * height / 2, drawn.size.width + play, lines * height);
     }
 
@@ -1770,7 +1770,7 @@ static NSString* CountlySRShadow(CALayer *layer)
     {
         // its track in the color of its state, with the knob on the side it is on
         UISwitch* control = (UISwitch *)view;
-        BOOL startsRight = control.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+        BOOL startsRight = [self startsRight:control];
         CGFloat knob = MAX(0, bounds.size.height - 4);
         flags |= CLYSRFlagField;
         if (control.isOn)
@@ -1793,6 +1793,8 @@ static NSString* CountlySRShadow(CALayer *layer)
         pictureRadius = radius;
         CGFloat progress = MAX(0, MIN(1, progressView.progress));
         place.size.width = bounds.size.width * progress;
+        if ([self startsRight:view])
+            place.origin.x = CGRectGetMaxX(bounds) - place.size.width;
     }
     else if ([view isKindOfClass:UIPickerView.class] || [view isKindOfClass:UIDatePicker.class])
     {
@@ -2018,6 +2020,11 @@ static NSString* CountlySRShadow(CALayer *layer)
     CGSize holderSize = _holderSize, holderPixels = _holderPixels;
     CGSize scale = CGSizeMake(parentScale.width * ownScale.width, parentScale.height * ownScale.height);
     CGFloat evenScale = MIN(scale.width, scale.height);
+    // a text with no alignment of its own is on the side the screen starts on
+    if (font && alignment == NSTextAlignmentNatural && [self startsRight:view])
+        alignment = NSTextAlignmentRight;
+
+    NSString* direction = font && text.length && [self runsFromRight:text] ? @"rtl" : @"";
     NSArray* textStyle = font ? @[
         CountlySRPixels(font.pointSize * evenScale), [self weightOfFont:font], [self familyOfFont:font], [self alignmentName:alignment],
         CountlySRPixels((lineHeight > 0 ? lineHeight : font.lineHeight) * evenScale),
@@ -2043,12 +2050,7 @@ static NSString* CountlySRShadow(CALayer *layer)
             shadow,
             hasContent ? @"" : textStyle[4],
         ];
-        if (padding)
-            style = [style arrayByAddingObjectsFromArray:@[isItalic ? @"italic" : @"", @"", @"", padding]];
-        else if (isItalic && !hasContent)
-            style = [style arrayByAddingObject:@"italic"];
-        else if (isBlur)
-            style = [style arrayByAddingObjectsFromArray:@[@"", @"", @"", @"", @"", @"blur(20px)"]];
+        style = [style arrayByAddingObjectsFromArray:[self laterFields:@[isItalic && !hasContent ? @"italic" : @"", hasContent ? @"" : direction, @"", padding ?: @"", @"", isBlur ? @"blur(20px)" : @""]]];
 
         nodeID = [self nodeIDForObject:view].integerValue;
         CGRect nodeBox = [self placeOnScreenOf:CGRectOffset(nodeFrame, offset.x, offset.y)];
@@ -2080,8 +2082,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         {
             NSArray* contentStyle = @[CountlySRColor(pictureColor, traits, 1), color, @"", pictureRadius > 0 ? CountlySRPixels(pictureRadius * evenScale) : @"",
                 textStyle[0], textStyle[1], textStyle[2], textStyle[3], @"1", @"", textStyle[4]];
-            if (isItalic)
-                contentStyle = [contentStyle arrayByAddingObject:@"italic"];
+            contentStyle = [contentStyle arrayByAddingObjectsFromArray:[self laterFields:@[isItalic ? @"italic" : @"", direction]]];
 
             CGRect contentBox = [self placeOnScreenOf:CGRectOffset(place, -box.origin.x, -box.origin.y)];
             [scene addObject:@[[self nodeIDForObject:[self contentKeyOfView:view]], @(nodeID), @(contentKind),
@@ -2311,7 +2312,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     CGFloat width = control.bounds.size.width / count;
     BOOL dark = control.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
     NSArray* style = @[dark ? @"rgb(99, 99, 102)" : @"rgb(255, 255, 255)", @"", @"", @"7px", @"", @"", @"", @"", @"1", @"0px 1px 3px rgba(0, 0, 0, 0.12)", @""];
-    CGRect box = [self placeOnScreenOf:CGRectMake(selected * width + 2, 2, width - 4, control.bounds.size.height - 4)];
+    NSInteger position = [self startsRight:control] ? count - 1 - selected : selected;
+    CGRect box = [self placeOnScreenOf:CGRectMake(position * width + 2, 2, width - 4, control.bounds.size.height - 4)];
     [scene addObject:@[[self nodeIDForObject:key], @(parentID), @(CLYSRKindSurface), @(box.origin.x), @(box.origin.y), @(box.size.width), @(box.size.height), style, NSNull.null, @0]];
 }
 
@@ -2346,6 +2348,33 @@ static NSString* CountlySRShadow(CALayer *layer)
         return @"serif";
 
     return @"system-ui";
+}
+
+/// Whether a view lays out what is inside it from right to left.
+- (BOOL)startsRight:(UIView *)view
+{
+    return view.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+}
+
+/// Whether a text runs from right to left, as its first letter does.
+- (BOOL)runsFromRight:(NSString *)text
+{
+    NSRange letter = [text rangeOfCharacterFromSet:NSCharacterSet.letterCharacterSet];
+    if (letter.location == NSNotFound)
+        return NO;
+
+    unichar first = [text characterAtIndex:letter.location];
+    return (first >= 0x0590 && first <= 0x08FF) || (first >= 0xFB1D && first <= 0xFDFF) || (first >= 0xFE70 && first <= 0xFEFF);
+}
+
+/// The style fields that came after the first ones, without the empty ones at the end.
+- (NSArray<NSString *> *)laterFields:(NSArray<NSString *> *)fields
+{
+    NSUInteger count = fields.count;
+    while (count && !fields[count - 1].length)
+        count--;
+
+    return [fields subarrayWithRange:NSMakeRange(0, count)];
 }
 
 /// The CSS name of a text alignment.

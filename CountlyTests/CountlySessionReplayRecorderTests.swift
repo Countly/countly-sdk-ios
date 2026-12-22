@@ -812,6 +812,38 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertGreaterThan(inside?[6] as? Int ?? 0, 300)
     }
 
+    func test_recorder_aScreenThatStartsOnTheRightIsReadFromTheRight() throws {
+        let label = UILabel(frame: CGRect(x: 10, y: 10, width: 300, height: 20))
+        label.text = "Text"
+        let left = UILabel(frame: CGRect(x: 10, y: 40, width: 300, height: 20))
+        left.text = "Text"
+        left.textAlignment = .left
+        let arabic = UILabel(frame: CGRect(x: 10, y: 70, width: 300, height: 20))
+        arabic.text = "\u{0645}\u{0631}\u{062D}\u{0628}\u{0627} 2"
+        let field = UITextField(frame: CGRect(x: 10, y: 100, width: 300, height: 30))
+        field.placeholder = "Hint"
+        let segments = UISegmentedControl(items: ["One", "Two", "Three"])
+        segments.frame = CGRect(x: 10, y: 140, width: 300, height: 32)
+        segments.selectedSegmentIndex = 0
+        let bar = UIProgressView(frame: CGRect(x: 10, y: 200, width: 200, height: 4))
+        bar.progress = 0.25
+        let views: [UIView] = [label, left, arabic, field, segments, bar]
+        views.forEach { $0.semanticContentAttribute = .forceRightToLeft }
+
+        let read = try read(views)
+        let style = { (view: UIView) in self.node(of: view, read)?[7] as? [String] }
+
+        XCTAssertEqual(style(label)?[7], "right")
+        XCTAssertEqual(style(label)?.count, 11, "a text of Latin letters still runs from left to right")
+        XCTAssertEqual(style(left)?[7], "left", "an alignment the app chose stays")
+        XCTAssertEqual(style(arabic)?[7], "right")
+        XCTAssertEqual(style(arabic)?.last, "rtl")
+        XCTAssertEqual(style(field)?[7], "right")
+        let inside = { (view: UIView) in (read.frame[4] as? [[Any]])?.first { $0[1] as? Int == read.recorder.nodeID(for: view) } }
+        XCTAssertEqual(box(inside(segments))?[0], 202)
+        XCTAssertEqual(box(inside(bar))?[0], 150)
+    }
+
     func test_recorder_aSwitchIsItsTrackAndItsKnob() throws {
         let on = UISwitch(frame: CGRect(x: 10, y: 10, width: 0, height: 0))
         on.isOn = true
