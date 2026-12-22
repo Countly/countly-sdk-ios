@@ -36,8 +36,9 @@ jobs:
         shell: python
         env:
           RELEASE_BODY: ${{ github.event.release.body }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          import os, re, secrets
+          import os, re, secrets, subprocess
 
           # Slack caps a message text block at 3000 characters; the rest is room for the Slack workflow's own text.
           SLACK_LIMIT = 2800
@@ -57,14 +58,24 @@ jobs:
               return "\n".join(kept).rstrip() + "\n" + tail
 
 
-          tag = os.environ["TAG"]
-          with open("CHANGELOG.md", encoding="utf-8") as handle:
-              changelog = handle.read().replace("\r\n", "\n")
+          def release_body(tag):
+              """The text of the tag's GitHub release. Only a release event carries it, so a manual run asks GitHub."""
+              if os.environ["GITHUB_EVENT_NAME"] == "release":
+                  return os.environ["RELEASE_BODY"]
+              command = ["gh", "release", "view", tag, "--repo", os.environ["GITHUB_REPOSITORY"], "--json", "body", "--jq", ".body"]
+              return subprocess.run(command, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
+
+
+          tag = os.environ["TAG"].strip()
+          changelog = ""
+          if os.path.exists("CHANGELOG.md"):
+              with open("CHANGELOG.md", encoding="utf-8") as handle:
+                  changelog = handle.read().replace("\r\n", "\n")
           match = re.search(rf"^## {re.escape(tag)}[ \t]*$(.*?)(?=^## |\Z)", changelog, re.MULTILINE | re.DOTALL)
           notes = match.group(1).strip() if match else ""
           if not notes:
               print(f'::warning::CHANGELOG.md has no "## {tag}" section, sending the release body instead.')
-              notes = os.environ.get("RELEASE_BODY", "").replace("\r\n", "\n").strip()
+              notes = release_body(tag).replace("\r\n", "\n").strip()
           values = {"body": notes, "slack_body": clip(notes, SLACK_LIMIT, f"...\nFull changelog: {os.environ['CHANGELOG_URL']}")}
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
               for key, value in values.items():
