@@ -735,6 +735,51 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertEqual(box(inside), [10, 10, 20, 20])
     }
 
+    func test_recorder_viewsBesideEachOtherKeepTheSpaceBetweenThem() throws {
+        let width = (240.0 - 2) / 3
+        let buttons = (0..<3).map { index -> UIView in
+            let view = UIView(frame: CGRect(x: CGFloat(index) * (width + 1), y: 0, width: width, height: 40))
+            view.backgroundColor = .white
+            return view
+        }
+
+        let read = try read(buttons)
+
+        let places = buttons.compactMap { box(node(of: $0, read)) }
+        XCTAssertEqual(places.count, 3)
+        XCTAssertEqual(places[1][0] - (places[0][0] + places[0][2]), 1)
+        XCTAssertEqual(places[2][0] - (places[1][0] + places[1][2]), 1)
+        XCTAssertEqual(places[2][0] + places[2][2], 240)
+    }
+
+    func test_recorder_aLineAtTheEndOfARowIsInTheRowAndAShadowImageCoversNothing() throws {
+        let row = UIView(frame: CGRect(x: 0, y: 0, width: 300, height: 43.67))
+        row.clipsToBounds = true
+        let line = UIView(frame: CGRect(x: 20, y: 43.67 - 1.0 / 3, width: 280, height: 1.0 / 3))
+        line.backgroundColor = .gray
+        row.addSubview(line)
+        let ring = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { _ in
+            UIColor.black.setStroke()
+            UIBezierPath(rect: CGRect(x: 1, y: 1, width: 38, height: 38)).stroke()
+        }
+        let shadow = UIImageView(image: ring.resizableImage(withCapInsets: UIEdgeInsets(top: 19, left: 19, bottom: 19, right: 19)))
+        shadow.frame = CGRect(x: 0, y: 100, width: 300, height: 300)
+
+        let read = try read([row, shadow])
+
+        XCTAssertEqual(box(node(of: line, read)), [20, 43, 280, 1])
+        XCTAssertEqual(box(node(of: row, read))?[3], 44)
+        XCTAssertEqual(nodes(read.frame, kind: 4).count, 0)
+
+        // the row now starts so that it is a pixel lower than it is high, and its line moves up with its end
+        row.frame.origin.y = 0.67
+        row.frame.size.height = 43.33
+        line.frame.origin.y = 43
+        let moved = (read.recorder, try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000)))
+        XCTAssertEqual(box(node(of: row, moved)), [0, 1, 300, 43])
+        XCTAssertEqual(box(node(of: line, moved)), [20, 42, 280, 1])
+    }
+
     func test_recorder_aSwitchIsItsTrackAndItsKnob() throws {
         let on = UISwitch(frame: CGRect(x: 10, y: 10, width: 0, height: 0))
         on.isOn = true
