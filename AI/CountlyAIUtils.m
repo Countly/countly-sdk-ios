@@ -4,6 +4,7 @@
 //
 // Please visit www.count.ly for more information.
 
+#import "CountlyCommon.h"
 #import "CountlyAIUtils.h"
 #import <xlocale.h>
 
@@ -455,8 +456,8 @@ static const NSUInteger kCountlyAIJSONDigits = 100;
     if (![text hasPrefix:@"{"] && ![text hasPrefix:@"["])
         return NO;
 
-    NSData* data = [text dataUsingEncoding:NSUTF8StringEncoding];
-    id parsed = data && [self isWithinJSONLimits:data] ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    NSData* data = [text cly_dataUTF8];
+    id parsed = [self isWithinJSONLimits:data] ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
     return [parsed isKindOfClass:NSDictionary.class] || [parsed isKindOfClass:NSArray.class];
 }
 
@@ -482,8 +483,11 @@ static const NSUInteger kCountlyAIJSONDigits = 100;
 /// An immutable copy of a JSON value that is nested at most so many levels deep, or nil for any other value.
 + (id)frozenJSONValueOf:(id)value levels:(NSUInteger)levels
 {
-    if ([value isKindOfClass:NSString.class] || [value isKindOfClass:NSNull.class])
-        return [value copy];
+    if ([value isKindOfClass:NSString.class])
+        return [[value cly_wholeCharacters] copy];
+
+    if ([value isKindOfClass:NSNull.class])
+        return value;
 
     if ([value isKindOfClass:NSNumber.class])
         return isfinite([value doubleValue]) ? value : nil;
@@ -515,7 +519,7 @@ static const NSUInteger kCountlyAIJSONDigits = 100;
             if (!frozen)
                 return nil;
 
-            fields[key] = frozen;
+            fields[[key cly_wholeCharacters]] = frozen;
         }
         return fields.copy;
     }

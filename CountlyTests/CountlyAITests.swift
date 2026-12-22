@@ -1191,6 +1191,45 @@ class CountlyAITests: CountlyAITestCase {
         assertSegmentation(["prompt_id": "run-1", "parent_event_key": "run", "rating": "scorer", "rating_kind": "other"], withoutEnvelope(try at(byKey(events, Self.feedback), 0)))
     }
 
+    /// Half of a character, which JSON can not hold, is replaced in every text of a call and a rating, also inside argument
+    /// values and metadata, and loses nothing.
+    func test_halfACharacter_isReplacedInEveryTextOfACall() throws {
+        startSDK(level: 2)
+        let half = TestUtils.halfCharacter
+        let whole = "a\u{FFFD}b"
+        let tool = CountlyAIToolCall(name: half)
+        tool.callID = half
+        tool.arguments = ["text": half, "nested": [half: [half]]]
+        let interaction = CountlyAIInteraction()
+        interaction.model = half
+        interaction.runID = half
+        interaction.threadID = half
+        interaction.status = .error
+        interaction.error = half
+        interaction.textInput = half
+        interaction.textOutput = NSString(format: " {\"text\": \"%@\"} ", half as NSString) as String
+        interaction.providerMetadata = [half: [half]]
+        interaction.tools = [tool]
+
+        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+        let rating = CountlyAIFeedback(promptID: half, rating: .thumbsUp)
+        rating.comment = half
+        ai.recordFeedback(rating)
+
+        let events = try sentEvents()
+        XCTAssertEqual([Self.interaction, Self.toolUsed, Self.parameter, Self.parameter, Self.feedback], keys(events))
+        let call = try at(byKey(events, Self.interaction), 0)
+        XCTAssertEqual([whole, whole, whole, whole, whole], ["model", "run_id", "thread_id", "error", "text_input_preview"].map { call[$0] as? String })
+        XCTAssertEqual("{\"text\": \"a\u{FFFD}b\"}", call["text_output_preview"] as? String)
+        XCTAssertEqual([whole: [whole]] as NSDictionary, call["provider_metadata"] as? NSDictionary)
+        XCTAssertEqual(info.eventID, call["event_id"] as? String)
+        let used = try at(byKey(events, Self.toolUsed), 0)
+        XCTAssertEqual([whole, whole], ["tool_name", "call_id"].map { used[$0] as? String })
+        XCTAssertEqual(["{\"a\u{FFFD}b\":[\"a\u{FFFD}b\"]}", whole], byKey(events, Self.parameter).map { $0["param_value"] as? String })
+        let rated = try at(byKey(events, Self.feedback), 0)
+        XCTAssertEqual([whole, whole], ["prompt_id", "comment"].map { rated[$0] as? String })
+    }
+
     /// Values out of range are left out with one log code each: a request setting that is not finite, a tool of a type that
     /// is not known, a tool status a tool can not have, an argument that can not be written as JSON.
     func test_valuesOutOfRange_areLeftOutWithOneWarningEach() throws {

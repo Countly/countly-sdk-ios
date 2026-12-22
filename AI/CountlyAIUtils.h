@@ -147,7 +147,7 @@ extern NSString* const kCountlyAITruncationMarker;
 + (BOOL)isJSONValue:(nullable id)value;
 
 /**
- * An immutable copy of a value JSON can hold, nested values included, so a later change by the app does not reach it. A value nested deeper than 100 levels counts as one JSON can not hold.
+ * An immutable copy of a value JSON can hold, nested values included, so a later change by the app does not reach it. A value nested deeper than 100 levels counts as one JSON can not hold, half of a character in its texts and keys is replaced.
  * @param value The value
  * @return The copy, or nil when JSON can not hold the value
  */
