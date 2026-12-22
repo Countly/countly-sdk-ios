@@ -12,6 +12,8 @@ NS_ASSUME_NONNULL_BEGIN
 /**
  * Times one model call, from @c startInteractionWithModel:provider: to an end or fail call, and records it then.
  * @discussion It measures on a clock that a change of the device time does not move, like the timed events. A timer ends once; its methods can be called from any thread.
+ *
+ * A call that is still open when the app closes, the SDK is halted or the device ID changes without merge is recorded then, as @c CLYAIStatusIncomplete. A timer that the app releases without ending it records nothing.
  */
 @interface CountlyAIInteractionTimer : NSObject
 

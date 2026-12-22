@@ -34,6 +34,15 @@ extern NSString* const kCountlyAIEventFeedback;
 
 @end
 
+@interface CountlyAIInteractionTimer ()
+
+/**
+ * Ends the timer and records its call as incomplete with what the timer knows; does nothing when the timer has ended.
+ */
+- (void)recordAsIncomplete;
+
+@end
+
 @interface CountlyAIModelPrice ()
 
 /// The model name the app set the price for, or nil for a price of the table.
@@ -120,6 +129,29 @@ extern NSString* const kCountlyAIEventFeedback;
  * @return The run ID
  */
 - (NSString *)runIDForNewCall:(NSString *)method;
+
+/**
+ * Keeps a timer in the list of the open ones until it ends or the app drops it.
+ * @param timer The timer that was started
+ */
+- (void)timerStarted:(CountlyAIInteractionTimer *)timer;
+
+/**
+ * Takes a timer out of the list of the open ones.
+ * @param timer The timer that has ended
+ */
+- (void)timerEnded:(CountlyAIInteractionTimer *)timer;
+
+/**
+ * The timers that the app started, still holds and has not ended, in no order.
+ */
+- (NSArray<CountlyAIInteractionTimer *> *)openTimers;
+
+/**
+ * Records the call of every open timer as incomplete.
+ * @discussion For the moments after which such a call can not be recorded any more: the SDK is halted, the app closes, or it changes to another user, who did not make the call.
+ */
+- (void)recordOpenTimers;
 
 /**
  * Records one model call and the tool events its level allows, then tells the prompt callback.

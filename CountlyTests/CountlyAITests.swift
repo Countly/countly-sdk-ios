@@ -930,6 +930,81 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual(w203 + 2, code("w203"))
     }
 
+    /// The calls that are still open when the SDK stops are recorded as incomplete, without an error, with what their timers
+    /// know until then, because nothing can be recorded after it. A call that ended or that the app dropped adds none.
+    func test_halt_recordsTheCallsThatAreStillOpen() throws {
+        startSDK(level: 2) { $0.ai().setRunIDProvider { "turn-1" } }
+        let answering = ai.startInteraction(model: "gpt-4o", provider: "Acme.Cloud")
+        answering.firstToken()
+        let waiting = ai.startInteraction(model: "gemini-2.5-flash", provider: nil)
+        XCTAssertNotNil(ai.startInteraction(model: "ended", provider: nil).end(usage: nil, status: .success))
+        autoreleasepool { _ = ai.startInteraction(model: "dropped", provider: nil) }
+
+        Countly.sharedInstance().halt(false)
+        startSDK()
+
+        let events = try sentEvents()
+        let open = byKey(events, Self.interaction).filter { $0["status"] as? String == "incomplete" }.sorted { ($0["model"] as? String ?? "") < ($1["model"] as? String ?? "") }
+        XCTAssertEqual(3, events.count)
+        XCTAssertEqual(["gemini-2.5-flash", "gpt-4o"], open.map { $0["model"] as? String })
+        XCTAssertEqual(["google", "acme"], open.map { $0["provider"] as? String })
+        XCTAssertEqual(["turn-1", "turn-1"], open.map { $0["run_id"] as? String })
+        XCTAssertEqual([false, true], open.map { $0.keys.contains("latency_ttft") })
+        for row in open {
+            XCTAssertNotNil(row["latency_total"])
+            XCTAssertNil(row["error"])
+            XCTAssertEqual("not_reported", row["usage_state"] as? String)
+        }
+        XCTAssertNil(answering.end(usage: nil, status: .success))
+        XCTAssertNil(waiting.fail(error: "late"))
+        XCTAssertEqual(3, try sentEvents().count)
+    }
+
+    /// Closing the app ends the open calls too, and stores them for the next start.
+    func test_termination_recordsTheCallsThatAreStillOpen() throws {
+        startSDK()
+        let open = ai.startInteraction(model: "gpt-4o", provider: nil)
+
+        Countly.sharedInstance().perform(NSSelectorFromString("applicationWillTerminate:"), with: Notification(name: Notification.Name("test")))
+
+        let rows = byKey(try sentEvents(), Self.interaction)
+        XCTAssertEqual(["incomplete"], rows.map { $0["status"] as? String })
+        XCTAssertNil(open.end(usage: nil, status: .success))
+    }
+
+    /// A call that is open when the app changes to another user belongs to the user who started it: it is recorded as incomplete
+    /// before the change, so no text of one user reaches the next. The same user with a new ID keeps the call open.
+    func test_changeOfTheUser_recordsTheOpenCallsForTheUserWhoStartedThem() throws {
+        startSDK { $0.deviceID = "user-1" }
+        let open = ai.startInteraction(model: "gpt-4o", provider: nil)
+
+        Countly.sharedInstance().changeDeviceID(withMerge: "user-1b")
+        XCTAssertEqual(0, try aiEvents().count + sentEvents().count)
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("user-2")
+        XCTAssertNil(open.end(usage: nil, status: .success))
+
+        let requests = (TestUtils.getCurrentRQ() ?? []).map { TestUtils.parseQueryString($0) }.filter { ($0["events"] as? String)?.contains(Self.interaction) == true }
+        XCTAssertEqual(["user-1b"], requests.map { $0["device_id"] as? String })
+        XCTAssertEqual(["incomplete"], byKey(try sentEvents(), Self.interaction).map { $0["status"] as? String })
+    }
+
+    /// The SDK keeps no timer alive, and forgets one that ended.
+    func test_timers_areForgottenWhenTheyEndOrTheAppDropsThem() throws {
+        startSDK()
+        let module = try XCTUnwrap(CountlyAIInternal.sharedInstance())
+        weak var dropped: CountlyAIInteractionTimer?
+        autoreleasepool {
+            let timer = ai.startInteraction(model: "gpt-4o", provider: nil)
+            dropped = timer
+        }
+        let open = ai.startInteraction(model: "gpt-4o", provider: nil)
+        let ended = ai.startInteraction(model: "gpt-4o", provider: nil)
+        XCTAssertNotNil(ended.end(usage: nil, status: .success))
+
+        XCTAssertNil(dropped)
+        XCTAssertEqual([open], module.openTimers())
+    }
+
     /// A timer of an SDK that was stopped since it started records nothing, also after the SDK was started again.
     func test_timer_afterHalt_recordsNothing() throws {
         startSDK()

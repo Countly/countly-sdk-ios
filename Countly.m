@@ -552,6 +552,8 @@ static dispatch_once_t onceToken;
 {
     CLY_LOG_D(@"%s the app will terminate, flushing events and saving the state synchronously", __FUNCTION__);
     
+    [CountlyAIInternal.sharedInstance recordOpenTimers];
+
     [CountlyHealthTracker.sharedInstance saveState];
     
     CountlyConnectionManager.sharedInstance.isTerminating = YES;
@@ -929,6 +931,9 @@ static dispatch_once_t onceToken;
     }
     else
     {
+        // an open model call belongs to the user who started it
+        [CountlyAIInternal.sharedInstance recordOpenTimers];
+
         [self suspend];
 
         [CountlyCommon.sharedInstance stopSdkLogGatheringForDeviceIDChange];
@@ -1671,6 +1676,9 @@ static dispatch_once_t onceToken;
 {
     CLY_LOG_I(@"%s halting the SDK, clearStorage: [%@]", __FUNCTION__, clearStorage ? @"YES" : @"NO");
 
+    // while everything still runs, because nothing can be recorded for an open model call later
+    [CountlyAIInternal.sharedInstance recordOpenTimers];
+
     // before any singleton goes: a log batch delivery or a connection test report landing in the middle of the
     // resets below would queue a request through a recreated connection manager that has no app key yet
     CountlyCommon.sharedInstance.hasFinishedInit = NO;
@@ -1681,7 +1689,7 @@ static dispatch_once_t onceToken;
     // which stopAllViews cannot do because it is gated on view tracking consent.
     [CountlyViewTrackingInternal.sharedInstance resetInstance];
 
-    // a timer started before the halt finds another module, or none, and records nothing
+    // a timer that ends after the halt finds another module, or none, and records nothing
     [CountlyAIInternal.sharedInstance resetInstance];
 
     // Reset health tracker state

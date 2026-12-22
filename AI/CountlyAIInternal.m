@@ -39,6 +39,9 @@ static const NSTimeInterval kCountlyAIFirstTimeOutOfRange = 253402300800;
 @end
 
 @interface CountlyAIInternal ()
+{
+    NSHashTable<CountlyAIInteractionTimer *>* _openTimers;
+}
 @property (nonatomic) NSInteger level;
 @property (nonatomic) NSInteger previewLength;
 @property (nonatomic) NSInteger paramLength;
@@ -69,6 +72,7 @@ static dispatch_once_t onceToken;
 {
     if (self = [super init])
     {
+        _openTimers = NSHashTable.weakObjectsHashTable;
         [self takeOptionsOf:CountlyAIConfig.new];
     }
 
@@ -249,6 +253,41 @@ static dispatch_once_t onceToken;
 {
     NSString* provided = self.runIDProvider ? [self rawText:self.runIDProvider() name:@"the answer of the run ID provider" method:method] : nil;
     return provided ?: [CountlyAIInternal newID];
+}
+
+- (void)timerStarted:(CountlyAIInteractionTimer *)timer
+{
+    @synchronized (_openTimers)
+    {
+        [_openTimers addObject:timer];
+    }
+}
+
+- (void)timerEnded:(CountlyAIInteractionTimer *)timer
+{
+    @synchronized (_openTimers)
+    {
+        [_openTimers removeObject:timer];
+    }
+}
+
+- (NSArray<CountlyAIInteractionTimer *> *)openTimers
+{
+    @synchronized (_openTimers)
+    {
+        return _openTimers.allObjects;
+    }
+}
+
+- (void)recordOpenTimers
+{
+    NSArray<CountlyAIInteractionTimer *>* timers = self.openTimers;
+    CLY_LOG_D(@"%s open timers: [%lu]", __FUNCTION__, (unsigned long)timers.count);
+    for (CountlyAIInteractionTimer* timer in timers)
+    {
+        [self timerEnded:timer];
+        [timer recordAsIncomplete];
+    }
 }
 
 /// Whether this module belongs to the running SDK, the consent for events is given and the server allows tracking.

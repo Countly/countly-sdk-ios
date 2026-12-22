@@ -32,6 +32,7 @@
         _provider = [provider copy];
         _runID = [[module runIDForNewCall:@"startInteraction"] copy];
         _startedAt = CountlyCommon.sharedInstance.monotonicTime;
+        [module timerStarted:self];
     }
 
     return self;
@@ -67,37 +68,57 @@
     return [self finish:interaction method:@"fail"];
 }
 
-/// Ends the timer once and records the call; the timer's values fill what the app's values leave unset.
+/// Ends the timer and records the call; the timer's values fill what the app's values leave unset.
 - (CountlyAIPromptInfo *)finish:(CountlyAIInteraction *)interaction method:(NSString *)method
 {
     CLY_LOG_I(@"%s %@, model: [%@]", __FUNCTION__, method, _model);
-    CountlyAITimerValues* measured = CountlyAITimerValues.new;
-    CountlyAIInternal* module;
-    @synchronized (self)
-    {
-        if (_ended)
-        {
-            [CountlyAIInternal warnTimerEndedTwice:method];
-            return nil;
-        }
-
-        _ended = YES;
-        NSTimeInterval now = CountlyCommon.sharedInstance.monotonicTime;
-        measured.model = _model;
-        measured.provider = _provider;
-        measured.runID = _runID;
-        measured.latencyMs = @((long long)((now - _startedAt) * 1000));
-        measured.timeToFirstTokenMs = _firstTokenAt != nil ? @((long long)((_firstTokenAt.doubleValue - _startedAt) * 1000)) : nil;
-        module = _module;
-    }
-
+    CountlyAIInternal* module = _module;
     if (!module || module != CountlyAIInternal.sharedInstance)
     {
         [CountlyAIInternal warnNotStarted:method];
         return nil;
     }
 
+    CountlyAITimerValues* measured = [self endAndMeasure];
+    if (!measured)
+    {
+        [CountlyAIInternal warnTimerEndedTwice:method];
+        return nil;
+    }
+
+    [module timerEnded:self];
     return [module recordInteraction:interaction method:method timer:measured];
+}
+
+- (void)recordAsIncomplete
+{
+    CountlyAITimerValues* measured = [self endAndMeasure];
+    if (!measured)
+        return;
+
+    CountlyAIInteraction* interaction = CountlyAIInteraction.new;
+    interaction.status = CLYAIStatusIncomplete;
+    [_module recordInteraction:interaction method:@"startInteraction" timer:measured];
+}
+
+/// Ends the timer and returns what it measured and was started with, or nil when it has ended before.
+- (CountlyAITimerValues *)endAndMeasure
+{
+    @synchronized (self)
+    {
+        if (_ended)
+            return nil;
+
+        _ended = YES;
+        NSTimeInterval now = CountlyCommon.sharedInstance.monotonicTime;
+        CountlyAITimerValues* measured = CountlyAITimerValues.new;
+        measured.model = _model;
+        measured.provider = _provider;
+        measured.runID = _runID;
+        measured.latencyMs = @((long long)((now - _startedAt) * 1000));
+        measured.timeToFirstTokenMs = _firstTokenAt != nil ? @((long long)((_firstTokenAt.doubleValue - _startedAt) * 1000)) : nil;
+        return measured;
+    }
 }
 
 @end
