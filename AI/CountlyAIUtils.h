@@ -125,6 +125,7 @@ extern NSString* const kCountlyAITruncationMarker;
 
 /**
  * The preview of a prompt or an answer: a JSON object or array trimmed, cut to the cap.
+ * @discussion JSON nested deeper than 100 levels or with a number of more than 100 digits is a plain text, because reading it could exhaust the stack or block the app.
  * @param value The prompt or answer
  * @param cap The most characters to keep
  * @return The preview, or nil when there is no text
@@ -141,12 +142,12 @@ extern NSString* const kCountlyAITruncationMarker;
 /**
  * Whether JSON can hold a value, nested values included.
  * @param value The value
- * @return YES for a string, a finite number, a boolean, null, or a dictionary or array of such values
+ * @return YES for a string, a finite number, a boolean, null, or a dictionary or array of such values nested at most 100 levels deep
  */
 + (BOOL)isJSONValue:(nullable id)value;
 
 /**
- * An immutable copy of a value JSON can hold, nested values included, so a later change by the app does not reach it.
+ * An immutable copy of a value JSON can hold, nested values included, so a later change by the app does not reach it. A value nested deeper than 100 levels counts as one JSON can not hold.
  * @param value The value
  * @return The copy, or nil when JSON can not hold the value
  */
@@ -167,7 +168,7 @@ extern NSString* const kCountlyAITruncationMarker;
 + (CountlyAIUsageSplit *)splitUsage:(nullable CountlyAIUsage *)usage;
 
 /**
- * A count as the events send it: a whole number without a fraction.
+ * A count as the events send it: a whole number without a fraction, at most the largest number JSON can hold.
  * @param value The count
  * @return The number
  */

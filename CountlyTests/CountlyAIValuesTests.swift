@@ -115,6 +115,29 @@ class CountlyAIValuesTests: XCTestCase {
         assertCut(" [1] x ", false, CountlyAIUtils.preview(of: " [1] x ", cap: 20))
     }
 
+    /// A preview reads a text as JSON up to 100 levels and numbers of 100 digits; beyond that it is plain text, which is not
+    /// trimmed. Brackets and digits inside the texts of the JSON do not count.
+    func test_previews_readJSONUpTo100LevelsAndNumbersOf100Digits() {
+        let cases: [(String, Bool)] = [
+            (String(repeating: "[", count: 100) + String(repeating: "]", count: 100), true),
+            (String(repeating: "[", count: 101) + String(repeating: "]", count: 101), false),
+            (String(repeating: "{\"a\":", count: 101) + "1" + String(repeating: "}", count: 101), false),
+            ("[" + String(repeating: "\"[{\",", count: 500) + "1]", true),
+            ("[" + String(repeating: "\"\\\"[[\",", count: 500) + "1]", true),
+            ("[" + String(repeating: "\"\\\\\",[],", count: 500) + "1]", true),
+            ("[" + String(repeating: "[],", count: 500) + "1]", true),
+            ("[" + String(repeating: "7", count: 100) + "]", true),
+            ("[" + String(repeating: "7", count: 101) + "]", false),
+            ("[-0." + String(repeating: "7", count: 100) + "]", false),
+            ("[" + String(repeating: "7", count: 60) + "," + String(repeating: "7", count: 60) + "]", true),
+            ("[\"" + String(repeating: "7", count: 5000) + "\"]", true),
+            (String(repeating: "[", count: 100_000), false),
+        ]
+        for (index, (text, isJSON)) in cases.enumerated() {
+            XCTAssertEqual(isJSON ? text : " \(text) ", CountlyAIUtils.preview(of: " \(text) ", cap: 200_000)?.text, "case \(index)")
+        }
+    }
+
     /// Tool argument values are sent as text: a string as it is, any other value as JSON, nothing for a value JSON can not
     /// hold.
     func test_toolArgumentValues_areSentAsJSONText() {
@@ -160,6 +183,20 @@ class CountlyAIValuesTests: XCTestCase {
         XCTAssertFalse(CountlyAIUtils.isJSONValue(Double.infinity))
         XCTAssertFalse(CountlyAIUtils.isJSONValue(["a": [Date()]]))
         XCTAssertFalse(CountlyAIUtils.isJSONValue(nil))
+    }
+
+    /// A value nested deeper than 100 levels is no JSON value, one that holds itself included.
+    func test_valuesNestedDeeperThan100Levels_areNoJSONValues() {
+        XCTAssertTrue(CountlyAIUtils.isJSONValue(nested(100)))
+        XCTAssertFalse(CountlyAIUtils.isJSONValue(nested(101)))
+        XCTAssertEqual(String(repeating: "[", count: 100) + String(repeating: "]", count: 100), CountlyAIUtils.paramText(of: nested(100)))
+        XCTAssertNil(CountlyAIUtils.paramText(of: nested(101)))
+
+        let list = NSMutableArray()
+        list.add(list)
+        XCTAssertFalse(CountlyAIUtils.isJSONValue(list))
+        XCTAssertNil(CountlyAIUtils.paramText(of: ["list": list]))
+        list.removeAllObjects()
     }
 
     /// Names with commas keep the list readable, because the server splits the list at commas.
@@ -556,6 +593,11 @@ class CountlyAIValuesTests: XCTestCase {
         let config = CountlyAIConfig()
         config.setModelPrice(price, forModel: model)
         return config
+    }
+
+    /// An empty array inside so many arrays, itself included.
+    private func nested(_ levels: Int) -> [Any] {
+        return (1..<levels).reduce([]) { value, _ in [value] }
     }
 
     /// Asserts a cut text and whether it was cut.

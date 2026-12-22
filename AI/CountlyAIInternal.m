@@ -601,7 +601,8 @@ static dispatch_once_t onceToken;
         return 0;
 
     double value = [index isKindOfClass:NSNumber.class] ? index.doubleValue : -1;
-    if (!isfinite(value) || value < 0 || value != floor(value))
+    // every double below this one fits into an integer, infinity and larger numbers do not
+    if (!(value >= 0 && value < (double)NSIntegerMax) || value != floor(value))
     {
         [self warn:method reason:@"generationIndex must be a whole number of at least 0, 0 is used" code:@"w750"];
         return 0;

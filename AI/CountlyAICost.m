@@ -19,6 +19,12 @@ static CountlyAIModelPrice* CountlyAIPrice(NSNumber* input, NSNumber* output, NS
     return price;
 }
 
+/// What so many tokens cost at a rate per 1,000,000 of them, at most the largest number JSON can hold.
+static NSNumber* CountlyAICostOf(double tokens, double rate)
+{
+    return @(MIN(tokens * rate / 1000000, DBL_MAX));
+}
+
 @interface CountlyAICostResult ()
 @property (nonatomic, copy) NSString *priced;
 @property (nonatomic, copy) NSDictionary<NSString *, NSNumber *> *parts;
@@ -295,16 +301,16 @@ static CountlyAIModelPrice* CountlyAIPrice(NSNumber* input, NSNumber* output, NS
     double reasoning = price.reasoningPerMillion != nil ? [usage part:@"reasoning"] : 0;
     // the table has no audio or image rates, so those input tokens are billed at the text rate
     double textRateInput = usage.fresh + [usage part:@"input_audio"] + [usage part:@"input_image"];
-    double perToken = 1000000;
     NSMutableDictionary<NSString *, NSNumber *>* parts = NSMutableDictionary.new;
-    parts[@"cost_input"] = @(textRateInput * input / perToken);
-    parts[@"cost_cache_read"] = @([usage part:@"cache_read"] * cacheReadRate / perToken);
-    parts[@"cost_cache_write"] = @([usage part:@"cache_write"] * cacheWriteRate / perToken);
+    parts[@"cost_input"] = CountlyAICostOf(textRateInput, input);
+    parts[@"cost_cache_read"] = CountlyAICostOf([usage part:@"cache_read"], cacheReadRate);
+    parts[@"cost_cache_write"] = CountlyAICostOf([usage part:@"cache_write"], cacheWriteRate);
     if (usage.output != nil)
-        parts[@"cost_output"] = @((usage.output.doubleValue - reasoning) * price.outputPerMillion.doubleValue / perToken);
-    parts[@"cost_reason"] = @(reasoning * reasoningRate / perToken);
-    parts[@"cost_cache_saved"] = @([usage part:@"cache_read"] * MAX(input - cacheReadRate, 0) / perToken);
-    parts[@"cost_total"] = @(parts[@"cost_input"].doubleValue + parts[@"cost_cache_read"].doubleValue + parts[@"cost_cache_write"].doubleValue + parts[@"cost_output"].doubleValue + parts[@"cost_reason"].doubleValue);
+        parts[@"cost_output"] = CountlyAICostOf(usage.output.doubleValue - reasoning, price.outputPerMillion.doubleValue);
+    parts[@"cost_reason"] = CountlyAICostOf(reasoning, reasoningRate);
+    parts[@"cost_cache_saved"] = CountlyAICostOf([usage part:@"cache_read"], MAX(input - cacheReadRate, 0));
+    double total = parts[@"cost_input"].doubleValue + parts[@"cost_cache_read"].doubleValue + parts[@"cost_cache_write"].doubleValue + parts[@"cost_output"].doubleValue + parts[@"cost_reason"].doubleValue;
+    parts[@"cost_total"] = @(MIN(total, DBL_MAX));
     double modality = [usage part:@"input_audio"] + [usage part:@"input_image"] + [usage part:@"output_audio"] + [usage part:@"output_image"];
     return [CountlyAICostResult resultWithPriced:modality > 0 ? @"priced_modality_approx" : @"priced" parts:parts];
 }

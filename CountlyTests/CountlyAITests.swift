@@ -85,6 +85,15 @@ class CountlyAITestCase: CountlyBaseTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
     }
 
+    /// The AI events of the request the SDK puts into its request queue when it sends the event queue.
+    func sentEvents() throws -> [[String: Any]] {
+        CountlyConnectionManager.sharedInstance()?.sendEvents()
+        let queries = (TestUtils.getCurrentRQ() ?? []).map { TestUtils.parseQueryString($0) }
+        return try queries.compactMap { $0["events"] as? String }.flatMap { text in
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[String: Any]])
+        }.filter { Self.aiKeys.contains($0["key"] as? String ?? "") }
+    }
+
     /// The AI events of the event queue, as the SDK writes them into a request.
     func aiEvents() throws -> [[String: Any]] {
         return try queuedEvents().filter { Self.aiKeys.contains($0["key"] as? String ?? "") }
@@ -941,6 +950,69 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual(["ok"], module.tags)
         XCTAssertTrue(module.prices.isEmpty)
         XCTAssertEqual(11, code("w121"))
+    }
+
+    /// A prompt, an answer or an argument that looks like JSON without being any never loses its call.
+    func test_textThatIsBrokenJSON_neverLosesItsCall() throws {
+        startSDK(level: 2) { $0.ai().setTextPreviewLength(10) }
+        let texts = [
+            String(repeating: "[", count: 100_000),
+            String(repeating: "[", count: 5000) + String(repeating: "]", count: 5000),
+            "[" + String(repeating: "7", count: 300_000) + "]",
+            "{\"a\": \"[[[\"" + String(repeating: ", \"b\": {", count: 50_000),
+        ]
+        for text in texts {
+            let interaction = CountlyAIInteraction()
+            interaction.model = "gpt-4o"
+            interaction.textInput = text
+            interaction.textOutput = text
+            let tool = CountlyAIToolCall(name: "search")
+            tool.arguments = ["q": text]
+            interaction.tools = [tool]
+            XCTAssertNotNil(ai.recordInteraction(interaction))
+        }
+
+        let events = try sentEvents()
+        let rows = byKey(events, Self.interaction)
+        let previews = texts.map { String($0.prefix(9)) + Self.marker }
+        XCTAssertEqual(previews, rows.map { $0["text_input_preview"] as? String })
+        XCTAssertEqual(previews, rows.map { $0["text_output_preview"] as? String })
+        XCTAssertEqual(texts.map { $0.count }, byKey(events, Self.parameter).map { $0["param_value_length"] as? Int })
+    }
+
+    /// Metadata nested deeper than 100 levels, token counts whose sums and costs are beyond the largest number and an index no
+    /// integer holds are left out or bounded, and the call is still sent.
+    func test_valuesTooDeepOrTooLargeForJSON_doNotLoseTheCall() throws {
+        startSDK(level: 2)
+        let w206 = code("w206")
+        let w750 = code("w750")
+        let nested = { (levels: Int) -> [Any] in (1..<levels).reduce([]) { value, _ in [value] } }
+        let interaction = CountlyAIInteraction()
+        interaction.model = "gpt-4o"
+        let usage = CountlyAIUsage()
+        usage.input = 1e308
+        usage.output = 1e308
+        interaction.usage = usage
+        interaction.generationIndex = 1e300
+        interaction.providerMetadata = ["whole": nested(100), "deep": nested(101), "deeper": nested(3000)]
+        let tool = CountlyAIToolCall(name: "search")
+        tool.arguments = ["deep": nested(3000), "q": "x"]
+        interaction.tools = [tool]
+
+        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+
+        let events = try sentEvents()
+        let row = try at(byKey(events, Self.interaction), 0)
+        XCTAssertEqual(info.eventID, row["event_id"] as? String)
+        XCTAssertEqual(["whole"], (row["provider_metadata"] as? [String: Any])?.keys.sorted())
+        XCTAssertEqual(0, row["generation_index"] as? Int)
+        XCTAssertEqual(0, info.generationIndex)
+        let largest = Double.greatestFiniteMagnitude
+        assertSegmentation(["usage_input": 1e308, "usage_input_fresh": 1e308, "usage_output": 1e308, "usage_total": largest, "usage_state": "reported"], only(row, "usage_"))
+        assertSegmentation(["cost_input": largest, "cost_output": largest, "cost_total": largest], costs(row))
+        XCTAssertEqual(["q"], byKey(events, Self.parameter).map { $0["param_name"] as? String })
+        XCTAssertEqual(w206 + 2, code("w206"))
+        XCTAssertEqual(w750 + 1, code("w750"))
     }
 
     /// While the server turns tracking off nothing is recorded, with one log code for each call.

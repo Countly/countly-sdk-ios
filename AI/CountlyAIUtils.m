@@ -13,6 +13,11 @@ NSString* const kCountlyAITruncationMarker = @"\u2026";
 
 static NSString* const kCountlyAINameComma = @"\uff0c";
 
+/// How deep a value or a JSON text may be nested, and how many digits a number in a JSON text may have.
+/// Reading or writing more can exhaust the stack or block the app.
+static const NSUInteger kCountlyAIJSONLevels = 100;
+static const NSUInteger kCountlyAIJSONDigits = 100;
+
 @implementation CountlyAICutText
 
 - (instancetype)initWithText:(NSString *)text truncated:(BOOL)truncated
@@ -406,14 +411,52 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
     return [CountlyAICutText.alloc initWithText:[kept stringByAppendingString:kCountlyAITruncationMarker] truncated:YES];
 }
 
-/// Whether the whole text is one JSON object or array.
+/// Whether a JSON text in UTF-8 is nested at most 100 levels deep and holds no number of more than 100 digits.
++ (BOOL)isWithinJSONLimits:(NSData *)json
+{
+    const char* bytes = json.bytes;
+    NSUInteger length = json.length;
+    NSUInteger levels = 0;
+    NSUInteger digits = 0;
+    BOOL inString = NO;
+    for (NSUInteger index = 0; index < length; index++)
+    {
+        char byte = bytes[index];
+        if (inString)
+        {
+            if (byte == '\\')
+                index++;
+            else if (byte == '"')
+                inString = NO;
+        }
+        else if (byte >= '0' && byte <= '9')
+        {
+            if (++digits > kCountlyAIJSONDigits)
+                return NO;
+        }
+        else if (byte != '.' && byte != 'e' && byte != 'E' && byte != '+' && byte != '-')
+        {
+            digits = 0;
+            if (byte == '"')
+                inString = YES;
+            else if ((byte == '[' || byte == '{') && ++levels > kCountlyAIJSONLevels)
+                return NO;
+            else if ((byte == ']' || byte == '}') && levels > 0)
+                levels--;
+        }
+    }
+
+    return YES;
+}
+
+/// Whether the whole text is one JSON object or array, nested at most 100 levels deep and without a number of more than 100 digits.
 + (BOOL)isJSONContainer:(NSString *)text
 {
     if (![text hasPrefix:@"{"] && ![text hasPrefix:@"["])
         return NO;
 
     NSData* data = [text dataUsingEncoding:NSUTF8StringEncoding];
-    id parsed = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    id parsed = data && [self isWithinJSONLimits:data] ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
     return [parsed isKindOfClass:NSDictionary.class] || [parsed isKindOfClass:NSArray.class];
 }
 
@@ -433,18 +476,27 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
 
 + (id)frozenJSONValueOf:(id)value
 {
+    return [self frozenJSONValueOf:value levels:kCountlyAIJSONLevels];
+}
+
+/// An immutable copy of a JSON value that is nested at most so many levels deep, or nil for any other value.
++ (id)frozenJSONValueOf:(id)value levels:(NSUInteger)levels
+{
     if ([value isKindOfClass:NSString.class] || [value isKindOfClass:NSNull.class])
         return [value copy];
 
     if ([value isKindOfClass:NSNumber.class])
         return isfinite([value doubleValue]) ? value : nil;
 
+    if (levels == 0)
+        return nil;
+
     if ([value isKindOfClass:NSArray.class])
     {
         NSMutableArray* items = NSMutableArray.new;
         for (id item in [value copy])
         {
-            id frozen = [self frozenJSONValueOf:item];
+            id frozen = [self frozenJSONValueOf:item levels:levels - 1];
             if (!frozen)
                 return nil;
 
@@ -459,7 +511,7 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
         NSDictionary* given = [value copy];
         for (id key in given)
         {
-            id frozen = [key isKindOfClass:NSString.class] ? [self frozenJSONValueOf:given[key]] : nil;
+            id frozen = [key isKindOfClass:NSString.class] ? [self frozenJSONValueOf:given[key] levels:levels - 1] : nil;
             if (!frozen)
                 return nil;
 
@@ -616,7 +668,7 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
     if (value == floor(value) && fabs(value) < 9007199254740992.0)
         return @((long long)value);
 
-    return @(value);
+    return @(MIN(value, DBL_MAX));
 }
 
 @end
