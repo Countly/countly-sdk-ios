@@ -742,6 +742,23 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertGreaterThanOrEqual((row["latency_total"] as? NSNumber)?.int64Value ?? -1, 0)
     }
 
+    /// Provider metadata is taken as it is when the call is recorded: a later change of a nested value by the app does not
+    /// reach the event, and does not make the queue drop it.
+    func test_providerMetadata_isNotSharedWithTheApp() throws {
+        startSDK()
+        let parts = NSMutableArray(array: ["a"])
+        let interaction = CountlyAIInteraction()
+        interaction.model = "gpt-4o"
+        interaction.providerMetadata = ["usage": ["parts": parts] as NSDictionary]
+
+        XCTAssertNotNil(ai.recordInteraction(interaction))
+        parts.add("later")
+        parts.add(NSObject())
+
+        let row = try at(byKey(try aiEvents(), Self.interaction), 0)
+        XCTAssertEqual(["usage": ["parts": ["a"]]] as NSDictionary, row["provider_metadata"] as? NSDictionary)
+    }
+
     /// Arguments that can not be copied do not stop the app: the tool call is recorded without an argument event.
     func test_toolArguments_thatCanNotBeCopied_areLeftOut() throws {
         startSDK(level: 2)

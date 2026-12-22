@@ -564,7 +564,7 @@ static dispatch_once_t onceToken;
     return fields;
 }
 
-/// The provider metadata values that JSON can hold.
+/// The provider metadata values that JSON can hold, as they are now.
 - (NSMutableDictionary<NSString *, id> *)metadata:(NSDictionary<NSString *, id> *)metadata method:(NSString *)method
 {
     NSMutableDictionary<NSString *, id>* kept = NSMutableDictionary.new;
@@ -573,8 +573,9 @@ static dispatch_once_t onceToken;
 
     for (id key in metadata)
     {
-        if ([key isKindOfClass:NSString.class] && [CountlyAIUtils isJSONValue:metadata[key]])
-            kept[key] = [metadata[key] copy];
+        id value = [key isKindOfClass:NSString.class] ? [CountlyAIUtils frozenJSONValueOf:metadata[key]] : nil;
+        if (value)
+            kept[key] = value;
         else
             [self warn:method reason:@"a providerMetadata value can not be written as JSON and is left out" code:@"w206"];
     }

@@ -408,33 +408,47 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
 
 + (BOOL)isJSONValue:(id)value
 {
+    return [self frozenJSONValueOf:value] != nil;
+}
+
++ (id)frozenJSONValueOf:(id)value
+{
     if ([value isKindOfClass:NSString.class] || [value isKindOfClass:NSNull.class])
-        return YES;
+        return [value copy];
 
     if ([value isKindOfClass:NSNumber.class])
-        return isfinite([value doubleValue]);
+        return isfinite([value doubleValue]) ? value : nil;
 
     if ([value isKindOfClass:NSArray.class])
     {
-        for (id item in value)
+        NSMutableArray* items = NSMutableArray.new;
+        for (id item in [value copy])
         {
-            if (![self isJSONValue:item])
-                return NO;
+            id frozen = [self frozenJSONValueOf:item];
+            if (!frozen)
+                return nil;
+
+            [items addObject:frozen];
         }
-        return YES;
+        return items.copy;
     }
 
     if ([value isKindOfClass:NSDictionary.class])
     {
-        for (id key in value)
+        NSMutableDictionary* fields = NSMutableDictionary.new;
+        NSDictionary* given = [value copy];
+        for (id key in given)
         {
-            if (![key isKindOfClass:NSString.class] || ![self isJSONValue:value[key]])
-                return NO;
+            id frozen = [key isKindOfClass:NSString.class] ? [self frozenJSONValueOf:given[key]] : nil;
+            if (!frozen)
+                return nil;
+
+            fields[key] = frozen;
         }
-        return YES;
+        return fields.copy;
     }
 
-    return NO;
+    return nil;
 }
 
 + (NSString *)paramTextOf:(id)value
@@ -445,12 +459,13 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
     if (!value || [value isKindOfClass:NSNull.class])
         return @"null";
 
-    if (![self isJSONValue:value])
+    id frozen = [self frozenJSONValueOf:value];
+    if (!frozen)
         return nil;
 
     // sorted keys give every SDK run the same text for the same dictionary, whose order Foundation does not keep
     NSJSONWritingOptions options = NSJSONWritingFragmentsAllowed | NSJSONWritingSortedKeys | NSJSONWritingWithoutEscapingSlashes;
-    NSData* data = [NSJSONSerialization dataWithJSONObject:value options:options error:nil];
+    NSData* data = [NSJSONSerialization dataWithJSONObject:frozen options:options error:nil];
     return data ? [NSString.alloc initWithData:data encoding:NSUTF8StringEncoding] : nil;
 }
 

@@ -145,6 +145,13 @@ extern NSString* const kCountlyAITruncationMarker;
 + (BOOL)isJSONValue:(nullable id)value;
 
 /**
+ * An immutable copy of a value JSON can hold, nested values included, so a later change by the app does not reach it.
+ * @param value The value
+ * @return The copy, or nil when JSON can not hold the value
+ */
++ (nullable id)frozenJSONValueOf:(nullable id)value;
+
+/**
  * Joins names with commas, after replacing a comma inside a name, because the server splits at commas.
  * @param names The names, in their order
  * @return The joined names
