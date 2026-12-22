@@ -745,9 +745,7 @@ static dispatch_once_t onceToken;
     if (!CountlyConsentManager.sharedInstance.consentForSessions)
         return;
     
-    if(!CountlyServerConfig.sharedInstance.sessionTrackingEnabled)
-        return;
-    
+    // not gated by session tracking: behavior settings that turn it off while a session runs still let that session end
     if (!isSessionStarted) {
         CLY_LOG_D(@"%s No session is running, this 'endSession' will be ignored", __FUNCTION__);
         return;
