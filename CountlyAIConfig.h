@@ -65,7 +65,9 @@ typedef void (^CLYAIPromptCallback)(CountlyAIPromptInfo *info);
 
 /**
  * Adds or changes the price of a model.
- * @discussion For a model in the SDK's price table, the rates given replace the table's; for another model, a rate not given is 0. A model name that starts with the given one gets the price too.
+ * @discussion The name also covers every longer name, such as a dated version of the model. For a model in the SDK's price table, the rates given replace the table's; for another model, a rate not given is 0.
+ *
+ * The table has the public list prices, so the cost is an estimate: discounts, batch prices, service tiers, regional prices, tool fees and the higher rates of some models for long prompts are not in it. A model that is neither in the table nor set here has no cost.
  * @param price The rates, at least one, each a number of at least 0
  * @param model The model name
  */

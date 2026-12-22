@@ -23,7 +23,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (instancetype)new NS_UNAVAILABLE;
 
 /**
- * Marks the moment the first token of the answer arrived, for the time to first token. Only the first call counts.
+ * Marks the moment the first token of the answer or of its reasoning arrived, for the time to first token. Only the first call counts.
  */
 - (void)firstToken;
 
@@ -81,6 +81,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /**
  * Records the tool calls of a run that called no model. Observability level 0 records none.
+ * @discussion The tool calls a model asked for belong into the @c tools of its call: a tool call recorded both ways counts twice.
  * @param run The run and its tool calls
  */
 - (void)recordToolCalls:(CountlyAIToolRun *)run NS_SWIFT_NAME(recordToolCalls(_:));

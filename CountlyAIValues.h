@@ -52,6 +52,8 @@ typedef NS_ENUM(NSInteger, CLYAIRating)
 /**
  * Token counts of one model call, as the provider reported them.
  * @discussion @c input counts every input token, cache reads and cache writes included; @c output counts every output token, reasoning included. The other counts are parts of those two.
+ *
+ * Leave a count the provider did not report unset: without an output count only the input is priced, and without an input count the call has no cost.
  */
 @interface CountlyAIUsage : NSObject
 
@@ -198,7 +200,7 @@ typedef NS_ENUM(NSInteger, CLYAIRating)
 @property (nonatomic, strong, nullable) CountlyAIUsage *usage;
 /// How long the call took, in milliseconds.
 @property (nonatomic, copy, nullable) NSNumber *latencyMs;
-/// How long the first token of the answer took, in milliseconds.
+/// How long the first token of the answer took, in milliseconds; a token of the reasoning counts too.
 @property (nonatomic, copy, nullable) NSNumber *timeToFirstTokenMs;
 /// How long the whole run took, in milliseconds; the latency of the call when not set.
 @property (nonatomic, copy, nullable) NSNumber *runLatencyMs;
@@ -230,7 +232,7 @@ typedef NS_ENUM(NSInteger, CLYAIRating)
 @property (nonatomic, copy, nullable) NSString *responseModel;
 /// The settings the call was made with.
 @property (nonatomic, strong, nullable) CountlyAIRequestConfig *requestConfig;
-/// The tool calls the model asked for.
+/// The tool calls the model asked for, each with its outcome when the app saw it. Do not record them with @c recordToolCalls: again, or they count twice.
 @property (nonatomic, copy, nullable) NSArray<CountlyAIToolCall *> *tools;
 /// The prompt, sent as a preview only at observability level 2.
 @property (nonatomic, copy, nullable) NSString *textInput;
@@ -290,6 +292,7 @@ typedef NS_ENUM(NSInteger, CLYAIRating)
 
 /**
  * A rating of an answer: of a whole run, or of one model call of a run.
+ * @discussion Only a thumbs up and a thumbs down count in the satisfaction that the server's AI analytics shows, not a label of its own.
  */
 @interface CountlyAIFeedback : NSObject
 
