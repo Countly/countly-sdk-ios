@@ -55,6 +55,7 @@ typedef NS_OPTIONS(NSInteger, CLYSRFlag)
 
 static const NSUInteger kCountlySRMaxNodes = 1500;
 static const NSUInteger kCountlySRMaxText = 300;
+static const NSUInteger kCountlySRMaxGradientStops = 12;
 static const NSUInteger kCountlySRMaxSiblingsCompared = 200;
 // a field that holds a secret is recorded with this many placeholders whatever its length, so a length never tells
 static const NSUInteger kCountlySRSecretMaskLength = 8;
@@ -186,6 +187,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSMutableDictionary<Class, NSNumber *> *_specialKinds;
     NSArray<Class> *_mediaViewClasses;
     NSArray<Class> *_mediaLayerClasses;
+    // views read as one picture whatever is inside them
+    NSArray<Class> *_pictureViewClasses;
     NSRegularExpression *_visibleCharacters;
     NSObject *_keyboardKey;
     CGRect _keyboardFrame;
@@ -236,7 +239,8 @@ static NSString* CountlySRShadow(CALayer *layer)
         _drawingClasses = NSMutableDictionary.new;
         _placingLabels = NSMutableDictionary.new;
         _imageFills = [NSMapTable weakToStrongObjectsMapTable];
-        _mediaViewClasses = [self existingClasses:@[@"MKMapView", @"SCNView", @"SKView", @"ARSCNView", @"ARSKView", @"GLKView", @"MTKView", @"PKCanvasView"]];
+        _mediaViewClasses = [self existingClasses:@[@"SCNView", @"SKView", @"ARSCNView", @"ARSKView", @"GLKView", @"MTKView"]];
+        _pictureViewClasses = [self existingClasses:@[@"MKMapView", @"PKCanvasView"]];
         _mediaLayerClasses = [self existingClasses:@[@"CAMetalLayer", @"CAEAGLLayer", @"AVPlayerLayer", @"AVCaptureVideoPreviewLayer", @"AVSampleBufferDisplayLayer"]];
         _visibleCharacters = [NSRegularExpression regularExpressionWithPattern:@"\\S" options:0 error:nil];
         _keyboardKey = NSObject.new;
@@ -772,6 +776,12 @@ static NSString* CountlySRShadow(CALayer *layer)
                 kind = CLYSRKindMedia;
         }
 
+        for (Class pictureClass in _pictureViewClasses)
+        {
+            if ([view isKindOfClass:pictureClass])
+                kind = CLYSRKindImage;
+        }
+
         for (Class mediaClass in _mediaLayerClasses)
         {
             if ([view.layer isKindOfClass:mediaClass])
@@ -815,8 +825,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     return content;
 }
 
-/// The kind of a node SwiftUI drew content into, and its look: a light box in the place of a text, a picture box, or a
-/// media box for a canvas, a chart or a drawing group.
+/// The kind of a node SwiftUI drew content into, and its look: a light box in the place of a text, or a picture box,
+/// also for a canvas, a chart or a drawing group.
 - (CLYSRKind)kindOfDrawnContent:(CLYSRDrawnContent)content frame:(CGRect)frame background:(UIColor **)background radius:(CGFloat *)radius
 {
     if (content == CLYSRDrawnContentText)
@@ -826,7 +836,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         return CLYSRKindSurface;
     }
 
-    return content == CLYSRDrawnContentImage ? CLYSRKindImage : CLYSRKindMedia;
+    return CLYSRKindImage;
 }
 
 /// Whether a view hosts SwiftUI content, found by its class name since the class is not public.
@@ -878,17 +888,38 @@ static NSString* CountlySRShadow(CALayer *layer)
     return known.boolValue;
 }
 
-/// The color a gradient or a shape layer is filled with, its first color for a gradient, or an empty string for any
+/// A gradient that runs along a line as the player reads it, or its first color when it runs in another way.
+- (NSString *)fillOfGradient:(CAGradientLayer *)gradient
+{
+    NSMutableArray<NSString *>* stops = NSMutableArray.new;
+    NSUInteger count = gradient.colors.count;
+    BOOL hasLocations = gradient.locations.count == count;
+    for (NSUInteger index = 0; index < count; index++)
+    {
+        NSString* color = CountlySRColor([UIColor colorWithCGColor:(__bridge CGColorRef)gradient.colors[index]], nil, 1);
+        CGFloat location = hasLocations ? gradient.locations[index].doubleValue : count > 1 ? (CGFloat)index / (count - 1) : 0;
+        [stops addObject:[NSString stringWithFormat:@"%@ %ld%%", color.length ? color : @"rgba(0, 0, 0, 0)", lround(location * 100)]];
+        if (index == 0 && (count == 1 || ![gradient.type isEqualToString:kCAGradientLayerAxial]))
+            return color;
+    }
+
+    if (!count || count > kCountlySRMaxGradientStops)
+        return @"";
+
+    CGFloat across = (gradient.endPoint.x - gradient.startPoint.x) * gradient.bounds.size.width;
+    CGFloat down = (gradient.endPoint.y - gradient.startPoint.y) * gradient.bounds.size.height;
+    long degrees = lround(atan2(across, -down) * 180 / M_PI);
+    return [NSString stringWithFormat:@"linear-gradient(%lddeg, %@)", (degrees + 360) % 360, [stops componentsJoinedByString:@", "]];
+}
+
+/// The color a gradient or a shape layer is filled with, all its colors for a gradient, or an empty string for any
 /// other layer. A shape counts only where its fill covers a box or an ellipse: that box, in the layer's own
 /// coordinates, is given back, and how round its corners are. Without a place to give the box back, the fill has to cover
 /// the whole layer.
 - (NSString *)fillOfLayer:(CALayer *)layer box:(CGRect *)box radius:(CGFloat *)radius
 {
     if ([layer isKindOfClass:CAGradientLayer.class])
-    {
-        id first = ((CAGradientLayer *)layer).colors.firstObject;
-        return first ? CountlySRColor([UIColor colorWithCGColor:(__bridge CGColorRef)first], nil, 1) : @"";
-    }
+        return [self fillOfGradient:(CAGradientLayer *)layer];
 
     if (![layer isKindOfClass:CAShapeLayer.class])
         return @"";

@@ -43,7 +43,7 @@ final class CountlySessionReplaySwiftUITests: CountlySessionReplayTestCase {
         XCTAssertTrue(textNode[8] is NSNull, "no text is read")
         let pictureNode = node(frame, id: recorder.nodeID(forObject: picture).intValue)
         XCTAssertEqual(pictureNode?[2] as? Int, 4, "a picture is a picture box")
-        XCTAssertEqual(node(frame, id: recorder.nodeID(for: canvas))?[2] as? Int, 5, "a canvas is a media box")
+        XCTAssertEqual(node(frame, id: recorder.nodeID(for: canvas))?[2] as? Int, 4, "a canvas is a picture box")
     }
 
     func test_recorder_swiftUILayersWithoutViewsAreReadInTheOrderTheyAreDrawn() throws {
@@ -84,7 +84,7 @@ final class CountlySessionReplaySwiftUITests: CountlySessionReplayTestCase {
         XCTAssertEqual(textNode[1] as? Int, backgroundID, "placed in the layer it is drawn in")
         XCTAssertEqual((textNode[7] as? [String])?[0], textSkeleton)
         let gradientNode = node(frame, id: recorder.nodeID(forObject: gradient).intValue)
-        XCTAssertEqual((gradientNode?[7] as? [String])?[0], "rgb(255, 0, 0)", "a gradient is its first color")
+        XCTAssertEqual((gradientNode?[7] as? [String])?[0], "linear-gradient(180deg, rgb(255, 0, 0) 0%, rgb(255, 255, 0) 100%)", "a gradient is all its colors")
         XCTAssertEqual(node(frame, id: recorder.nodeID(forObject: picture).intValue)?[2] as? Int, 4)
 
         let fieldNode = try XCTUnwrap(node(frame, id: recorder.nodeID(for: field)))
@@ -154,14 +154,14 @@ final class CountlySessionReplaySwiftUITests: CountlySessionReplayTestCase {
             host.view.layoutIfNeeded()
             CATransaction.flush()
             frame = recorder.captureFrame(true, timestamp: 1000) ?? []
-            return nodes(frame, kind: 4).count >= 1 && nodes(frame, kind: 5).count >= 1
+            return nodes(frame, kind: 4).count >= 2
         }
 
         let allNodes = frame.count > 4 ? frame[4] as? [[Any]] ?? [] : []
         let textBoxes = allNodes.filter { ($0[7] as? [String])?[0] == textSkeleton }
         XCTAssertGreaterThanOrEqual(textBoxes.count, 2, "each SwiftUI text is a light box")
-        XCTAssertGreaterThanOrEqual(nodes(frame, kind: 4).count, 1, "the picture")
-        XCTAssertGreaterThanOrEqual(nodes(frame, kind: 5).count, 1, "the canvas")
+        XCTAssertGreaterThanOrEqual(nodes(frame, kind: 4).count, 2, "the picture and the canvas")
+        XCTAssertEqual(nodes(frame, kind: 5).count, 0, "nothing is a video")
         XCTAssertTrue(allNodes.contains { ($0[7] as? [String])?[3] == "12px" }, "the rounded rectangle")
         let fieldNode = nodes(frame, kind: 3).first
         XCTAssertEqual(fieldNode?[8] as? String, "*****", "the field shows one placeholder a character")

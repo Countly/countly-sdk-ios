@@ -692,6 +692,30 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertEqual(painted.map { $0[0] as? Int }, [read.recorder.nodeID(for: holder.inner)])
     }
 
+    func test_recorder_aGradientKeepsItsColorsAndItsDirection() throws {
+        final class Card: UIView {
+            override class var layerClass: AnyClass { CAGradientLayer.self }
+        }
+        let red = UIColor(red: 1, green: 0, blue: 0, alpha: 1).cgColor, blue = UIColor(red: 0, green: 0, blue: 1, alpha: 1).cgColor
+        let down = Card(frame: CGRect(x: 10, y: 10, width: 200, height: 100))
+        (down.layer as? CAGradientLayer)?.colors = [red, blue]
+        let across = Card(frame: CGRect(x: 10, y: 120, width: 200, height: 100))
+        let layer = across.layer as? CAGradientLayer
+        layer?.colors = [red, blue]
+        layer?.locations = [0.2, 1]
+        layer?.startPoint = CGPoint(x: 0, y: 0.5)
+        layer?.endPoint = CGPoint(x: 1, y: 0.5)
+        let round = Card(frame: CGRect(x: 10, y: 230, width: 200, height: 100))
+        (round.layer as? CAGradientLayer)?.colors = [red, blue]
+        (round.layer as? CAGradientLayer)?.type = .radial
+
+        let read = try read([down, across, round])
+
+        XCTAssertEqual((node(of: down, read)?[7] as? [String])?[0], "linear-gradient(180deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)")
+        XCTAssertEqual((node(of: across, read)?[7] as? [String])?[0], "linear-gradient(90deg, rgb(255, 0, 0) 20%, rgb(0, 0, 255) 100%)")
+        XCTAssertEqual((node(of: round, read)?[7] as? [String])?[0], "rgb(255, 0, 0)")
+    }
+
     func test_recorder_aSwitchIsItsTrackAndItsKnob() throws {
         let on = UISwitch(frame: CGRect(x: 10, y: 10, width: 0, height: 0))
         on.isOn = true
