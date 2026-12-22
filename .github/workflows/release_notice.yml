@@ -24,6 +24,13 @@ jobs:
         env:
           GITHUB_CONTEXT: ${{ toJSON(github) }}
         run: echo "$GITHUB_CONTEXT"
+      # GitHub passes a typed tag on with its spaces, which would break the checkout or the links.
+      - name: Check the typed tag
+        run: |
+          if [[ "$TAG" =~ [[:space:]] ]]; then
+            echo "::error::The tag has a space in it. Start the run again without it."
+            exit 1
+          fi
       - name: Check out the released tag
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -66,7 +73,7 @@ jobs:
               return subprocess.run(command, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
 
 
-          tag = os.environ["TAG"].strip()
+          tag = os.environ["TAG"]
           changelog = ""
           if os.path.exists("CHANGELOG.md"):
               with open("CHANGELOG.md", encoding="utf-8") as handle:
