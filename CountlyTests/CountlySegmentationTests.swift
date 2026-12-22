@@ -13,6 +13,39 @@ import XCTest
 
 class CountlySegmentationTests: CountlyBaseTestCase {
     
+    /// A character that the limits would cut in half, such as an emoji, is left out whole: half of it is text JSON can not
+    /// hold, and the queue would drop the event.
+    func test_limits_doNotSplitACharacter() throws {
+        cleanupState()
+        let config = createBaseConfig()
+        config.requiresConsent = false
+        config.manualSessionHandling = true
+        config.eventSendThreshold = 100
+        config.sdkInternalLimits().setMaxValueSize(10)
+        config.sdkInternalLimits().setMaxKeyLength(10)
+        Countly.sharedInstance().start(with: config)
+        let split = String(repeating: "a", count: 9) + "\u{1F600}b"
+
+        Countly.sharedInstance().recordEvent("k" + split, segmentation: [split: split])
+        Countly.sharedInstance().recordEvent("whole", segmentation: ["key": String(repeating: "a", count: 8) + "\u{1F600}b"])
+
+        let recorded = try XCTUnwrap(CountlyPersistency.sharedInstance().value(forKey: "recordedEvents") as? [CountlyEvent])
+        XCTAssertEqual(["kaaaaaaaaa", "whole"], recorded.map { $0.key })
+        XCTAssertEqual("aaaaaaaaa", recorded[0].segmentation["aaaaaaaaa"] as? String)
+        XCTAssertEqual("aaaaaaaa\u{1F600}", recorded[1].segmentation["key"] as? String)
+        XCTAssertTrue(recorded.allSatisfy { JSONSerialization.isValidJSONObject($0.dictionaryRepresentation()) })
+    }
+
+    /// A picture path has a limit of its own, which does not split a character either.
+    func test_pictureLimit_doesNotSplitACharacter() {
+        cleanupState()
+        let config = createBaseConfig()
+        config.sdkInternalLimits().setMaxValueSizePicture(10)
+        Countly.sharedInstance().start(with: config)
+
+        XCTAssertEqual("aaaaaaaaa", (String(repeating: "a", count: 9) + "\u{1F600}b" as NSString).cly_truncatedPictureValue("test"))
+    }
+
     func test_Event_Segmentation() {
         cleanupState()
         let config = createBaseConfig()

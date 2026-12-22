@@ -1851,13 +1851,21 @@ NSString* CountlyJSONFromObject(id object)
     return nil;
 }
 
+/// The text up to the limit, without a character, such as an emoji, that the limit would split: JSON can not hold half of one.
+- (NSString *)cly_cutToLimit:(NSUInteger)limit
+{
+    BOOL isSplit = limit > 0 && CFStringIsSurrogateHighCharacter([self characterAtIndex:limit - 1]) && CFStringIsSurrogateLowCharacter([self characterAtIndex:limit]);
+    return [self substringToIndex:isSplit ? limit - 1 : limit];
+}
+
 - (NSString *)cly_truncatedKey:(NSString *)explanation
 {
-    if (self.length > CountlyCommon.sharedInstance.maxKeyLength)
+    NSUInteger limit = CountlyCommon.sharedInstance.maxKeyLength;
+    if (self.length > limit)
     {
-        CLY_LOG_W(@"%s key exceeds the SDK key length limit and will be truncated, target: [%@], key: [%@], keyLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, self, (unsigned long)self.length, (unsigned long)CountlyCommon.sharedInstance.maxKeyLength);
+        CLY_LOG_W(@"%s key exceeds the SDK key length limit and will be truncated, target: [%@], key: [%@], keyLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, self, (unsigned long)self.length, (unsigned long)limit);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w201"];
-        return [self substringToIndex:CountlyCommon.sharedInstance.maxKeyLength];
+        return [self cly_cutToLimit:limit];
     }
 
     return self;
@@ -1871,19 +1879,20 @@ NSString* CountlyJSONFromObject(id object)
         CLY_LOG_W(@"%s value exceeds the SDK picture value limit and will be truncated, target: [%@], valueLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, (unsigned long)self.length, (unsigned long)limit);
         CLY_LOG_D(@"%s truncated picture value detail, target: [%@], fullValue: [%@]", __FUNCTION__, explanation, self);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w202"];
-        return [self substringToIndex:limit];
+        return [self cly_cutToLimit:limit];
     }
     return self;
 }
 
 - (NSString *)cly_truncatedValue:(NSString *)explanation
 {
-    if (self.length > CountlyCommon.sharedInstance.maxValueLength)
+    NSUInteger limit = CountlyCommon.sharedInstance.maxValueLength;
+    if (self.length > limit)
     {
-        CLY_LOG_W(@"%s value exceeds the SDK value length limit and will be truncated, target: [%@], valueLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, (unsigned long)self.length, (unsigned long)CountlyCommon.sharedInstance.maxValueLength);
+        CLY_LOG_W(@"%s value exceeds the SDK value length limit and will be truncated, target: [%@], valueLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, (unsigned long)self.length, (unsigned long)limit);
         CLY_LOG_D(@"%s truncated value detail, target: [%@], fullValue: [%@]", __FUNCTION__, explanation, self);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w202"];
-        return [self substringToIndex:CountlyCommon.sharedInstance.maxValueLength];
+        return [self cly_cutToLimit:limit];
     }
 
     return self;
