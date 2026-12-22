@@ -197,7 +197,7 @@ static dispatch_once_t onceToken;
     fields[@"parent_event_key"] = [runID isEqualToString:promptID] ? kCountlyAIParentRun : kCountlyAIEventInteraction;
     fields[@"rating"] = rating;
     NSNumber* score = feedback.score;
-    if (score && !([score isKindOfClass:NSNumber.class] && isfinite(score.doubleValue)))
+    if (score && ![CountlyAIUtils isNumber:score])
     {
         [self warn:method reason:@"the score must be a finite number, it is ignored" code:@"w750"];
         score = nil;
@@ -604,7 +604,7 @@ static dispatch_once_t onceToken;
         if (!value)
             continue;
 
-        if ([value isKindOfClass:NSNumber.class] && isfinite([value doubleValue]))
+        if ([CountlyAIUtils isNumber:value])
             fields[names[property]] = value;
         else
             [self warn:method reason:@"a request setting must be a finite number, it is ignored" code:@"w750"];
@@ -652,8 +652,8 @@ static dispatch_once_t onceToken;
     if (index == nil)
         return 0;
 
-    double value = [index isKindOfClass:NSNumber.class] ? index.doubleValue : -1;
-    // every double below this one fits into an integer, infinity and larger numbers do not
+    double value = [CountlyAIUtils isNumber:index] ? index.doubleValue : -1;
+    // every double below this one fits into an integer
     if (!(value >= 0 && value < (double)NSIntegerMax) || value != floor(value))
     {
         [self warn:method reason:@"generationIndex must be a whole number of at least 0, 0 is used" code:@"w750"];
@@ -669,7 +669,7 @@ static dispatch_once_t onceToken;
     if (value == nil)
         return nil;
 
-    if ([value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID() && isfinite(value.doubleValue) && value.doubleValue >= 0)
+    if ([CountlyAIUtils isNumber:value] && value.doubleValue >= 0)
         return value;
 
     [self warn:method reason:[name stringByAppendingString:@" must be a number of at least 0, it is ignored"] code:@"w750"];

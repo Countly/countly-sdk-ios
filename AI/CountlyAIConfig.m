@@ -6,6 +6,7 @@
 
 #import "CountlyAIConfig.h"
 #import "CountlyAIInternal.h"
+#import "CountlyAIUtils.h"
 
 static const NSInteger kCountlyAIMaxTextLength = 8192;
 
@@ -182,7 +183,7 @@ static const NSInteger kCountlyAIMaxTextLength = 8192;
         if (rate == NSNull.null)
             continue;
 
-        if (![rate isKindOfClass:NSNumber.class] || !isfinite([rate doubleValue]) || [rate doubleValue] < 0)
+        if (![CountlyAIUtils isNumber:rate] || [rate doubleValue] < 0)
             return NO;
 
         given = YES;

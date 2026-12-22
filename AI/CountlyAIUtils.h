@@ -140,6 +140,13 @@ extern NSString* const kCountlyAITruncationMarker;
 + (nullable NSString *)paramTextOf:(nullable id)value;
 
 /**
+ * Whether a value is a finite number. A boolean, which Foundation keeps as a number too, is none.
+ * @param value The value
+ * @return YES for a finite number
+ */
++ (BOOL)isNumber:(nullable id)value;
+
+/**
  * Whether JSON can hold a value, nested values included.
  * @param value The value
  * @return YES for a string, a finite number, a boolean, null, or a dictionary or array of such values nested at most 100 levels deep

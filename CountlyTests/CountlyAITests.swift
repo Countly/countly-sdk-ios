@@ -1191,6 +1191,50 @@ class CountlyAITests: CountlyAITestCase {
         assertSegmentation(["prompt_id": "run-1", "parent_event_key": "run", "rating": "scorer", "rating_kind": "other"], withoutEnvelope(try at(byKey(events, Self.feedback), 0)))
     }
 
+    /// A boolean, which Objective-C passes as a number too, is no count, duration, position, setting, price or score.
+    func test_aBoolean_isNotTakenForANumber() throws {
+        let yes = NSNumber(value: true)
+        let price = CountlyAIModelPrice()
+        price.inputPerMillion = yes
+        startSDK { $0.ai().setModelPrice(price, forModel: "my-model") }
+        let settings = CountlyAIRequestConfig()
+        settings.temperature = yes
+        settings.stream = yes
+        let interaction = CountlyAIInteraction()
+        interaction.model = "my-model"
+        interaction.usage = CountlyAIUsage(input: 10, output: 5)
+        interaction.usage?.cacheRead = yes
+        interaction.latencyMs = yes
+        interaction.generationIndex = yes
+        interaction.requestConfig = settings
+        let rating = CountlyAIFeedback(promptID: "run-1", ratingLabel: "scorer")
+        rating.score = yes
+
+        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+        ai.recordFeedback(rating)
+
+        XCTAssertEqual(0, info.generationIndex)
+        let events = try aiEvents()
+        assertSegmentation([
+            "prompt_id": info.eventID,
+            "parent_event_key": Self.interaction,
+            "generation_index": 0,
+            "model": "my-model",
+            "provider": "unknown",
+            "api_host_type": "unknown",
+            "status": "unknown",
+            "finish_reason": "not_reported",
+            "usage_state": "reported",
+            "usage_input": 10,
+            "usage_input_fresh": 10,
+            "usage_output": 5,
+            "usage_total": 15,
+            "cost_priced": "unpriced_model",
+            "config_stream": true,
+        ], withoutEnvelope(try at(byKey(events, Self.interaction), 0)))
+        assertSegmentation(["prompt_id": "run-1", "parent_event_key": "run", "rating": "scorer", "rating_kind": "other"], withoutEnvelope(try at(byKey(events, Self.feedback), 0)))
+    }
+
     /// Half of a character, which JSON can not hold, is replaced in every text of a call and a rating, also inside argument
     /// values and metadata, and loses nothing.
     func test_halfACharacter_isReplacedInEveryTextOfACall() throws {

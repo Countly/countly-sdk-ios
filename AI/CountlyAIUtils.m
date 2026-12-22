@@ -470,6 +470,11 @@ static const NSUInteger kCountlyAIJSONDigits = 100;
     return [self cutText:[self isJSONContainer:trimmed] ? trimmed : value cap:cap];
 }
 
++ (BOOL)isNumber:(id)value
+{
+    return [value isKindOfClass:NSNumber.class] && CFGetTypeID((__bridge CFTypeRef)value) != CFBooleanGetTypeID() && isfinite([value doubleValue]);
+}
+
 + (BOOL)isJSONValue:(id)value
 {
     return [self frozenJSONValueOf:value] != nil;
@@ -603,11 +608,7 @@ static const NSUInteger kCountlyAIJSONDigits = 100;
 /// A reported token count as a number, or -1 when it is not a finite number of at least 0.
 + (double)countOf:(id)value
 {
-    if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID())
-        return -1;
-
-    double count = [value doubleValue];
-    return isfinite(count) && count >= 0 ? count : -1;
+    return [self isNumber:value] && [value doubleValue] >= 0 ? [value doubleValue] : -1;
 }
 
 /// Cuts each reported part to what the earlier parts left of the total, and returns what is left; adds the reported
