@@ -37,6 +37,12 @@
     return self;
 }
 
+/// Keeps a copy of the arguments, or the object itself when it can not be copied.
+- (void)setArguments:(id)arguments
+{
+    _arguments = [arguments respondsToSelector:@selector(copyWithZone:)] ? [arguments copy] : arguments;
+}
+
 @end
 
 @implementation CountlyAIToolRun

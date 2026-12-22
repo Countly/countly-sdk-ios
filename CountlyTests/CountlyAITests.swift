@@ -169,6 +169,9 @@ class CountlyAITestCase: CountlyBaseTestCase {
     }
 }
 
+/// An object that can not be copied, as an app can pass by mistake.
+private final class UncopyableArguments {}
+
 /// AI observability: the AI events a model call, a timer or a run records, field for field, and what makes the SDK leave a
 /// call or a value out. Ports of the AI tests of the other Countly SDKs.
 class CountlyAITests: CountlyAITestCase {
@@ -737,6 +740,19 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual("timeout", row["error"] as? String)
         XCTAssertEqual("openai", row["provider"] as? String)
         XCTAssertGreaterThanOrEqual((row["latency_total"] as? NSNumber)?.int64Value ?? -1, 0)
+    }
+
+    /// Arguments that can not be copied do not stop the app: the tool call is recorded without an argument event.
+    func test_toolArguments_thatCanNotBeCopied_areLeftOut() throws {
+        startSDK(level: 2)
+        let object = CountlyAIToolCall(name: "object")
+        object.arguments = NSObject()
+        let swift = CountlyAIToolCall(name: "swift")
+        swift.arguments = UncopyableArguments()
+
+        ai.recordToolCalls(CountlyAIToolRun(runID: "run-1", tools: [object, swift]))
+
+        XCTAssertEqual([Self.toolUsed, Self.toolUsed], keys(try aiEvents()))
     }
 
     /// A timer of an SDK that was stopped since it started records nothing, also after the SDK was started again.
