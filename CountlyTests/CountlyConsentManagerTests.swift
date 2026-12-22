@@ -270,6 +270,31 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
+     * A view that already ended because the app went to the background gets no second end when the requirement is
+     * turned on there, and it does not start again.
+     *
+     * 1- Start without a consent requirement, start a view and move the app to the background
+     * 2- Apply settings that require consent, then settings that do not
+     * 3- Return to the foreground and verify the view started once and ended once
+     * </pre>
+     */
+    func test_consentRequirementTurnedOnInTheBackground_endsAViewOnce() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        startWithFailingRequests(config)
+        Countly.sharedInstance().views().startView("View1")
+        CountlyViewTrackingInternal.sharedInstance().applicationDidEnterBackground()
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(true), to: config)
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
+        CountlyViewTrackingInternal.sharedInstance().applicationWillEnterForeground()
+        let recorded = queuedEvents() + (TestUtils.getCurrentEQ() ?? []).map(describe)
+        XCTAssertEqual(["View1 starts", "View1 ends"], recorded)
+    }
+
+    /**
+     * <pre>
      * What was pending for a feature without consent when the requirement was turned on is dropped, so it does not go
      * out when the app gives the consent later.
      *

@@ -11,6 +11,7 @@
 * Mitigated an issue where "presentNPS", "presentSurvey" and "presentRating" with a name, ID or tag showed the first widget of the type when no widget matched, and could take a name or tag match before the ID match. They now show the widget with that ID, else that name, else the first one with that tag, and no widget when nothing matches.
 * Mitigated an issue where a consent requirement turned on or off in SDK behavior settings took effect only in part while the SDK was running. Turning it on now also ends the running session and views and drops running timed events that have no consent. Lifting it now also sends the location and downloads remote config values.
 * Mitigated an issue where a running session did not end after session tracking was turned off in SDK behavior settings, so its last duration was not sent.
+* Mitigated an issue where a view could end twice, with its time counted again, when all views were stopped while the app was in the background, such as when the app was terminated there.
 * Mitigated an issue where a device ID change without merge kept the consents of the previous user while consent was not required. They applied to the new user once SDK behavior settings required consent again.
 
 ## 26.8.1
