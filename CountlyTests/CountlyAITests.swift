@@ -279,6 +279,51 @@ class CountlyAITests: CountlyAITestCase {
         assertSegmentation(["prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders", "call_id": "call_8", "type": "function_call", "status": "unknown"], withoutEnvelope(try at(rows, 2)))
     }
 
+    /// Calls of one tool that ran side by side keep their own ID, outcome, error and arguments, in one tool event each.
+    func test_parallelCallsOfOneTool_keepTheirOwnIDAndOutcome() throws {
+        startSDK(level: 2)
+        let first = CountlyAIToolCall(name: "lookup")
+        first.callID = "call_A"
+        first.arguments = ["id": "A"]
+        first.status = .success
+        let second = CountlyAIToolCall(name: "lookup")
+        second.callID = "call_B"
+        second.arguments = ["id": "B"]
+        second.status = .error
+        second.error = "not found"
+        let interaction = CountlyAIInteraction()
+        interaction.tools = [first, second]
+
+        XCTAssertNotNil(ai.recordInteraction(interaction))
+
+        let events = try aiEvents()
+        let rows = byKey(events, Self.toolUsed)
+        XCTAssertEqual(["call_A", "call_B"], rows.map { $0["call_id"] as? String })
+        XCTAssertEqual(["success", "error"], rows.map { $0["status"] as? String })
+        XCTAssertEqual([nil, "not found"], rows.map { $0["error"] as? String })
+        let params = byKey(events, Self.parameter)
+        XCTAssertEqual(["call_A", "call_B"], params.map { $0["call_id"] as? String })
+        XCTAssertEqual(["A", "B"], params.map { $0["param_value"] as? String })
+    }
+
+    /// Each attempt is a call of its own, so recording the same values again adds a second event. An attempt the app stopped
+    /// is incomplete, without an error.
+    func test_eachAttempt_isACallOfItsOwn() throws {
+        startSDK()
+        let attempt = CountlyAIInteraction()
+        attempt.model = "gpt-4o"
+        attempt.runID = "run-1"
+        attempt.status = .incomplete
+
+        let infos = try (0..<2).map { _ in try XCTUnwrap(ai.recordInteraction(attempt)) }
+
+        let rows = byKey(try aiEvents(), Self.interaction)
+        XCTAssertEqual(infos.map { $0.eventID }, rows.map { $0["event_id"] as? String })
+        XCTAssertNotEqual(infos[0].eventID, infos[1].eventID)
+        XCTAssertEqual(["incomplete", "incomplete"], rows.map { $0["status"] as? String })
+        XCTAssertFalse(rows.contains { $0.keys.contains("error") })
+    }
+
     /// Observability level 2 adds one event for each argument value, and the text previews, each cut to its cap with the
     /// marker inside it.
     func test_level2_addsArgumentValuesAndTextPreviews() throws {
@@ -1108,6 +1153,42 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual(CLYAIStatus.unknown, info.status)
         XCTAssertEqual(w700 + 3, code("w700"))
         XCTAssertEqual(w750 + 5, code("w750"))
+    }
+
+    /// Values of a type a property does not have, as Objective-C code can pass them, are left out and the rest is recorded.
+    func test_valuesOfTheWrongType_areLeftOut() throws {
+        startSDK(level: 2)
+        let interaction = CountlyAIInteraction()
+        let wrong: [String: Any] = [
+            "modelRequested": 1, "provider": 2, "apiBaseURL": 3, "apiHostType": 4, "finishReason": 5, "error": 6, "usage": "many", "latencyMs": "slow",
+            "endedAt": "yesterday", "runID": 7, "generationIndex": "first", "threadID": 8, "requestConfig": ["temperature": 1], "tools": "search",
+            "textInput": 9, "providerMetadata": ["not", "a", "dictionary"],
+        ]
+        for (name, value) in wrong {
+            interaction.setValue(value, forKey: name)
+        }
+        interaction.model = "gpt-4o"
+
+        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+        let feedback = CountlyAIFeedback(promptID: "run-1", ratingLabel: "scorer")
+        feedback.setValue("high", forKey: "score")
+        ai.recordFeedback(feedback)
+
+        let events = try aiEvents()
+        XCTAssertTrue(isLowercaseUUID(info.runID))
+        assertSegmentation([
+            "prompt_id": info.eventID,
+            "parent_event_key": Self.interaction,
+            "generation_index": 0,
+            "model": "gpt-4o",
+            "provider": "openai",
+            "api_host_type": "unknown",
+            "status": "unknown",
+            "finish_reason": "not_reported",
+            "usage_state": "not_reported",
+            "cost_priced": "no_usage",
+        ], withoutEnvelope(try at(byKey(events, Self.interaction), 0)))
+        assertSegmentation(["prompt_id": "run-1", "parent_event_key": "run", "rating": "scorer", "rating_kind": "other"], withoutEnvelope(try at(byKey(events, Self.feedback), 0)))
     }
 
     /// Values out of range are left out with one log code each: a request setting that is not finite, a tool of a type that

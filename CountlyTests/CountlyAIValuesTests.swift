@@ -432,6 +432,20 @@ class CountlyAIValuesTests: XCTestCase {
         }
     }
 
+    /// A price is copied when the app sets it, so changing the object later changes no cost.
+    func test_aPrice_isCopiedWhenTheAppSetsIt() {
+        let price = CountlyAIModelPrice()
+        price.inputPerMillion = 2
+        let config = CountlyAIConfig()
+        config.setModelPrice(price, forModel: "my-model")
+
+        price.inputPerMillion = 100
+        price.outputPerMillion = 100
+
+        let cost = CountlyAICost.cost(ofModel: "my-model", usage: CountlyAIUtils.splitUsage(CountlyAIUsage(input: 1_000_000, output: 1_000_000)), overrides: config.getModelPrices())
+        XCTAssertEqual(["cost_input": 2, "cost_output": 0, "cost_total": 2], cost.fields() as NSDictionary)
+    }
+
     /// The rates a price of the app leaves out come from the table, also when its name is a dated, prefixed or capitalized
     /// name of a model of the table, or a variant of it; they are 0 only for a model the table does not know.
     func test_theRatesADeveloperPriceLeavesOut_comeFromTheTable() {
