@@ -197,7 +197,10 @@ static dispatch_once_t onceToken;
         [Countly.sharedInstance.userProfile setProperties:config.providedUserProperties];
     }
 
-    [Countly.sharedInstance.userProfile save];
+    // a save without the consent discards the properties, and the consents of the configuration are given further below
+    if (CountlyConsentManager.sharedInstance.consentForUserDetails)
+        [Countly.sharedInstance.userProfile save];
+
     // If something added related to server config, make sure to check CountlyServerConfig.notifySdkConfigChange
     [CountlyServerConfig.sharedInstance fetchServerConfig:config];
     

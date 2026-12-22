@@ -1,5 +1,6 @@
 ## XX.XX.XX
 * ! Minor breaking change ! SDK behavior settings can now lift a consent requirement set with "requiresConsent", also while the SDK is running. Previously they could only turn the requirement on. The value given at start applies whenever the settings do not say whether consent is required, so leave the consent setting out of them when the app's own requirement has to hold.
+* ! Minor breaking change ! User properties saved while consent is required and not given for "users" are now discarded. Previously they were kept until the consent was given. The SDK also saves them on its own, such as before it records an event and when the app goes to the background, so set them after the consent is given. Properties given in the configuration are still sent when the configuration also gives the consent.
 
 * Mitigated an issue where events sent by content were recorded without their duration, which left the average visible time of in-app messages and the average completion time of surveys empty.
 * Mitigated an issue where the orientation was recorded once, when the SDK started, instead of at every session begin. With manual sessions or after a device ID change, later sessions had no orientation event.
@@ -13,6 +14,7 @@
 * Mitigated an issue where a running session did not end after session tracking was turned off in SDK behavior settings, so its last duration was not sent.
 * Mitigated an issue where a view could end twice, with its time counted again, when all views were stopped while the app was in the background, such as when the app was terminated there.
 * Mitigated an issue where a device ID change without merge kept the consents of the previous user while consent was not required. They applied to the new user once SDK behavior settings required consent again.
+* Mitigated an issue where user properties set without the consent for "users" were sent for the next user after a device ID change without merge, once that user gave the consent.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.

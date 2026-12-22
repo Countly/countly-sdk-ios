@@ -399,6 +399,50 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         XCTAssertFalse(CountlyConsentManager.sharedInstance().hasAnyConsent())
     }
 
+    /**
+     * <pre>
+     * Saving user details without their consent discards them, so they do not reach the next user.
+     *
+     * 1- Require consent, give none, set a user property and save
+     * 2- Change the device ID without merge
+     * 3- Give the consent for user details and verify nothing of the first user is sent
+     * </pre>
+     */
+    func test_userDetailsSavedWithoutConsent_doNotReachTheNextUser() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        config.requiresConsent = true
+        startWithFailingRequests(config)
+        Countly.user().set("of_the_first_user", value: "value")
+        Countly.user().save()
+        XCTAssertFalse(CountlyUserDetails.sharedInstance().hasUnsyncedChanges(), "the save discarded them")
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.userDetails)
+        XCTAssertEqual([], devicesOfRequests(containing: "of_the_first_user"))
+    }
+
+    /**
+     * <pre>
+     * The user properties of the configuration are sent when the configuration also gives the consent for them,
+     * although the consents are applied after the properties.
+     *
+     * 1- Start with a consent requirement, the consent for user details and a user property
+     * 2- Verify the property is sent once
+     * </pre>
+     */
+    func test_userPropertiesOfTheConfiguration_areSentWithItsConsent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        config.requiresConsent = true
+        config.consents = [CLYConsent.userDetails]
+        config.providedUserProperties = ["given_at_start": "value"]
+        startWithFailingRequests(config)
+        XCTAssertEqual([Countly.sharedInstance().deviceID()], devicesOfRequests(containing: "given_at_start"))
+    }
+
     /// Starts the SDK against a server that fails every request, so requests stay queued.
     private func startWithFailingRequests(_ config: CountlyConfig) {
         MockURLProtocol.failEveryRequest()
@@ -411,6 +455,13 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         return (TestUtils.getCurrentRQ() ?? []).map { request in
             let parameters = TestUtils.parseQueryString(request)
             return kinds.first { parameters[$0] != nil } ?? request
+        }
+    }
+
+    /// The device ID of each queued request that carries the given text, in the order of the queue.
+    private func devicesOfRequests(containing text: String) -> [String] {
+        (TestUtils.getCurrentRQ() ?? []).filter { ($0.removingPercentEncoding ?? $0).contains(text) }.map {
+            TestUtils.parseQueryString($0)["device_id"] as? String ?? ""
         }
     }
 
