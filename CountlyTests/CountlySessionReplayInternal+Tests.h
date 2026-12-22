@@ -11,6 +11,9 @@
 // Closes the current chunk now, as the keyframe timer does.
 - (void)seal;
 
+// The name of the screen as a recording carries it.
+- (NSString *)recordedViewName;
+
 // Records a tap as the touch handling does when a finger lifts.
 - (void)recordTapAt:(CGPoint)point onView:(UIView *)view at:(long long)timestamp NS_SWIFT_NAME(recordTap(point:view:timestamp:));
 

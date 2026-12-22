@@ -451,6 +451,22 @@ static NSString* CountlySRToday(void)
     return top.title.length ? top.title : NSStringFromClass(top.class);
 }
 
+/// The name of the screen as a recording carries it. While every text is masked it is never a screen's title, which can
+/// hold a name or a subject: only a name the developer gave, else the class name.
+- (NSString *)recordedViewName
+{
+    if (![_settings[kCountlySRSettingMaskAllText] boolValue])
+        return [self currentViewName];
+
+    // views tracked automatically are named after their titles
+    CountlyViewTrackingInternal* views = CountlyViewTrackingInternal.sharedInstance;
+    if (!views.isAutoViewTrackingActive && views.currentViewName.length)
+        return views.currentViewName;
+
+    UIViewController* top = CountlyCommon.sharedInstance.topViewController;
+    return top ? NSStringFromClass(top.class) : @"";
+}
+
 /// The study this user records for now: the one the server answered with, when the screen is in its scope.
 - (NSDictionary *)studyInScope
 {
@@ -689,7 +705,7 @@ static NSString* CountlySRToday(void)
     if (keyframe)
         [(NSMutableArray *)_currentChunk[@"frames"] addObject:keyframe];
 
-    _lastLocation = [self currentViewName];
+    _lastLocation = [self recordedViewName];
     [self addOverlayEntry:@[@(now), _lastLocation] toTrack:@"location"];
 }
 
@@ -707,7 +723,7 @@ static NSString* CountlySRToday(void)
         [self addOverlayEntry:@[@(now), @(lround(screenSize.width)), @(lround(screenSize.height))] toTrack:@"viewport"];
     }
 
-    NSString* location = [self currentViewName];
+    NSString* location = [self recordedViewName];
     if (![location isEqualToString:_lastLocation])
     {
         _lastLocation = location;
@@ -1308,7 +1324,7 @@ static NSString* CountlySRToday(void)
         @"vh": @(lround(screen.height)),
         @"sx": @0,
         @"sy": @0,
-        @"view": [self currentViewName],
+        @"view": [self recordedViewName],
     }.mutableCopy;
 
     if (target)

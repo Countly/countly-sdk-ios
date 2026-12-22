@@ -50,6 +50,31 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
         XCTAssertTrue(sentWithConsent)
     }
 
+    func test_screenName_isNeverATitleWhileEveryTextIsMasked() throws {
+        let config = TestUtils.createBaseConfig()
+        config.requiresConsent = true
+        config.consents = [CLYConsent.sessionReplay, CLYConsent.viewTracking]
+        config.enableAutomaticViewTracking = true
+        CountlySessionReplay.sharedInstance().enable(with: nil)
+        Countly.sharedInstance().start(with: config)
+        let replay = CountlySessionReplayInternal.sharedInstance()
+        let views = try XCTUnwrap(CountlyViewTrackingInternal.sharedInstance())
+        XCTAssertTrue(views.isAutoViewTrackingActive)
+
+        views.currentViewName = "A person's name"
+        XCTAssertEqual(replay.recordedViewName(), "A person's name", "titles are kept while texts are")
+
+        applyBehaviorSettings(["rec_mask": "strict", "avt": true], config: config)
+        views.currentViewName = "A person's name"
+        XCTAssertTrue(views.isAutoViewTrackingActive)
+        XCTAssertEqual(replay.recordedViewName(), "", "the title is not recorded, and a test has no screen to name")
+
+        applyBehaviorSettings(["rec_mask": "strict", "avt": false], config: config)
+        views.isAutoViewTrackingActive = false
+        views.currentViewName = "Chat"
+        XCTAssertEqual(replay.recordedViewName(), "Chat", "a name the developer gave stays")
+    }
+
     func test_tap_neverSendsTextMaskedInsideTheTappedView() {
         startRecording(["rec_st": studyAnswer(collectsInteractions: true)])
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
