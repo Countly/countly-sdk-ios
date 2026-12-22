@@ -866,6 +866,23 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual([Self.toolUsed, Self.toolUsed], keys(try aiEvents()))
     }
 
+    /// A tool call sends at most as many arguments as a segmentation has values, the first ones by name, with one log code for
+    /// each tool call that had more: the model picks the arguments, so it would pick the number of events otherwise.
+    func test_aToolCall_sendsNoMoreArgumentsThanASegmentationHolds() throws {
+        startSDK(level: 2)
+        let w203 = code("w203")
+        let names = (0..<150).map { String(format: "a%03d", $0) }
+        let wide = CountlyAIToolCall(name: "wide")
+        wide.arguments = Dictionary(uniqueKeysWithValues: names.map { ($0, 1) })
+        let next = CountlyAIToolCall(name: "next")
+        next.arguments = ["q": "x"]
+
+        ai.recordToolCalls(CountlyAIToolRun(runID: "run-1", tools: [wide, wide, next]))
+
+        XCTAssertEqual(names.prefix(100) + names.prefix(100) + ["q"], byKey(try aiEvents(), Self.parameter).map { $0["param_name"] as? String ?? "" })
+        XCTAssertEqual(w203 + 2, code("w203"))
+    }
+
     /// A timer of an SDK that was stopped since it started records nothing, also after the SDK was started again.
     func test_timer_afterHalt_recordsNothing() throws {
         startSDK()

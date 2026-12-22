@@ -360,7 +360,8 @@ static dispatch_once_t onceToken;
     return fields;
 }
 
-/// Records one tool event for each tool call from observability level 1, and one event for each argument at level 2.
+/// Records one tool event for each tool call from observability level 1, and one event for each argument at level 2, at most
+/// as many for each tool call as a segmentation may have values.
 - (void)toolEvents:(NSArray<CountlyAIToolCall *> *)tools call:(CountlyAICall *)call parentID:(NSString *)parentID parentKey:(NSString *)parentKey context:(NSDictionary *)context
 {
     if (self.level < 1 || tools.count == 0)
@@ -402,6 +403,13 @@ static dispatch_once_t onceToken;
         NSArray* names = [named.allKeys sortedArrayUsingComparator:^NSComparisonResult(id a, id b) {
             return [[a description] compare:[b description]];
         }];
+        // the model picks the arguments, so without a limit it picks how many events the app sends
+        NSUInteger most = CountlyCommon.sharedInstance.maxSegmentationValues;
+        if (names.count > most)
+        {
+            [self warn:method reason:@"a tool call has more arguments than the limit, the rest is left out" code:@"w203"];
+            names = [names subarrayWithRange:NSMakeRange(0, most)];
+        }
         for (id name in names)
         {
             NSString* text = [CountlyAIUtils paramTextOf:named[name]];
