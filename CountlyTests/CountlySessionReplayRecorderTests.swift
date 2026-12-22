@@ -306,5 +306,244 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertEqual(images[0][0] as? Int, recorder.nodeID(for: icon))
         XCTAssertEqual((images[0][7] as? [String])?[0], "rgba(0, 0, 255, 0.35)")
     }
+
+    /// A window with the views in it, read once.
+    private func read(_ views: [UIView]) throws -> (recorder: CountlySessionReplayRecorder, frame: [Any]) {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        views.forEach(window.addSubview)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [window]
+        return (recorder, try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000)))
+    }
+
+    private func image(_ color: UIColor, _ size: CGSize, cornerRadius: CGFloat = 0) -> UIImage {
+        UIGraphicsImageRenderer(size: size).image { _ in
+            color.setFill()
+            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: cornerRadius).fill()
+        }
+    }
+
+    private func box(_ node: [Any]?) -> [Int]? {
+        node?[3...6].compactMap { $0 as? Int }
+    }
+
+    private func node(of view: UIView, _ read: (recorder: CountlySessionReplayRecorder, frame: [Any])) -> [Any]? {
+        (read.frame[4] as? [[Any]])?.first { $0[0] as? Int == read.recorder.nodeID(for: view) }
+    }
+
+    func test_recorder_anImageThatIsOneColorIsTheColorOfItsPlace() throws {
+        let green = UIColor(red: 0, green: 1, blue: 0, alpha: 1)
+        let tiny = UIImageView(image: image(green, CGSize(width: 1, height: 1)))
+        tiny.frame = CGRect(x: 10, y: 10, width: 200, height: 40)
+        let bubble = UIImageView(image: image(green, CGSize(width: 40, height: 40), cornerRadius: 16)
+            .resizableImage(withCapInsets: UIEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)))
+        bubble.frame = CGRect(x: 10, y: 60, width: 200, height: 60)
+        let picture = UIImageView(image: image(green, CGSize(width: 40, height: 40)))
+        picture.frame = CGRect(x: 10, y: 130, width: 40, height: 40)
+
+        let read = try read([tiny, bubble, picture])
+
+        XCTAssertEqual(node(of: tiny, read)?[2] as? Int, 0)
+        XCTAssertEqual((node(of: tiny, read)?[7] as? [String])?[0], "rgb(0, 255, 0)")
+        XCTAssertEqual((node(of: bubble, read)?[7] as? [String])?[0], "rgb(0, 255, 0)")
+        XCTAssertEqual((node(of: bubble, read)?[7] as? [String])?[3], "18px")
+        XCTAssertEqual(node(of: picture, read)?[2] as? Int, 4, "a picture is a placeholder whatever is in it")
+        XCTAssertEqual((node(of: picture, read)?[7] as? [String])?[0], "")
+    }
+
+    func test_recorder_aPictureIsWhereItIsDrawnAndNotTheColorBehindIt() throws {
+        let logo = UIImageView(image: image(.red, CGSize(width: 100, height: 20)))
+        logo.contentMode = .scaleAspectFit
+        logo.frame = CGRect(x: 10, y: 10, width: 300, height: 20)
+        let photo = UIImageView(image: image(.red, CGSize(width: 100, height: 20)))
+        photo.backgroundColor = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
+        photo.frame = CGRect(x: 10, y: 50, width: 300, height: 100)
+
+        let read = try read([logo, photo])
+
+        XCTAssertEqual(box(node(of: logo, read)), [110, 10, 100, 20])
+        XCTAssertEqual(node(of: photo, read)?[2] as? Int, 0)
+        XCTAssertEqual((node(of: photo, read)?[7] as? [String])?[0], "rgb(0, 0, 0)")
+        let inside = nodes(read.frame, kind: 4).first { $0[1] as? Int == read.recorder.nodeID(for: photo) }
+        XCTAssertEqual(box(inside), [0, 0, 300, 100])
+        XCTAssertEqual((inside?[7] as? [String])?[0], "")
+    }
+
+    func test_recorder_aTextIsInTheMiddleOfItsLabelWithTheLinesAsFarApartAsDrawn() throws {
+        let font = UIFont.systemFont(ofSize: 15)
+        let plain = UILabel(frame: CGRect(x: 10, y: 10, width: 300, height: 58))
+        plain.font = font
+        plain.text = "One line"
+        let painted = UILabel(frame: CGRect(x: 10, y: 100, width: 300, height: 58))
+        painted.font = font
+        painted.text = "One line"
+        painted.backgroundColor = UIColor(red: 1, green: 1, blue: 1, alpha: 1)
+        let spaced = UILabel(frame: CGRect(x: 10, y: 200, width: 300, height: 100))
+        spaced.numberOfLines = 0
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = 30
+        spaced.attributedText = NSAttributedString(string: "One\nTwo\nThree", attributes: [.font: font, .paragraphStyle: paragraph])
+
+        let read = try read([plain, painted, spaced])
+
+        XCTAssertEqual(box(node(of: plain, read)), [10, 30, 300, 18])
+        XCTAssertEqual(node(of: painted, read)?[2] as? Int, 0)
+        XCTAssertEqual(box(node(of: painted, read)), [10, 100, 300, 58])
+        let inside = nodes(read.frame, kind: 1).first { $0[1] as? Int == read.recorder.nodeID(for: painted) }
+        XCTAssertEqual(box(inside), [0, 20, 300, 18])
+        XCTAssertEqual(inside?[8] as? String, "One line")
+        XCTAssertEqual(box(node(of: spaced, read)), [10, 205, 300, 90])
+        XCTAssertEqual((node(of: spaced, read)?[7] as? [String])?[10], "30px")
+    }
+
+    func test_recorder_aTextMovedInsideItsLabelIsStillMasked() throws {
+        let label = UILabel(frame: CGRect(x: 10, y: 10, width: 300, height: 58))
+        label.text = "Secret"
+        label.backgroundColor = .white
+        CountlySessionReplayRecorder.setView(label, masked: true)
+
+        let read = try read([label])
+
+        let texts = nodes(read.frame, kind: 1)
+        XCTAssertEqual(texts.count, 1)
+        XCTAssertEqual(texts[0][8] as? String, "******")
+        XCTAssertEqual((texts[0][9] as? Int ?? 0) & 2, 2)
+        XCTAssertFalse("\(read.frame)".contains("Secret"))
+    }
+
+    func test_recorder_whatIsInsideAScaledViewIsScaledWithIt() throws {
+        let scaled = UIView(frame: CGRect(x: 100, y: 100, width: 100, height: 100))
+        scaled.backgroundColor = .white
+        let holder = UIView(frame: CGRect(x: 10, y: 10, width: 80, height: 80))
+        let label = UILabel(frame: CGRect(x: 10, y: 10, width: 50, height: 20))
+        label.font = .systemFont(ofSize: 10)
+        label.text = "Text"
+        label.numberOfLines = 1
+        holder.addSubview(label)
+        scaled.addSubview(holder)
+        scaled.transform = CGAffineTransform(scaleX: 2, y: 2)
+
+        let read = try read([scaled])
+
+        XCTAssertEqual(box(node(of: scaled, read)), [50, 50, 200, 200])
+        let text = try XCTUnwrap(node(of: label, read))
+        XCTAssertEqual(text[3] as? Int, 40)
+        XCTAssertEqual(text[5] as? Int, 100)
+        XCTAssertEqual((text[7] as? [String])?[4], "20px")
+    }
+
+    func test_recorder_aHairlineIsDrawnAndAClearBorderIsNot() throws {
+        let line = UIView(frame: CGRect(x: 0, y: 10, width: 390, height: 1.0 / 3))
+        line.backgroundColor = .gray
+        let badge = UIView(frame: CGRect(x: 10, y: 50, width: 40, height: 30))
+        badge.backgroundColor = .white
+        badge.layer.borderWidth = 1
+        badge.layer.borderColor = UIColor.clear.cgColor
+
+        let read = try read([line, badge])
+
+        XCTAssertEqual(box(node(of: line, read)), [0, 10, 390, 1])
+        XCTAssertEqual((node(of: badge, read)?[7] as? [String])?[2], "")
+    }
+
+    func test_recorder_aProgressBarIsItsTwoColorsAndHowFarItIs() throws {
+        let bar = UIProgressView(progressViewStyle: .default)
+        bar.frame = CGRect(x: 10, y: 10, width: 200, height: 4)
+        bar.progress = 0.25
+        bar.trackTintColor = UIColor(red: 1, green: 1, blue: 1, alpha: 1)
+        bar.progressTintColor = UIColor(red: 0, green: 0, blue: 1, alpha: 1)
+
+        let read = try read([bar])
+
+        XCTAssertEqual((node(of: bar, read)?[7] as? [String])?[0], "rgb(255, 255, 255)")
+        let done = (read.frame[4] as? [[Any]])?.first { $0[1] as? Int == read.recorder.nodeID(for: bar) }
+        XCTAssertEqual(box(done), [0, 0, 50, 4])
+        XCTAssertEqual((done?[7] as? [String])?[0], "rgb(0, 0, 255)")
+        XCTAssertEqual(nodes(read.frame, kind: 4).count, 0)
+    }
+
+    func test_recorder_onlyABlurIsPaintedAndNotVibrancy() throws {
+        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
+        blur.frame = CGRect(x: 0, y: 0, width: 390, height: 80)
+        let vibrancy = UIVisualEffectView(effect: UIVibrancyEffect(blurEffect: UIBlurEffect(style: .regular)))
+        vibrancy.frame = CGRect(x: 0, y: 0, width: 100, height: 80)
+        blur.contentView.addSubview(vibrancy)
+        let none = UIVisualEffectView(effect: nil)
+        none.frame = CGRect(x: 0, y: 100, width: 390, height: 80)
+
+        let read = try read([blur, none])
+
+        XCTAssertEqual((node(of: blur, read)?[7] as? [String])?[0], "rgba(247, 247, 247, 0.94)")
+        let painted = (read.frame[4] as? [[Any]])?.filter { (($0[7] as? [String])?[0] ?? "").hasPrefix("rgba(247") }
+        XCTAssertEqual(painted?.count, 1)
+    }
+
+    func test_recorder_aViewThatDrawsItselfIsAPlaceholder() throws {
+        final class Chart: UIView {
+            override func draw(_ rect: CGRect) {
+                UIColor.red.setFill()
+                UIRectFill(rect)
+            }
+        }
+        let chart = Chart(frame: CGRect(x: 10, y: 10, width: 200, height: 100))
+        chart.backgroundColor = .clear
+        let empty = UILabel(frame: CGRect(x: 10, y: 200, width: 200, height: 20))
+        chart.layer.displayIfNeeded()
+        let read = try read([chart, empty])
+
+        chart.layer.displayIfNeeded()
+        let drawn = try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000))
+
+        XCTAssertEqual(nodes(drawn, kind: 4).map { $0[0] as? Int }, [read.recorder.nodeID(for: chart)])
+    }
+
+    func test_recorder_aFieldKeepsTheViewsBesideItsTextAndHidesWhatTheySay() throws {
+        let field = UITextField(frame: CGRect(x: 10, y: 10, width: 300, height: 40))
+        field.text = "typed"
+        let code = UILabel(frame: CGRect(x: 0, y: 0, width: 50, height: 40))
+        code.text = "+90"
+        field.leftView = code
+        field.leftViewMode = .always
+
+        let read = try read([field])
+
+        let node = try XCTUnwrap(node(of: field, read))
+        XCTAssertEqual(node[8] as? String, "*****")
+        let start = Int(field.textRect(forBounds: field.bounds).minX.rounded())
+        XCTAssertGreaterThan(start, 0)
+        XCTAssertEqual((node[7] as? [String])?.last, "\(start) 0")
+        let inside = nodes(read.frame, kind: 1)
+        XCTAssertEqual(inside.map { $0[8] as? String }, ["***"])
+        XCTAssertFalse("\(read.frame)".contains("typed"))
+    }
+
+    func test_recorder_anItalicTextIsItalic() throws {
+        let label = UILabel(frame: CGRect(x: 10, y: 10, width: 300, height: 20))
+        label.font = .italicSystemFont(ofSize: 15)
+        label.text = "Note"
+        let plain = UILabel(frame: CGRect(x: 10, y: 40, width: 300, height: 20))
+        plain.text = "Note"
+
+        let read = try read([label, plain])
+
+        XCTAssertEqual((node(of: label, read)?[7] as? [String])?.last, "italic")
+        XCTAssertEqual((node(of: plain, read)?[7] as? [String])?.count, 11)
+    }
+
+    func test_recorder_aLayerThatClipsHasNoShadow() throws {
+        let card = UIView(frame: CGRect(x: 10, y: 10, width: 100, height: 100))
+        card.backgroundColor = .white
+        card.layer.shadowOpacity = 0.5
+        card.layer.shadowRadius = 4
+
+        let read = try read([card])
+        XCTAssertNotEqual((node(of: card, read)?[7] as? [String])?[9], "")
+
+        card.clipsToBounds = true
+        let clipped = try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000))
+        XCTAssertEqual((node(of: card, (read.recorder, clipped))?[7] as? [String])?[9], "")
+    }
 }
 #endif

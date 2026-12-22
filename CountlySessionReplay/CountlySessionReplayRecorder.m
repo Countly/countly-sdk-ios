@@ -64,6 +64,12 @@ static const CGFloat kCountlySRCullBand = 100.0;
 static const char kCountlySRMaskedKey;
 static const char kCountlySRBlockedKey;
 static const char kCountlySRSelectionKey;
+static const char kCountlySRContentKey;
+static const char kCountlySRTextPlaceKey;
+// a line thinner than a pixel is still drawn as one, down to this
+static const CGFloat kCountlySRThinnestLine = 0.2;
+// an image up to this size, in points, is a color to stretch and not a picture
+static const CGFloat kCountlySRLargestFillImage = 4.0;
 
 // positions of a node's fields
 static const NSUInteger kCountlySRNodeID = 0;
@@ -105,13 +111,32 @@ static NSString* CountlySRBorder(CALayer *layer)
     if (layer.borderWidth <= 0 || !layer.borderColor)
         return @"";
 
-    return [NSString stringWithFormat:@"%@ solid %@", CountlySRPixels(layer.borderWidth), CountlySRColor([UIColor colorWithCGColor:layer.borderColor], nil, 1)];
+    NSString* borderColor = CountlySRColor([UIColor colorWithCGColor:layer.borderColor], nil, 1);
+    return borderColor.length ? [NSString stringWithFormat:@"%@ solid %@", CountlySRPixels(layer.borderWidth), borderColor] : @"";
+}
+
+/// How much a layer's transform scales what is inside it. A turned layer counts as not scaled.
+static CGSize CountlySRScale(CALayer *layer)
+{
+    CATransform3D transform = layer.transform;
+    if (CATransform3DIsIdentity(transform) || fabs(transform.m12) > 0.001 || fabs(transform.m21) > 0.001)
+        return CGSizeMake(1, 1);
+
+    return CGSizeMake(fabs(transform.m11), fabs(transform.m22));
+}
+
+/// A place in a scaled view as the same place in the views inside it.
+static CGRect CountlySRRectInside(CGRect rect, CGRect frame, CGRect bounds, CGSize scale)
+{
+    return CGRectMake((rect.origin.x - frame.origin.x) / scale.width + bounds.origin.x, (rect.origin.y - frame.origin.y) / scale.height + bounds.origin.y,
+        rect.size.width / scale.width, rect.size.height / scale.height);
 }
 
 /// A layer's shadow as the player reads it, or an empty string when it has none.
 static NSString* CountlySRShadow(CALayer *layer)
 {
-    if (layer.shadowOpacity <= 0 || !layer.shadowColor)
+    // a layer that clips clips its shadow too
+    if (layer.shadowOpacity <= 0 || !layer.shadowColor || layer.masksToBounds)
         return @"";
 
     NSString* shadowColor = CountlySRColor([UIColor colorWithCGColor:layer.shadowColor], nil, layer.shadowOpacity);
@@ -157,6 +182,16 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSArray<NSValue *> *_visibleBlockRects;
     NSArray<CountlySessionReplayMarkerView *> *_blockMarkers;
     BOOL _hasMarkerNotLaidOut;
+    // how much the views above the one being read scale it
+    CGSize _scale;
+    // above zero while what is inside a vibrancy effect is read
+    NSUInteger _vibrancyDepth;
+    // above zero while what is inside a control that draws its pictures in its tint is read
+    NSUInteger _tintingDepth;
+    // whether views of a class draw themselves
+    NSMutableDictionary<Class, NSNumber *> *_drawingClasses;
+    // the color of the images that only fill a place with one, and null for the pictures
+    NSMapTable<UIImage *, id> *_imageFills;
 }
 
 - (instancetype)init
@@ -170,6 +205,9 @@ static NSString* CountlySRShadow(CALayer *layer)
         _hostingClasses = NSMutableDictionary.new;
         _fittedFonts = NSCache.new;
         _fittedFonts.countLimit = 256;
+        _scale = CGSizeMake(1, 1);
+        _drawingClasses = NSMutableDictionary.new;
+        _imageFills = [NSMapTable weakToStrongObjectsMapTable];
         _mediaViewClasses = [self existingClasses:@[@"MKMapView", @"SCNView", @"SKView", @"ARSCNView", @"ARSKView", @"GLKView", @"MTKView", @"PKCanvasView"]];
         _mediaLayerClasses = [self existingClasses:@[@"CAMetalLayer", @"CAEAGLLayer", @"AVPlayerLayer", @"AVCaptureVideoPreviewLayer", @"AVSampleBufferDisplayLayer"]];
         _visibleCharacters = [NSRegularExpression regularExpressionWithPattern:@"\\S" options:0 error:nil];
@@ -738,11 +776,46 @@ static NSString* CountlySRShadow(CALayer *layer)
     return known.boolValue;
 }
 
+/// Whether a view is a blur. The system's bars do not tell their effect, so the view a blur is drawn by is looked for.
+- (BOOL)isBlur:(UIVisualEffectView *)view
+{
+    if ([view.effect isKindOfClass:UIBlurEffect.class])
+        return YES;
+
+    for (UIView* subview in view.subviews)
+    {
+        if ([NSStringFromClass(subview.class) containsString:@"Backdrop"])
+            return YES;
+    }
+
+    return NO;
+}
+
+/// Whether a view with nothing inside it drew itself, like a chart or a button of another framework. The classes of
+/// UIKit are read for what they are instead.
+- (BOOL)isDrawnByItself:(UIView *)view
+{
+    if (view.subviews.count || !view.layer.contents)
+        return NO;
+
+    Class viewClass = view.class;
+    NSNumber* known = _drawingClasses[viewClass];
+    if (known == nil)
+    {
+        NSString* name = NSStringFromClass(viewClass);
+        BOOL draws = [viewClass instanceMethodForSelector:@selector(drawRect:)] != [UIView instanceMethodForSelector:@selector(drawRect:)];
+        known = @(draws && ![name hasPrefix:@"UI"] && ![name hasPrefix:@"_UI"] && ![view isKindOfClass:UILabel.class]);
+        _drawingClasses[(id<NSCopying>)viewClass] = known;
+    }
+
+    return known.boolValue;
+}
+
 /// The color a gradient or a shape layer is filled with, its first color for a gradient, or an empty string for any
 /// other layer. A shape counts only where its fill covers a box or an ellipse: that box, in the layer's own
-/// coordinates, is given back, and whether it is round. Without a place to give the box back, the fill has to cover
+/// coordinates, is given back, and how round its corners are. Without a place to give the box back, the fill has to cover
 /// the whole layer.
-- (NSString *)fillOfLayer:(CALayer *)layer box:(CGRect *)box round:(BOOL *)round
+- (NSString *)fillOfLayer:(CALayer *)layer box:(CGRect *)box radius:(CGFloat *)radius
 {
     if ([layer isKindOfClass:CAGradientLayer.class])
     {
@@ -784,10 +857,22 @@ static NSString* CountlySRShadow(CALayer *layer)
         || fabs(filled.size.width - layer.bounds.size.width) > 1 || fabs(filled.size.height - layer.bounds.size.height) > 1)
         return @"";
 
-    if (round)
+    if (radius)
     {
-        CGPoint corner = CGPointMake(CGRectGetMinX(filled) + filled.size.width * 0.08, CGRectGetMinY(filled) + filled.size.height * 0.08);
-        *round = !CGPathContainsPoint(path, NULL, corner, evenOdd);
+        // the fill starts further along the diagonal the rounder the corner is
+        CGFloat side = MIN(filled.size.width, filled.size.height);
+        CGFloat outside = 0, covered = side * 0.15;
+        for (NSUInteger i = 0; i < 6; i++)
+        {
+            CGFloat middle = (outside + covered) / 2;
+            if (CGPathContainsPoint(path, NULL, CGPointMake(CGRectGetMinX(filled) + middle, CGRectGetMinY(filled) + middle), evenOdd))
+                covered = middle;
+            else
+                outside = middle;
+        }
+
+        CGFloat found = covered / (1 - M_SQRT1_2);
+        *radius = found < side * 0.02 ? 0 : MIN(found, side / 2);
     }
 
     return CountlySRColor([UIColor colorWithCGColor:shape.fillColor], nil, 1);
@@ -974,6 +1059,163 @@ static NSString* CountlySRShadow(CALayer *layer)
     return [self markerEffectOnRect:CGRectOffset(inWindow, window.frame.origin.x, window.frame.origin.y)] != CLYSRMarkerEffectNone;
 }
 
+/// A place among the views being read as the player gets it, in whole pixels of the screen.
+- (CGRect)placeOnScreenOf:(CGRect)rect
+{
+    CGFloat width = rect.size.width * _scale.width;
+    CGFloat height = rect.size.height * _scale.height;
+    return CGRectMake(lround(rect.origin.x * _scale.width), lround(rect.origin.y * _scale.height),
+        width >= kCountlySRThinnestLine ? MAX(1, lround(width)) : 0, height >= kCountlySRThinnestLine ? MAX(1, lround(height)) : 0);
+}
+
+/// The object that stands for what a view draws in a part of itself, one for each view.
+- (NSObject *)contentKeyOfView:(UIView *)view
+{
+    NSObject* key = objc_getAssociatedObject(view, &kCountlySRContentKey);
+    if (!key)
+    {
+        key = NSObject.new;
+        objc_setAssociatedObject(view, &kCountlySRContentKey, key, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+
+    return key;
+}
+
+/// The color an image fills its place with when it is not a picture: a tiny image, or the middle of one made to be
+/// stretched, which buttons and bubbles are drawn with. Nil for a picture.
+- (UIColor *)fillOfImage:(UIImage *)image radius:(CGFloat *)radius
+{
+    UIEdgeInsets caps = image.capInsets;
+    BOOL isTiny = image.size.width <= kCountlySRLargestFillImage && image.size.height <= kCountlySRLargestFillImage;
+    BOOL isStretched = !UIEdgeInsetsEqualToEdgeInsets(caps, UIEdgeInsetsZero);
+    if (image.isSymbolImage || !image.CGImage || (!isTiny && !isStretched))
+        return nil;
+
+    NSArray* known = [_imageFills objectForKey:image];
+    if (!known)
+    {
+        CGFloat across = image.CGImage ? CGImageGetWidth(image.CGImage) : 0, down = CGImageGetHeight(image.CGImage);
+        CGFloat middleX = isStretched ? (caps.left + image.size.width - caps.right) / 2 * image.scale : across / 2;
+        CGFloat middleY = isStretched ? (caps.top + image.size.height - caps.bottom) / 2 * image.scale : down / 2;
+        UIColor* middle = [self colorOfImage:image.CGImage atX:MIN(middleX, across - 1) y:MIN(middleY, down - 1)];
+        UIColor* corner = isStretched ? [self colorOfImage:image.CGImage atX:0 y:0] : middle;
+        // a middle that is clear is an outline, which is not a color
+        known = middle && CGColorGetAlpha(middle.CGColor) > 0.05 ? @[middle, @(CGColorGetAlpha(corner.CGColor) < 0.5 ? MIN(caps.top, caps.left) : 0)] : @[];
+        [_imageFills setObject:known forKey:image];
+    }
+
+    if (!known.count)
+        return nil;
+
+    if (radius && [known[1] doubleValue] > 0)
+        *radius = [known[1] doubleValue];
+
+    return known[0];
+}
+
+/// The color of one pixel of an image, or nil when it can not be read.
+- (UIColor *)colorOfImage:(CGImageRef)image atX:(CGFloat)x y:(CGFloat)y
+{
+    CGImageRef pixel = CGImageCreateWithImageInRect(image, CGRectMake(floor(MAX(0, x)), floor(MAX(0, y)), 1, 1));
+    if (!pixel)
+        return nil;
+
+    uint8_t parts[4] = {0, 0, 0, 0};
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef context = CGBitmapContextCreate(parts, 1, 1, 8, 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    if (context)
+    {
+        CGContextDrawImage(context, CGRectMake(0, 0, 1, 1), pixel);
+        CGContextRelease(context);
+    }
+
+    CGImageRelease(pixel);
+    if (!context)
+        return nil;
+
+    CGFloat alpha = parts[3] / 255.0;
+    if (alpha <= 0)
+        return UIColor.clearColor;
+
+    return [UIColor colorWithRed:MIN(1, parts[0] / 255.0 / alpha) green:MIN(1, parts[1] / 255.0 / alpha) blue:MIN(1, parts[2] / 255.0 / alpha) alpha:alpha];
+}
+
+/// The part of an image view its image is drawn in, in the view's own coordinates.
+- (CGRect)placeOfImageIn:(UIImageView *)imageView
+{
+    CGRect bounds = imageView.bounds;
+    CGSize size = imageView.image.size;
+    if (size.width <= 0 || size.height <= 0)
+        return bounds;
+
+    CGFloat left = CGRectGetMinX(bounds), top = CGRectGetMinY(bounds);
+    CGFloat right = CGRectGetMaxX(bounds) - size.width, bottom = CGRectGetMaxY(bounds) - size.height;
+    CGFloat middleX = (left + right) / 2, middleY = (top + bottom) / 2;
+    CGPoint origin;
+    switch (imageView.contentMode)
+    {
+        case UIViewContentModeScaleAspectFit:
+        {
+            CGFloat fit = MIN(bounds.size.width / size.width, bounds.size.height / size.height);
+            size = CGSizeMake(size.width * fit, size.height * fit);
+            origin = CGPointMake(CGRectGetMidX(bounds) - size.width / 2, CGRectGetMidY(bounds) - size.height / 2);
+            break;
+        }
+        case UIViewContentModeCenter: origin = CGPointMake(middleX, middleY); break;
+        case UIViewContentModeTop: origin = CGPointMake(middleX, top); break;
+        case UIViewContentModeBottom: origin = CGPointMake(middleX, bottom); break;
+        case UIViewContentModeLeft: origin = CGPointMake(left, middleY); break;
+        case UIViewContentModeRight: origin = CGPointMake(right, middleY); break;
+        case UIViewContentModeTopLeft: origin = CGPointMake(left, top); break;
+        case UIViewContentModeTopRight: origin = CGPointMake(right, top); break;
+        case UIViewContentModeBottomLeft: origin = CGPointMake(left, bottom); break;
+        case UIViewContentModeBottomRight: origin = CGPointMake(right, bottom); break;
+        default: return bounds;
+    }
+
+    CGRect place = CGRectIntersection(CGRectMake(origin.x, origin.y, size.width, size.height), bounds);
+    return CGRectIsEmpty(place) ? bounds : place;
+}
+
+/// The part of a label its lines are drawn in, in the middle of its height, and how far apart the lines are.
+- (CGRect)placeOfTextIn:(UILabel *)label lineHeight:(CGFloat *)lineHeight
+{
+    CGRect bounds = label.bounds;
+    CGFloat height = label.font.lineHeight;
+    CGFloat pitch = height;
+    if (bounds.size.height > height * 1.5)
+    {
+        // the text has to be laid out to know its lines, so what came out is kept until the label changes
+        NSArray* key = @[label.text, label.font, @(bounds.size.width), @(bounds.size.height), @(label.numberOfLines)];
+        NSArray* known = objc_getAssociatedObject(label, &kCountlySRTextPlaceKey);
+        if (![known.firstObject isEqual:key])
+        {
+            CGFloat measured = [label textRectForBounds:bounds limitedToNumberOfLines:label.numberOfLines].size.height;
+            NSParagraphStyle* paragraph = [label.attributedText attribute:NSParagraphStyleAttributeName atIndex:0 effectiveRange:NULL];
+            CGFloat expected = MAX(height * (paragraph.lineHeightMultiple > 0 ? paragraph.lineHeightMultiple : 1), paragraph.minimumLineHeight);
+            if (paragraph.maximumLineHeight > 0)
+                expected = MIN(expected, paragraph.maximumLineHeight);
+
+            expected += paragraph.lineSpacing;
+            NSInteger lines = MAX(1, lround(measured / MAX(1, expected)));
+            known = @[key, @(measured), @(measured / lines)];
+            objc_setAssociatedObject(label, &kCountlySRTextPlaceKey, known, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+
+        height = [known[1] doubleValue];
+        pitch = [known[2] doubleValue];
+    }
+
+    if (pitch > 0)
+        *lineHeight = pitch;
+
+    if (height <= 0 || height >= bounds.size.height)
+        return bounds;
+
+    return CGRectMake(bounds.origin.x, bounds.origin.y + (bounds.size.height - height) / 2, bounds.size.width, height);
+}
+
 /// Reads a view as a node when it draws something or has to hold the nodes below it, then reads the views inside it.
 - (void)visit:(UIView *)view parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
 {
@@ -982,14 +1224,18 @@ static NSString* CountlySRShadow(CALayer *layer)
 
     // a view in an animation is read where it is drawn now, not where it is headed
     CGRect frame = view.frame;
+    CGSize ownScale = CountlySRScale(view.layer);
     if (view.layer.animationKeys.count)
     {
         CALayer* shown = view.layer.presentationLayer;
         if (shown)
+        {
             frame = shown.frame;
+            ownScale = CountlySRScale(shown);
+        }
     }
 
-    if (frame.size.width <= 0 || frame.size.height <= 0)
+    if (frame.size.width <= 0 || frame.size.height <= 0 || ownScale.width < 0.001 || ownScale.height < 0.001)
         return;
 
     if (!CGRectIntersectsRect(CGRectInset(clip, -kCountlySRCullBand, -kCountlySRCullBand), frame))
@@ -1015,7 +1261,17 @@ static NSString* CountlySRShadow(CALayer *layer)
     CGFloat radius = view.layer.cornerRadius;
     BOOL leaf = NO;
     BOOL isPictureControl = NO;
+    BOOL isVibrant = NO;
+    BOOL tintsPictures = NO;
+    BOOL masksChildren = NO;
+    NSString* padding = nil;
     NSArray<UIView *>* children = nil;
+    // where in the view its text or its picture is, and the line height of the text
+    CGRect place = bounds;
+    CGFloat lineHeight = 0;
+    // the color of the picture, which is not the color of the view behind it
+    UIColor* pictureColor = nil;
+    CGFloat pictureRadius = 0;
 
     if (objc_getAssociatedObject(view, &kCountlySRBlockedKey))
     {
@@ -1031,7 +1287,7 @@ static NSString* CountlySRShadow(CALayer *layer)
             kind = CLYSRKindText;
             flags |= CLYSRFlagClip;
             text = [self cutText:marker.text];
-            font = [self fontFittingText:text inSize:frame.size];
+            font = [self fontFittingText:text inSize:bounds.size];
             textColor = UIColor.labelColor;
             if (masksText)
             {
@@ -1051,14 +1307,27 @@ static NSString* CountlySRShadow(CALayer *layer)
             return;
 
         leaf = YES;
-        kind = [self kindOfDrawnContent:content frame:frame background:&background radius:&radius];
+        kind = [self kindOfDrawnContent:content frame:bounds background:&background radius:&radius];
     }
     else if ([view isKindOfClass:UITextField.class])
     {
         UITextField* field = (UITextField *)view;
         kind = CLYSRKindField;
         flags |= CLYSRFlagField | CLYSRFlagClip;
-        leaf = YES;
+        // only the views the app put beside the text are read, with their texts hidden
+        NSMutableArray<UIView *>* beside = NSMutableArray.new;
+        if (field.leftView.superview)
+            [beside addObject:field.leftView];
+
+        if (field.rightView.superview)
+            [beside addObject:field.rightView];
+
+        children = beside;
+        masksChildren = YES;
+        CGRect textRect = field.isEditing ? [field editingRectForBounds:bounds] : [field textRectForBounds:bounds];
+        if (!CGRectIsEmpty(textRect))
+            padding = [NSString stringWithFormat:@"%ld %ld", lround(MAX(0, textRect.origin.x - bounds.origin.x) * _scale.width * ownScale.width), lround(MAX(0, CGRectGetMaxX(bounds) - CGRectGetMaxX(textRect)) * _scale.width * ownScale.width)];
+
         font = field.font;
         textColor = field.textColor;
         alignment = field.textAlignment;
@@ -1113,7 +1382,19 @@ static NSString* CountlySRShadow(CALayer *layer)
         if (((UISwitch *)view).isOn)
             flags |= CLYSRFlagChecked;
         leaf = YES;
-        radius = frame.size.height / 2;
+        radius = bounds.size.height / 2;
+    }
+    else if ([view isKindOfClass:UIProgressView.class])
+    {
+        // drawn from pictures, so it is read as its two colors and how far it is
+        UIProgressView* progressView = (UIProgressView *)view;
+        leaf = YES;
+        background = progressView.trackTintColor ?: UIColor.systemFillColor;
+        radius = progressView.progressViewStyle == UIProgressViewStyleBar ? radius : bounds.size.height / 2;
+        pictureColor = progressView.progressTintColor ?: progressView.tintColor;
+        pictureRadius = radius;
+        CGFloat progress = MAX(0, MIN(1, progressView.progress));
+        place.size.width = bounds.size.width * progress;
     }
     else if ([view isKindOfClass:UIPickerView.class] || [view isKindOfClass:UIDatePicker.class])
     {
@@ -1131,6 +1412,8 @@ static NSString* CountlySRShadow(CALayer *layer)
         font = label.font;
         textColor = label.textColor;
         alignment = label.textAlignment;
+        lineHeight = font.lineHeight;
+        place = [self placeOfTextIn:label lineHeight:&lineHeight];
         text = [self cutText:label.text];
         if (masksText)
         {
@@ -1143,12 +1426,29 @@ static NSString* CountlySRShadow(CALayer *layer)
         UIImageView* imageView = (UIImageView *)view;
         kind = CLYSRKindImage;
         leaf = !view.subviews.count;
-        // an icon is a light box in its tint color, any other picture is a box
         UIImage* image = imageView.image;
-        if (image.isSymbolImage || image.renderingMode == UIImageRenderingModeAlwaysTemplate)
+        BOOL isTinted = image.isSymbolImage || image.renderingMode == UIImageRenderingModeAlwaysTemplate || (_tintingDepth && image.renderingMode == UIImageRenderingModeAutomatic);
+        CGFloat fillRadius = 0;
+        UIColor* fill = [self fillOfImage:image radius:&fillRadius];
+        if (fill)
         {
-            background = [imageView.tintColor colorWithAlphaComponent:0.35];
-            radius = MIN(frame.size.width, frame.size.height) / 4;
+            // an image that is one color to stretch is the color of the view
+            kind = CLYSRKindSurface;
+            background = isTinted ? [imageView.tintColor colorWithAlphaComponent:CGColorGetAlpha(imageView.tintColor.CGColor) * CGColorGetAlpha(fill.CGColor)] : fill;
+            radius = MAX(radius, MIN(fillRadius, MIN(bounds.size.width, bounds.size.height) / 2));
+        }
+        else
+        {
+            place = [self placeOfImageIn:imageView];
+            pictureRadius = CGRectEqualToRect(place, bounds) ? radius : 0;
+            // an icon is a light box in its tint color, any other picture is a box
+            if (isTinted)
+            {
+                // vibrancy draws what is inside it in a tone of its own, not in its tint
+                UIColor* tint = _vibrancyDepth ? UIColor.secondaryLabelColor : imageView.tintColor;
+                pictureColor = [[tint resolvedColorWithTraitCollection:traits] colorWithAlphaComponent:0.35];
+                pictureRadius = MIN(place.size.width, place.size.height) / 4;
+            }
         }
     }
     else if ([view isKindOfClass:UISegmentedControl.class])
@@ -1163,26 +1463,42 @@ static NSString* CountlySRShadow(CALayer *layer)
     {
         UIButton* button = (UIButton *)view;
         kind = CLYSRKindButton;
+        tintsPictures = button.buttonType == UIButtonTypeSystem;
         UIButtonConfiguration* configuration = [button.configuration updatedConfigurationForButton:button];
         if (configuration)
         {
             if (configuration.background.backgroundColor)
                 background = configuration.background.backgroundColor;
 
-            radius = configuration.cornerStyle == UIButtonConfigurationCornerStyleCapsule ? frame.size.height / 2 : configuration.background.cornerRadius;
+            radius = configuration.cornerStyle == UIButtonConfigurationCornerStyleCapsule ? bounds.size.height / 2 : configuration.background.cornerRadius;
         }
     }
     else if ([view isKindOfClass:UIVisualEffectView.class])
     {
-        // a blur is drawn as the tone it gives, with what the app put on it
-        BOOL dark = traits.userInterfaceStyle == UIUserInterfaceStyleDark;
-        background = dark ? [UIColor colorWithWhite:0.11 alpha:0.94] : [UIColor colorWithWhite:0.97 alpha:0.94];
+        // a blur is drawn as the tone it gives, with what the app put on it; vibrancy and no effect draw nothing themselves
+        isVibrant = [((UIVisualEffectView *)view).effect isKindOfClass:UIVibrancyEffect.class];
+        if (!isVibrant && [self isBlur:(UIVisualEffectView *)view])
+        {
+            BOOL dark = traits.userInterfaceStyle == UIUserInterfaceStyleDark;
+            background = dark ? [UIColor colorWithWhite:0.11 alpha:0.94] : [UIColor colorWithWhite:0.97 alpha:0.94];
+        }
+
         children = @[((UIVisualEffectView *)view).contentView];
     }
     else if ([view isKindOfClass:UIScrollView.class])
     {
         kind = CLYSRKindScroll;
         flags |= CLYSRFlagClip;
+    }
+    else if ([view isKindOfClass:UITabBar.class])
+    {
+        tintsPictures = YES;
+    }
+    else if ([self isDrawnByItself:view])
+    {
+        kind = CLYSRKindImage;
+        leaf = YES;
+        pictureRadius = radius;
     }
 
     BOOL clips = view.clipsToBounds || (flags & CLYSRFlagClip);
@@ -1194,42 +1510,77 @@ static NSString* CountlySRShadow(CALayer *layer)
         backgroundColor = CountlySRColor([UIColor colorWithCGColor:view.layer.backgroundColor], nil, 1);
 
     if (!backgroundColor.length && !background)
-        backgroundColor = [self fillOfLayer:view.layer box:NULL round:NULL];
+        backgroundColor = [self fillOfLayer:view.layer box:NULL radius:NULL];
 
     NSString* border = CountlySRBorder(view.layer);
     NSString* shadow = CountlySRShadow(view.layer);
     BOOL hasPaint = backgroundColor.length || border.length || shadow.length;
-    BOOL emitted = kind != CLYSRKindSurface || hasPaint || parentID == 0 || clips || view.alpha < 0.999;
+    BOOL emitted = kind != CLYSRKindSurface || hasPaint || pictureColor || parentID == 0 || clips || view.alpha < 0.999;
+
+    // a view painted itself, or holding others, is a box with its text or picture inside it, any other is that text or
+    // picture, in its place
+    BOOL isPicture = kind == CLYSRKindImage || (pictureColor && kind == CLYSRKindSurface);
+    BOOL movesText = kind == CLYSRKindText && fabs(place.origin.y - bounds.origin.y) >= 1;
+    BOOL hasContent = (isPicture && (hasPaint || !leaf)) || (movesText && hasPaint);
+    CLYSRKind contentKind = pictureColor && kind == CLYSRKindSurface ? CLYSRKindSurface : kind;
+    CGRect nodeFrame = frame;
+    if (hasContent)
+    {
+        kind = CLYSRKindSurface;
+    }
+    else if (isPicture || movesText)
+    {
+        nodeFrame = CGRectMake(frame.origin.x + (place.origin.x - bounds.origin.x) * ownScale.width, frame.origin.y + (place.origin.y - bounds.origin.y) * ownScale.height,
+            place.size.width * ownScale.width, place.size.height * ownScale.height);
+        backgroundColor = CountlySRColor(pictureColor, nil, 1);
+        radius = pictureRadius;
+    }
+
+    CGSize parentScale = _scale;
+    CGSize scale = CGSizeMake(parentScale.width * ownScale.width, parentScale.height * ownScale.height);
+    CGFloat evenScale = MIN(scale.width, scale.height);
+    NSArray* textStyle = font ? @[
+        CountlySRPixels(font.pointSize * evenScale), [self weightOfFont:font], [self familyOfFont:font], [self alignmentName:alignment],
+        CountlySRPixels((lineHeight > 0 ? lineHeight : font.lineHeight) * evenScale),
+    ] : @[@"", @"", @"", @"", @""];
+    NSString* color = CountlySRColor(textColor, traits, 1);
+    BOOL isItalic = font && (font.fontDescriptor.symbolicTraits & UIFontDescriptorTraitItalic);
 
     NSInteger nodeID = parentID;
-    CGPoint childOffset = CGPointMake(offset.x + frame.origin.x - bounds.origin.x, offset.y + frame.origin.y - bounds.origin.y);
+    CGPoint childOffset = CGPointMake((offset.x + frame.origin.x) / ownScale.width - bounds.origin.x, (offset.y + frame.origin.y) / ownScale.height - bounds.origin.y);
     if (emitted)
     {
         NSArray* style =
         @[
             backgroundColor,
-            CountlySRColor(textColor, traits, 1),
+            hasContent ? @"" : color,
             border,
-            radius > 0 ? CountlySRPixels(radius) : @"",
-            font ? CountlySRPixels(font.pointSize) : @"",
-            font ? [self weightOfFont:font] : @"",
-            font ? [self familyOfFont:font] : @"",
-            font ? [self alignmentName:alignment] : @"",
+            radius > 0 ? CountlySRPixels(radius * evenScale) : @"",
+            hasContent ? @"" : textStyle[0],
+            hasContent ? @"" : textStyle[1],
+            hasContent ? @"" : textStyle[2],
+            hasContent ? @"" : textStyle[3],
             view.alpha >= 0.999 ? @"1" : [NSString stringWithFormat:@"%.2f", view.alpha],
             shadow,
-            font ? CountlySRPixels(font.lineHeight) : @"",
+            hasContent ? @"" : textStyle[4],
         ];
+        if (padding)
+            style = [style arrayByAddingObjectsFromArray:@[isItalic ? @"italic" : @"", @"", @"", padding]];
+        else if (isItalic && !hasContent)
+            style = [style arrayByAddingObject:@"italic"];
 
         nodeID = [self nodeIDForObject:view].integerValue;
+        CGRect box = [self placeOnScreenOf:CGRectOffset(nodeFrame, offset.x, offset.y)];
+        NSInteger boxFlags = hasContent ? flags & ~CLYSRFlagMasked : flags;
         NSMutableArray* node = [NSMutableArray arrayWithObjects:
             @(nodeID), @(parentID), @(kind),
-            @(lround(offset.x + frame.origin.x)), @(lround(offset.y + frame.origin.y)), @(lround(frame.size.width)), @(lround(frame.size.height)),
-            style, text ?: NSNull.null, @(flags), nil];
+            @(box.origin.x), @(box.origin.y), @(box.size.width), @(box.size.height),
+            style, (hasContent ? nil : text) ?: NSNull.null, @(boxFlags), nil];
 
         if (kind == CLYSRKindScroll)
         {
             // children are placed in the content, and the node carries how far the content is scrolled
-            [node addObject:@[@(lround(bounds.origin.x)), @(lround(bounds.origin.y))]];
+            [node addObject:@[@(lround(bounds.origin.x * scale.width)), @(lround(bounds.origin.y * scale.height))]];
             childOffset = CGPointZero;
         }
         else
@@ -1239,14 +1590,30 @@ static NSString* CountlySRShadow(CALayer *layer)
 
         [scene addObject:node];
 
+        _scale = scale;
+        if (hasContent && place.size.width > 0 && scene.count < kCountlySRMaxNodes)
+        {
+            NSArray* contentStyle = @[CountlySRColor(pictureColor, traits, 1), color, @"", pictureRadius > 0 ? CountlySRPixels(pictureRadius * evenScale) : @"",
+                textStyle[0], textStyle[1], textStyle[2], textStyle[3], @"1", @"", textStyle[4]];
+            if (isItalic)
+                contentStyle = [contentStyle arrayByAddingObject:@"italic"];
+
+            CGRect contentBox = [self placeOnScreenOf:CGRectOffset(place, -bounds.origin.x, -bounds.origin.y)];
+            [scene addObject:@[[self nodeIDForObject:[self contentKeyOfView:view]], @(nodeID), @(contentKind),
+                @(contentBox.origin.x), @(contentBox.origin.y), @(contentBox.size.width), @(contentBox.size.height),
+                contentStyle, text ?: NSNull.null, @(text ? flags : 0)]];
+        }
+
         if (isPictureControl)
             [self addSelectionOfSegmentedControl:(UISegmentedControl *)view parent:nodeID scene:scene];
+
+        _scale = parentScale;
     }
 
     if (leaf)
         return;
 
-    CGRect childClip = CGRectOffset(clip, bounds.origin.x - frame.origin.x, bounds.origin.y - frame.origin.y);
+    CGRect childClip = CountlySRRectInside(clip, frame, bounds, ownScale);
     if (clips)
     {
         childClip = CGRectIntersection(childClip, bounds);
@@ -1254,8 +1621,16 @@ static NSString* CountlySRShadow(CALayer *layer)
             return;
     }
 
+    _scale = scale;
+    masked = masked || masksChildren;
+    if (tintsPictures)
+        _tintingDepth++;
+
     if (isPictureControl)
         _pictureControlDepth++;
+
+    if (isVibrant)
+        _vibrancyDepth++;
 
     BOOL isHosting = [self isHostingView:view];
     if (isHosting)
@@ -1278,6 +1653,14 @@ static NSString* CountlySRShadow(CALayer *layer)
 
     if (isPictureControl)
         _pictureControlDepth--;
+
+    if (isVibrant)
+        _vibrancyDepth--;
+
+    if (tintsPictures)
+        _tintingDepth--;
+
+    _scale = parentScale;
 }
 
 /// Reads the layers inside a layer, in the order they are drawn: the layer of a view as that view, any other as a layer.
@@ -1297,18 +1680,14 @@ static NSString* CountlySRShadow(CALayer *layer)
 /// below it, then the layers inside it. What it draws can not be read, only where it is and how it is painted.
 - (void)visitLayer:(CALayer *)layer parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
 {
-    if (scene.count >= kCountlySRMaxNodes || layer.isHidden || layer.opacity < 0.01)
+    // a layer in an animation is read as it is drawn now
+    CALayer* shown = layer.animationKeys.count ? layer.presentationLayer ?: layer : layer;
+    if (scene.count >= kCountlySRMaxNodes || shown.isHidden || shown.opacity < 0.01)
         return;
 
-    CGRect frame = layer.frame;
-    if (layer.animationKeys.count)
-    {
-        CALayer* shown = layer.presentationLayer;
-        if (shown)
-            frame = shown.frame;
-    }
-
-    if (frame.size.width <= 0 || frame.size.height <= 0)
+    CGRect frame = shown.frame;
+    CGSize ownScale = CountlySRScale(shown);
+    if (frame.size.width <= 0 || frame.size.height <= 0 || ownScale.width < 0.001 || ownScale.height < 0.001)
         return;
 
     if (!CGRectIntersectsRect(CGRectInset(clip, -kCountlySRCullBand, -kCountlySRCullBand), frame))
@@ -1319,15 +1698,15 @@ static NSString* CountlySRShadow(CALayer *layer)
 
     CGRect bounds = layer.bounds;
     CLYSRKind kind = CLYSRKindSurface;
-    UIColor* background = layer.backgroundColor ? [UIColor colorWithCGColor:layer.backgroundColor] : nil;
-    CGFloat radius = layer.cornerRadius;
+    UIColor* background = shown.backgroundColor ? [UIColor colorWithCGColor:shown.backgroundColor] : nil;
+    CGFloat radius = shown.cornerRadius;
     CLYSRDrawnContent content = [self drawnContentOfLayer:layer];
     if (content == CLYSRDrawnContentText && [self isTextMarkerOverLayer:layer])
         return;
 
     BOOL leaf = content != CLYSRDrawnContentNone;
     if (leaf)
-        kind = [self kindOfDrawnContent:content frame:frame background:&background radius:&radius];
+        kind = [self kindOfDrawnContent:content frame:bounds background:&background radius:&radius];
 
     NSString* backgroundColor = CountlySRColor(background, nil, 1);
     CGRect nodeFrame = frame;
@@ -1336,15 +1715,16 @@ static NSString* CountlySRShadow(CALayer *layer)
         // a shape is painted where its path is, which need not be the whole layer
         BOOL alone = layer.sublayers.count == 0;
         CGRect box = CGRectNull;
-        BOOL round = NO;
-        backgroundColor = [self fillOfLayer:layer box:alone ? &box : NULL round:&round];
+        CGFloat shapeRadius = 0;
+        backgroundColor = [self fillOfLayer:layer box:alone ? &box : NULL radius:&shapeRadius];
+        if (backgroundColor.length && shapeRadius > 0)
+            radius = shapeRadius;
+
         if (backgroundColor.length && !CGRectIsNull(box) && bounds.size.width > 0 && bounds.size.height > 0)
         {
             CGFloat scaleX = frame.size.width / bounds.size.width, scaleY = frame.size.height / bounds.size.height;
             nodeFrame = CGRectMake(frame.origin.x + (box.origin.x - bounds.origin.x) * scaleX, frame.origin.y + (box.origin.y - bounds.origin.y) * scaleY,
                 box.size.width * scaleX, box.size.height * scaleY);
-            if (round)
-                radius = MIN(nodeFrame.size.width, nodeFrame.size.height) / 2;
         }
     }
 
@@ -1352,18 +1732,21 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSString* shadow = CountlySRShadow(layer);
     BOOL clips = layer.masksToBounds;
     BOOL hasPaint = backgroundColor.length || border.length || shadow.length;
-    BOOL emitted = kind != CLYSRKindSurface || hasPaint || clips || layer.opacity < 0.999;
+    BOOL emitted = kind != CLYSRKindSurface || hasPaint || clips || shown.opacity < 0.999;
 
+    CGSize parentScale = _scale;
+    CGSize scale = CGSizeMake(parentScale.width * ownScale.width, parentScale.height * ownScale.height);
     NSInteger nodeID = parentID;
-    CGPoint childOffset = CGPointMake(offset.x + frame.origin.x - bounds.origin.x, offset.y + frame.origin.y - bounds.origin.y);
+    CGPoint childOffset = CGPointMake((offset.x + frame.origin.x) / ownScale.width - bounds.origin.x, (offset.y + frame.origin.y) / ownScale.height - bounds.origin.y);
     if (emitted)
     {
-        NSArray* style = @[backgroundColor, @"", border, radius > 0 ? CountlySRPixels(radius) : @"", @"", @"", @"", @"",
-            layer.opacity >= 0.999 ? @"1" : [NSString stringWithFormat:@"%.2f", layer.opacity], shadow, @""];
+        NSArray* style = @[backgroundColor, @"", border, radius > 0 ? CountlySRPixels(radius * MIN(scale.width, scale.height)) : @"", @"", @"", @"", @"",
+            shown.opacity >= 0.999 ? @"1" : [NSString stringWithFormat:@"%.2f", shown.opacity], shadow, @""];
 
         nodeID = [self nodeIDForObject:layer].integerValue;
+        CGRect box = [self placeOnScreenOf:CGRectOffset(nodeFrame, offset.x, offset.y)];
         [scene addObject:@[@(nodeID), @(parentID), @(kind),
-            @(lround(offset.x + nodeFrame.origin.x)), @(lround(offset.y + nodeFrame.origin.y)), @(lround(nodeFrame.size.width)), @(lround(nodeFrame.size.height)),
+            @(box.origin.x), @(box.origin.y), @(box.size.width), @(box.size.height),
             style, NSNull.null, @(clips ? CLYSRFlagClip : 0)]];
         childOffset = CGPointMake(-bounds.origin.x, -bounds.origin.y);
     }
@@ -1371,7 +1754,7 @@ static NSString* CountlySRShadow(CALayer *layer)
     if (leaf)
         return;
 
-    CGRect childClip = CGRectOffset(clip, bounds.origin.x - frame.origin.x, bounds.origin.y - frame.origin.y);
+    CGRect childClip = CountlySRRectInside(clip, frame, bounds, ownScale);
     if (clips)
     {
         childClip = CGRectIntersection(childClip, bounds);
@@ -1379,7 +1762,9 @@ static NSString* CountlySRShadow(CALayer *layer)
             return;
     }
 
+    _scale = scale;
     [self visitSublayersOfLayer:layer parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
+    _scale = parentScale;
 }
 
 /// The chosen segment of a segmented control, as a light box under its label.
@@ -1400,7 +1785,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     CGFloat width = control.bounds.size.width / count;
     BOOL dark = control.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
     NSArray* style = @[dark ? @"rgb(99, 99, 102)" : @"rgb(255, 255, 255)", @"", @"", @"7px", @"", @"", @"", @"", @"1", @"0px 1px 3px rgba(0, 0, 0, 0.12)", @""];
-    [scene addObject:@[[self nodeIDForObject:key], @(parentID), @(CLYSRKindSurface), @(lround(selected * width + 2)), @2, @(lround(width - 4)), @(lround(control.bounds.size.height - 4)), style, NSNull.null, @0]];
+    CGRect box = [self placeOnScreenOf:CGRectMake(selected * width + 2, 2, width - 4, control.bounds.size.height - 4)];
+    [scene addObject:@[[self nodeIDForObject:key], @(parentID), @(CLYSRKindSurface), @(box.origin.x), @(box.origin.y), @(box.size.width), @(box.size.height), style, NSNull.null, @0]];
 }
 
 /// The CSS weight of a font.
