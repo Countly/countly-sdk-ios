@@ -32,6 +32,13 @@ extern NSString* const kCountlyAIEventFeedback;
 
 @end
 
+@interface CountlyAIModelPrice ()
+
+/// The model name the app set the price for, or nil for a price of the table.
+@property (nonatomic, copy, nullable) NSString *model;
+
+@end
+
 @interface CountlyAIPromptInfo ()
 
 /**
@@ -62,8 +69,8 @@ extern NSString* const kCountlyAIEventFeedback;
 - (NSString *)getSource;
 /// The tags of every AI event.
 - (NSArray<NSString *> *)getTags;
-/// The prices the app set, by model name.
-- (NSDictionary<NSString *, CountlyAIModelPrice *> *)getModelPrices;
+/// The prices the app set, in the order it set them.
+- (NSArray<CountlyAIModelPrice *> *)getModelPrices;
 /// The run ID provider.
 - (nullable CLYAIRunIDProvider)getRunIDProvider;
 /// The prompt callback.
@@ -102,8 +109,8 @@ extern NSString* const kCountlyAIEventFeedback;
 @property (nonatomic, copy, readonly) NSString *source;
 /// The tags of every AI event.
 @property (nonatomic, copy, readonly) NSArray<NSString *> *tags;
-/// The prices the app set, by model name.
-@property (nonatomic, copy, readonly) NSDictionary<NSString *, CountlyAIModelPrice *> *prices;
+/// The prices the app set, in the order it set them.
+@property (nonatomic, copy, readonly) NSArray<CountlyAIModelPrice *> *prices;
 
 /**
  * Records one model call and the tool events its level allows, then tells the prompt callback.

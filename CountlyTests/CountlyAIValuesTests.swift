@@ -223,23 +223,111 @@ class CountlyAIValuesTests: XCTestCase {
 
     /// The longest matching price wins, and prices of the developer merge into the table's.
     func test_theLongestMatchingPriceWins_andDeveloperPricesMerge() throws {
-        XCTAssertEqual(0.15, CountlyAICost.price(ofModel: "gpt-4o-mini-2024-07-18", overrides: [:])?.inputPerMillion?.doubleValue)
-        XCTAssertEqual(2.5, CountlyAICost.price(ofModel: "gpt-4o-2024-11-20", overrides: [:])?.inputPerMillion?.doubleValue)
-        XCTAssertNil(CountlyAICost.price(ofModel: "unknown-model", overrides: [:]))
+        XCTAssertEqual(0.15, CountlyAICost.price(ofModel: "gpt-4o-mini-2024-07-18", overrides: [])?.inputPerMillion?.doubleValue)
+        XCTAssertEqual(2.5, CountlyAICost.price(ofModel: "gpt-4o-2024-11-20", overrides: [])?.inputPerMillion?.doubleValue)
+        XCTAssertNil(CountlyAICost.price(ofModel: "unknown-model", overrides: []))
 
         let contract = CountlyAIModelPrice()
         contract.inputPerMillion = 2.0
-        let merged = try XCTUnwrap(CountlyAICost.price(ofModel: "gpt-4o-2024-11-20", overrides: ["gpt-4o": contract]))
+        let options = CountlyAIConfig()
+        options.setModelPrice(contract, forModel: "gpt-4o")
+        let merged = try XCTUnwrap(CountlyAICost.price(ofModel: "gpt-4o-2024-11-20", overrides: options.getModelPrices()))
         XCTAssertEqual(2.0, merged.inputPerMillion?.doubleValue)
         XCTAssertEqual(10, merged.outputPerMillion?.doubleValue)
         XCTAssertEqual(1.25, merged.cacheReadPerMillion?.doubleValue)
 
         let custom = CountlyAIModelPrice()
         custom.outputPerMillion = 4.0
-        let own = try XCTUnwrap(CountlyAICost.price(ofModel: "my-model-v2", overrides: ["my-model": custom]))
+        options.setModelPrice(custom, forModel: "my-model")
+        let own = try XCTUnwrap(CountlyAICost.price(ofModel: "my-model-v2", overrides: options.getModelPrices()))
         XCTAssertEqual(0, own.inputPerMillion?.doubleValue)
         XCTAssertEqual(4.0, own.outputPerMillion?.doubleValue)
         XCTAssertNil(own.cacheReadPerMillion)
+    }
+
+    /// The dated, numbered and renamed versions of a model cost what the model costs.
+    func test_aVersionOfAModel_hasThePriceOfTheModel() {
+        let cases: [(String, [Double])] = [
+            ("gpt-4o-2024-08-06", [2.5, 10]), ("gemini-2.5-flash-preview-05-20", [0.3, 2.5]), ("claude-sonnet-4-5@20250929", [3, 15]),
+            ("us.anthropic.claude-sonnet-4-5-20250929-v1:0", [3, 15]), ("claude-sonnet-4-5-v2.1", [3, 15]), ("o1-preview", [15, 60]),
+            ("gpt-5-codex", [1.25, 10]), ("gpt-5.1-codex-max", [1.25, 10]), ("gpt-5-chat-latest", [1.25, 10]),
+            ("gpt-5-search-api-2025-10-14", [1.25, 10]), ("gpt-4o-audio-preview", [2.5, 10]), ("gemini-3.1-pro-preview-customtools", [2, 12]),
+            ("gemini-2.0-flash-exp", [0.1, 0.4]), ("gemini-2.0-flash-001", [0.1, 0.4]), ("command-r-08-2024", [0.15, 0.6]),
+            ("OpenAI/GPT-4o-Mini-2024-07-18", [0.15, 0.6]),
+        ]
+        for (model, expected) in cases {
+            XCTAssertEqual(expected, rates(model), model)
+        }
+    }
+
+    /// Another variant can cost many times more or less, so a model that is not in the table has no price until the app sets
+    /// one. One or two digits are the next model, not a version.
+    func test_aVariantWithoutAPriceOfItsOwn_isNotPricedAsItsShorterName() {
+        let models = [
+            "o1-mini", "gpt-4o-prod", "gpt-4o-", "gpt-4o2", "gpt-5-32k", "gpt-4.1-2", "gpt-4.1-10", "gpt-4o-2024-08", "gpt-4o-123456789",
+            "claude-opus-4-1-2", "claude-sonnet-4-5-6@20250929", "openai/", "",
+        ]
+        for model in models {
+            XCTAssertNil(rates(model), model)
+            let cost = CountlyAICost.cost(ofModel: model, usage: CountlyAIUtils.splitUsage(CountlyAIUsage(input: 5, output: 5)), overrides: [])
+            XCTAssertEqual("unpriced_model", cost.priced, model)
+            XCTAssertTrue(cost.fields().isEmpty, model)
+        }
+    }
+
+    /// The name of a model can come from a user of the app or from a server, so a long one that is no version is read at once.
+    func test_aNameWithManyVersions_isReadAtOnce() {
+        let read = expectation(description: "the name is read")
+        DispatchQueue.global().async {
+            XCTAssertNil(CountlyAICost.price(ofModel: "gpt-4o" + String(repeating: "-2024-08-06", count: 2000) + "X", overrides: []))
+            read.fulfill()
+        }
+        wait(for: [read], timeout: 60)
+    }
+
+    /// The name that matches the most of a model decides between the prices of the app and the table, compared as typed and
+    /// without vendor prefix; of two names that match the same, the one the app set first is used.
+    func test_theMostExactName_decidesBetweenDeveloperPricesAndTheTable() {
+        let cases: [(String, [(String, Double, Double)], [Double]?)] = [
+            ("gpt-5.3-2026-02-10", [("gpt-5.3", 7, 8)], [7, 8]),
+            ("gpt-4o-prod", [("gpt-4o", 7, 8)], [7, 8]),
+            ("gpt-5-mini", [("gpt-5", 7, 8)], [0.25, 2]),
+            ("gpt-5-mini-2025-08-07", [("gpt-5", 7, 8)], [0.25, 2]),
+            ("openai/gpt-5-mini-2025-08-07", [("openai/gpt-5", 7, 8)], [0.25, 2]),
+            ("gpt-5-mini-2025-08-07", [("gpt-5-mini-2025", 7, 8)], [7, 8]),
+            ("gpt-4o-2024-08-06", [("gpt-4o", 1, 2), ("gpt-4o-2024", 3, 4), ("gpt-4o-2024-08-06", 7, 8)], [7, 8]),
+            ("gpt-5.3", [("openai/gpt-5.3", 7, 8)], [7, 8]),
+            ("gpt-5.3-2026-02-10", [("OpenAI/GPT-5.3", 7, 8)], [7, 8]),
+            ("azure/gpt-5.3", [("openai/gpt-5.3", 1, 2), ("azure/gpt-5.3", 7, 8)], [7, 8]),
+            ("azure/gpt-5.3-2026-02-10", [("openai/gpt-5.3", 1, 2), ("azure/gpt-5.3", 7, 8)], [7, 8]),
+            ("gpt-5.3", [("openai/gpt-5.3", 7, 8), ("azure/gpt-5.3", 1, 2)], [7, 8]),
+            ("gpt-5.3", [("azure/gpt-5.3", 7, 8), ("openai/gpt-5.3", 1, 2)], [7, 8]),
+            ("gpt-5.3", [("azure/gpt-5.3", 5, 6), ("openai/gpt-5.3", 1, 2), ("azure/gpt-5.3", 7, 8)], [7, 8]),
+            ("My-Model-2", [("My-Model", 7, 8)], [7, 8]),
+            ("openai/house-model", [("openai/", 7, 8)], [7, 8]),
+            ("gpt-4o-2024-08-06", [("openai/", 7, 8)], [2.5, 10]),
+            ("other-model", [("openai/", 7, 8)], nil),
+        ]
+        for (model, own, expected) in cases {
+            XCTAssertEqual(expected, rates(model, own), "\(model) with \(own)")
+        }
+    }
+
+    /// The rates a price of the app leaves out come from the table, also when its name is a dated, prefixed or capitalized
+    /// name of a model of the table, or a variant of it; they are 0 only for a model the table does not know.
+    func test_theRatesADeveloperPriceLeavesOut_comeFromTheTable() {
+        let cases = [
+            ("openai/gpt-4o", "openai/gpt-4o"), ("openai/gpt-4o", "gpt-4o-2024-11-20"), ("gpt-4o-2024-08-06", "gpt-4o-2024-08-06"),
+            ("GPT-4o", "gpt-4o"), ("GPT-4o", "GPT-4o"), ("gpt-4o", "gpt-4o-prod"), ("gpt-4o-", "gpt-4o-2024-11-20"),
+        ]
+        let usage = CountlyAIUtils.splitUsage(CountlyAIUsage(input: 1_000_000, output: 1_000_000))
+        for (name, model) in cases {
+            let cost = CountlyAICost.cost(ofModel: model, usage: usage, overrides: config(output: 8, of: name).getModelPrices())
+            XCTAssertEqual(["cost_input": 2.5, "cost_output": 8, "cost_total": 10.5], cost.fields() as NSDictionary, "\(model) with a price for \(name)")
+        }
+
+        let unknown = CountlyAICost.cost(ofModel: "gpt-5.3-2026-02-10", usage: usage, overrides: config(output: 8, of: "gpt-5.3").getModelPrices())
+        XCTAssertEqual(["cost_input": 0, "cost_output": 8, "cost_total": 8], unknown.fields() as NSDictionary)
     }
 
     /// The price table has the 47 models of the other Countly SDKs.
@@ -260,7 +348,7 @@ class CountlyAIValuesTests: XCTestCase {
     func test_costParts_billEachTokenOnce() {
         let usage = CountlyAIUsage(input: 1200, output: 310)
         usage.cacheRead = 1024
-        let cost = CountlyAICost.cost(ofModel: "gpt-4o-mini-2024-07-18", usage: CountlyAIUtils.splitUsage(usage), overrides: [:])
+        let cost = CountlyAICost.cost(ofModel: "gpt-4o-mini-2024-07-18", usage: CountlyAIUtils.splitUsage(usage), overrides: [])
         XCTAssertEqual("priced", cost.priced)
         assertCosts(["cost_input": 0.0000264, "cost_cache_read": 0.0000768, "cost_output": 0.000186, "cost_total": 0.0002892, "cost_cache_saved": 0.0000768], cost.fields())
     }
@@ -269,7 +357,7 @@ class CountlyAIValuesTests: XCTestCase {
     func test_cacheWrites_areAPartOfTheInputNotAnExtra() {
         let usage = CountlyAIUsage(input: 10_000, output: 1_000)
         usage.cacheWrite = 8_000
-        let cost = CountlyAICost.cost(ofModel: "claude-sonnet-4-5", usage: CountlyAIUtils.splitUsage(usage), overrides: [:])
+        let cost = CountlyAICost.cost(ofModel: "claude-sonnet-4-5", usage: CountlyAIUtils.splitUsage(usage), overrides: [])
         assertCosts(["cost_input": 0.006, "cost_cache_write": 0.03, "cost_output": 0.015, "cost_total": 0.051], cost.fields())
     }
 
@@ -277,9 +365,9 @@ class CountlyAIValuesTests: XCTestCase {
     func test_reasoning_hasItsOwnRateOnlyWhereTheModelHasOne() {
         let usage = CountlyAIUsage(input: 1000, output: 1000)
         usage.reasoning = 600
-        let gemini = CountlyAICost.cost(ofModel: "gemini-2.5-flash", usage: CountlyAIUtils.splitUsage(usage), overrides: [:])
+        let gemini = CountlyAICost.cost(ofModel: "gemini-2.5-flash", usage: CountlyAIUtils.splitUsage(usage), overrides: [])
         assertCosts(["cost_input": 0.0003, "cost_output": 0.001, "cost_reason": 0.0015, "cost_total": 0.0028], gemini.fields())
-        let o3 = CountlyAICost.cost(ofModel: "o3-mini", usage: CountlyAIUtils.splitUsage(usage), overrides: [:])
+        let o3 = CountlyAICost.cost(ofModel: "o3-mini", usage: CountlyAIUtils.splitUsage(usage), overrides: [])
         XCTAssertNil(o3.fields()["cost_reason"])
     }
 
@@ -291,7 +379,7 @@ class CountlyAIValuesTests: XCTestCase {
         usage.inputAudio = 30
         usage.inputImage = 10
         let split = CountlyAIUtils.splitUsage(usage)
-        let cost = CountlyAICost.cost(ofModel: "gpt-4o", usage: split, overrides: [:])
+        let cost = CountlyAICost.cost(ofModel: "gpt-4o", usage: split, overrides: [])
         XCTAssertEqual("priced_modality_approx", cost.priced)
         assertCosts(["cost_input": 0.0002, "cost_cache_read": 0.000025, "cost_output": 0.00005, "cost_total": 0.000275, "cost_cache_saved": 0.000025], cost.fields())
         XCTAssertEqual(40, split.fields()["usage_input_fresh"]?.intValue)
@@ -300,13 +388,35 @@ class CountlyAIValuesTests: XCTestCase {
     /// The cost marker says why a cost is missing.
     func test_theCostMarker_saysWhyACostIsMissing() {
         let five = CountlyAIUsage(input: 5, output: 5)
-        XCTAssertEqual("no_usage", CountlyAICost.cost(ofModel: "gpt-4o", usage: CountlyAIUtils.splitUsage(CountlyAIUsage()), overrides: [:]).priced)
-        XCTAssertEqual("unpriced_model", CountlyAICost.cost(ofModel: nil, usage: CountlyAIUtils.splitUsage(five), overrides: [:]).priced)
-        XCTAssertEqual("unpriced_model", CountlyAICost.cost(ofModel: "my-model", usage: CountlyAIUtils.splitUsage(five), overrides: [:]).priced)
+        XCTAssertEqual("no_usage", CountlyAICost.cost(ofModel: "gpt-4o", usage: CountlyAIUtils.splitUsage(CountlyAIUsage()), overrides: []).priced)
+        XCTAssertEqual("unpriced_model", CountlyAICost.cost(ofModel: nil, usage: CountlyAIUtils.splitUsage(five), overrides: []).priced)
+        XCTAssertEqual("unpriced_model", CountlyAICost.cost(ofModel: "my-model", usage: CountlyAIUtils.splitUsage(five), overrides: []).priced)
         let audio = CountlyAIUsage(input: 50, output: 5)
         audio.inputAudio = 20
-        XCTAssertEqual("priced_modality_approx", CountlyAICost.cost(ofModel: "gpt-4o", usage: CountlyAIUtils.splitUsage(audio), overrides: [:]).priced)
-        XCTAssertTrue(CountlyAICost.cost(ofModel: "gpt-4o", usage: CountlyAIUtils.splitUsage(CountlyAIUsage()), overrides: [:]).fields().isEmpty)
+        XCTAssertEqual("priced_modality_approx", CountlyAICost.cost(ofModel: "gpt-4o", usage: CountlyAIUtils.splitUsage(audio), overrides: []).priced)
+        XCTAssertTrue(CountlyAICost.cost(ofModel: "gpt-4o", usage: CountlyAIUtils.splitUsage(CountlyAIUsage()), overrides: []).fields().isEmpty)
+    }
+
+    /// The input and output rate a model is priced with, after the app set the prices in their order, or nil without a price.
+    private func rates(_ model: String, _ own: [(String, Double, Double)] = []) -> [Double]? {
+        let config = CountlyAIConfig()
+        for (name, input, output) in own {
+            let price = CountlyAIModelPrice()
+            price.inputPerMillion = NSNumber(value: input)
+            price.outputPerMillion = NSNumber(value: output)
+            config.setModelPrice(price, forModel: name)
+        }
+        guard let price = CountlyAICost.price(ofModel: model, overrides: config.getModelPrices()) else { return nil }
+        return [price.inputPerMillion?.doubleValue ?? -1, price.outputPerMillion?.doubleValue ?? -1]
+    }
+
+    /// The options of an app that set only the output rate of one model.
+    private func config(output: NSNumber, of model: String) -> CountlyAIConfig {
+        let price = CountlyAIModelPrice()
+        price.outputPerMillion = output
+        let config = CountlyAIConfig()
+        config.setModelPrice(price, forModel: model)
+        return config
     }
 
     /// Asserts a cut text and whether it was cut.

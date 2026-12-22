@@ -43,7 +43,7 @@ static const NSInteger kCountlyAISchemaVersion = 2;
 @property (nonatomic, copy) NSString *environment;
 @property (nonatomic, copy) NSString *source;
 @property (nonatomic, copy) NSArray<NSString *> *tags;
-@property (nonatomic, copy) NSDictionary<NSString *, CountlyAIModelPrice *> *prices;
+@property (nonatomic, copy) NSArray<CountlyAIModelPrice *> *prices;
 @property (nonatomic, copy) CLYAIRunIDProvider runIDProvider;
 @property (nonatomic, copy) CLYAIPromptCallback promptCallback;
 @end

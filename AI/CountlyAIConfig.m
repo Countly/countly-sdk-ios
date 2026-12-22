@@ -16,7 +16,7 @@ static const NSInteger kCountlyAIMaxTextLength = 8192;
 @property (nonatomic, copy) NSString *environmentValue;
 @property (nonatomic, copy) NSString *sourceValue;
 @property (nonatomic, copy) NSArray<NSString *> *tagValues;
-@property (nonatomic) NSMutableDictionary<NSString *, CountlyAIModelPrice *> *prices;
+@property (nonatomic) NSMutableArray<CountlyAIModelPrice *> *prices;
 @property (nonatomic, copy) CLYAIRunIDProvider runIDProviderValue;
 @property (nonatomic, copy) CLYAIPromptCallback promptCallbackValue;
 @property (nonatomic) NSMutableArray<NSString *> *warnings;
@@ -34,7 +34,7 @@ static const NSInteger kCountlyAIMaxTextLength = 8192;
         _environmentValue = @"production";
         _sourceValue = @"api";
         _tagValues = @[];
-        _prices = NSMutableDictionary.new;
+        _prices = NSMutableArray.new;
         _warnings = NSMutableArray.new;
     }
 
@@ -159,12 +159,17 @@ static const NSInteger kCountlyAIMaxTextLength = 8192;
         }
 
         CountlyAIModelPrice* copy = CountlyAIModelPrice.new;
+        copy.model = model;
         copy.inputPerMillion = price.inputPerMillion;
         copy.outputPerMillion = price.outputPerMillion;
         copy.cacheReadPerMillion = price.cacheReadPerMillion;
         copy.cacheWritePerMillion = price.cacheWritePerMillion;
         copy.reasoningPerMillion = price.reasoningPerMillion;
-        self.prices[model] = copy;
+        NSUInteger earlier = [[self.prices valueForKey:@"model"] indexOfObject:model];
+        if (earlier == NSNotFound)
+            [self.prices addObject:copy];
+        else
+            self.prices[earlier] = copy;
     }
 }
 
@@ -238,7 +243,7 @@ static const NSInteger kCountlyAIMaxTextLength = 8192;
     @synchronized (self) { return self.tagValues; }
 }
 
-- (NSDictionary<NSString *, CountlyAIModelPrice *> *)getModelPrices
+- (NSArray<CountlyAIModelPrice *> *)getModelPrices
 {
     @synchronized (self) { return self.prices.copy; }
 }

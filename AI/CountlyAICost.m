@@ -5,6 +5,7 @@
 // Please visit www.count.ly for more information.
 
 #import "CountlyAICost.h"
+#import "CountlyAIInternal.h"
 
 /// A price of the table: the input and output rates, and the cache and reasoning rates where the model has them.
 static CountlyAIModelPrice* CountlyAIPrice(NSNumber* input, NSNumber* output, NSNumber* cacheRead, NSNumber* cacheWrite, NSNumber* reasoning)
@@ -131,47 +132,65 @@ static CountlyAIModelPrice* CountlyAIPrice(NSNumber* input, NSNumber* output, NS
     return price;
 }
 
-/// The longest key the model name starts with, or nil.
-+ (NSString *)longestKeyOf:(NSDictionary *)prices prefixing:(NSString *)model
+/// Whether the text that follows a name of the table is one or more versions or variants that cost the same as the model.
+/// One or two digits alone are no version but the next model: claude-opus-5-7 is not claude-opus-5.
++ (BOOL)isVersion:(NSString *)rest
 {
+    static NSRegularExpression* version;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // each text can be read in only one way, or a long name that is no version is searched forever: 2024-08-06 is read as 2024 and 08-06
+        NSString* pattern = @"(?:[-@](?:\\d\\d-\\d{4}|\\d\\d-\\d\\d|\\d{3,8}|v\\d+(?:[.:]\\d+)*|preview|exp|latest|codex|max|chat|search|api|audio|customtools))+\\z";
+        version = [NSRegularExpression regularExpressionWithPattern:pattern options:0 error:nil];
+    });
+    return [version firstMatchInString:rest options:NSMatchingAnchored range:NSMakeRange(0, rest.length)] != nil;
+}
+
+/// The name of the table for a normalized model name: the longest one that nothing but a version follows, or nil.
++ (NSString *)tableNameOf:(NSString *)name
+{
+    NSDictionary<NSString *, CountlyAIModelPrice *>* table = self.prices;
+    if (table[name])
+        return name;
+
     NSString* found = nil;
-    for (NSString* key in prices)
+    for (NSString* key in table)
     {
-        if ([model hasPrefix:key] && key.length > found.length)
+        if (key.length > found.length && [name hasPrefix:key] && [self isVersion:[name substringFromIndex:key.length]])
             found = key;
     }
 
     return found;
 }
 
-+ (CountlyAIModelPrice *)priceOfModel:(NSString *)model overrides:(NSDictionary<NSString *, CountlyAIModelPrice *> *)overrides
++ (CountlyAIModelPrice *)priceOfModel:(NSString *)model overrides:(NSArray<CountlyAIModelPrice *> *)overrides
 {
-    NSDictionary<NSString *, CountlyAIModelPrice *>* table = self.prices;
-    NSArray<NSString *>* candidates = @[model, [CountlyAIUtils normalizedModelKey:model]];
-    for (NSString* candidate in candidates)
+    NSString* name = [CountlyAIUtils normalizedModelKey:model];
+    NSString* tableName = [self tableNameOf:name];
+    CountlyAIModelPrice* own = nil;
+    NSUInteger longest = 0;
+    NSUInteger longestTyped = 0;
+    for (CountlyAIModelPrice* price in overrides)
     {
-        if (overrides[candidate] || table[candidate])
-            return [self merge:table[candidate] patch:overrides[candidate]];
+        NSString* key = [CountlyAIUtils normalizedModelKey:price.model];
+        NSUInteger length = [name hasPrefix:key] ? key.length : 0;
+        NSUInteger typed = [model hasPrefix:price.model] ? price.model.length : 0;
+        if (length > longest || (length == longest && typed > longestTyped))
+        {
+            own = price;
+            longest = length;
+            longestTyped = typed;
+        }
     }
 
-    for (NSString* candidate in candidates)
-    {
-        NSString* key = [self longestKeyOf:table prefixing:candidate];
-        if (key)
-            return [self merge:table[key] patch:overrides[key]];
-    }
+    if (!own || tableName.length > longest)
+        return tableName ? self.prices[tableName] : nil;
 
-    for (NSString* candidate in candidates)
-    {
-        NSString* key = [self longestKeyOf:overrides prefixing:candidate];
-        if (key)
-            return [self merge:nil patch:overrides[key]];
-    }
-
-    return nil;
+    NSString* base = [self tableNameOf:[CountlyAIUtils normalizedModelKey:own.model]] ?: tableName;
+    return [self merge:base ? self.prices[base] : nil patch:own];
 }
 
-+ (CountlyAICostResult *)costOfModel:(NSString *)model usage:(CountlyAIUsageSplit *)usage overrides:(NSDictionary<NSString *, CountlyAIModelPrice *> *)overrides
++ (CountlyAICostResult *)costOfModel:(NSString *)model usage:(CountlyAIUsageSplit *)usage overrides:(NSArray<CountlyAIModelPrice *> *)overrides
 {
     if (!usage.reported)
         return [CountlyAICostResult resultWithPriced:@"no_usage" parts:@{}];

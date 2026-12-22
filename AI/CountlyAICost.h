@@ -38,21 +38,23 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSDictionary<NSString *, CountlyAIModelPrice *> *)prices;
 
 /**
- * Finds the price of a model: an exact match first, then the longest key the model name starts with.
+ * Finds the price of a model under the name that matches the most of it, a name of the app before one of the table.
+ * @discussion A name of the app also matches every longer name, a name of the table only its versions: another variant can cost many times more or less, so it has no price until the app sets one.
+ * Names are compared as given and without their vendor prefix. The rates a price of the app leaves out come from the table.
  * @param model The model ID
- * @param overrides The prices the app set, by model name
+ * @param overrides The prices the app set, in the order it set them
  * @return The price, or nil when no price matches
  */
-+ (nullable CountlyAIModelPrice *)priceOfModel:(NSString *)model overrides:(NSDictionary<NSString *, CountlyAIModelPrice *> *)overrides;
++ (nullable CountlyAIModelPrice *)priceOfModel:(NSString *)model overrides:(NSArray<CountlyAIModelPrice *> *)overrides;
 
 /**
  * Prices a call from its split token counts: every token is billed in exactly one cost part.
  * @param model The model ID
  * @param usage The split token counts
- * @param overrides The prices the app set, by model name
+ * @param overrides The prices the app set, in the order it set them
  * @return The cost
  */
-+ (CountlyAICostResult *)costOfModel:(nullable NSString *)model usage:(CountlyAIUsageSplit *)usage overrides:(NSDictionary<NSString *, CountlyAIModelPrice *> *)overrides;
++ (CountlyAICostResult *)costOfModel:(nullable NSString *)model usage:(CountlyAIUsageSplit *)usage overrides:(NSArray<CountlyAIModelPrice *> *)overrides;
 
 @end
 
