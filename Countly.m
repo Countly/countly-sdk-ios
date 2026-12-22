@@ -712,7 +712,7 @@ static dispatch_once_t onceToken;
         return;
     }
 
-    if ([self isSessionMissingForManualSessionCall])
+    if (CountlyServerConfig.sharedInstance.sessionTrackingEnabled && [self isSessionMissingForManualSessionCall])
     {
         CLY_LOG_W(@"%s the session update will be ignored, no session is running", __FUNCTION__);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w760" forUsageArea:@"sessions"];
@@ -744,14 +744,13 @@ static dispatch_once_t onceToken;
     [CountlyHealthTracker.sharedInstance saveState];
 }
 
-/// Whether a manual session update or end finds no running session while sessions can otherwise be tracked, with consent given
-/// and session tracking allowed by the behavior settings. The connection manager ignores such a call at debug level, as the
-/// automatic session paths reach it as well, so the manual call logs the warning that the health check counts. A stray end
-/// still moves the pending events and user details into requests.
+/// Whether a manual session update or end finds no running session while the consent for sessions is given. The connection
+/// manager ignores such a call at debug level, as the automatic session paths reach it as well, so the manual call logs the
+/// warning that the health check counts. An update also needs session tracking allowed by the behavior settings, an end does
+/// not, as a running session still ends without it. A stray end still moves the pending events and user details into requests.
 - (BOOL)isSessionMissingForManualSessionCall
 {
     return CountlyConsentManager.sharedInstance.consentForSessions &&
-           CountlyServerConfig.sharedInstance.sessionTrackingEnabled &&
            !CountlyConnectionManager.sharedInstance.isSessionStarted;
 }
 
