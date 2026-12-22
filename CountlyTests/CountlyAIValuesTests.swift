@@ -134,6 +134,22 @@ class CountlyAIValuesTests: XCTestCase {
         XCTAssertNil(CountlyAIUtils.paramText(of: ["n": Double.nan]))
     }
 
+    /// A fractional number of an argument is written with the fewest digits that read back as the same number, also inside a
+    /// dictionary or an array, and a number too small for a decimal number still reads back.
+    func test_toolArgumentNumbers_haveTheFewestDigitsThatReadBack() throws {
+        let cases: [(Any, String)] = [
+            (19.99, "19.99"), (0.1, "0.1"), (-2.675, "-2.675"), (0.1 + 0.2, "0.30000000000000004"), (Float(0.1), "0.1"), (100.0, "100"),
+            (["price": 19.99, "list": [0.7, 3, true]] as [String: Any], "{\"list\":[0.7,3,true],\"price\":19.99}"),
+        ]
+        for (value, expected) in cases {
+            XCTAssertEqual(expected, CountlyAIUtils.paramText(of: value))
+        }
+
+        for value in [1e-200, 5e-324, 1.7976931348623157e308, 1.0000000000000002] {
+            XCTAssertEqual(value, Double(try XCTUnwrap(CountlyAIUtils.paramText(of: value))))
+        }
+    }
+
     /// Values JSON can hold are kept as provider metadata; others are not.
     func test_providerMetadataValues_areJSONValues() {
         XCTAssertTrue(CountlyAIUtils.isJSONValue("fp_1"))

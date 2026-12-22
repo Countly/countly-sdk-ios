@@ -131,7 +131,7 @@ extern NSString* const kCountlyAITruncationMarker;
 + (nullable CountlyAICutText *)previewOf:(nullable NSString *)value cap:(NSInteger)cap;
 
 /**
- * A tool argument value as text: a string as it is, any other value as compact JSON.
+ * A tool argument value as text: a string as it is, any other value as compact JSON with the fewest digits for each number.
  * @param value The value
  * @return The text, or nil when JSON can not hold the value
  */

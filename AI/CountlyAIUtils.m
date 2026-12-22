@@ -5,6 +5,7 @@
 // Please visit www.count.ly for more information.
 
 #import "CountlyAIUtils.h"
+#import <xlocale.h>
 
 NSString* const kCountlyAIUnknown = @"unknown";
 NSString* const kCountlyAINotReported = @"not_reported";
@@ -451,6 +452,52 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
     return nil;
 }
 
+/// The number as the decimal number with the fewest digits that read back as the same number.
++ (NSNumber *)shortestNumberOf:(NSNumber *)number
+{
+    double value = number.doubleValue;
+    // a decimal number holds no exponent below -128
+    if (value == floor(value) || fabs(value) < 1e-100 || [number isKindOfClass:NSDecimalNumber.class])
+        return number;
+
+    BOOL isFloat = strcmp(number.objCType, @encode(float)) == 0;
+    char text[32];
+    for (int digits = 1; digits <= 17; digits++)
+    {
+        // a nil locale is the C one, so the text has a decimal point whatever locale the app sets
+        snprintf_l(text, sizeof(text), NULL, "%.*g", digits, value);
+        if (isFloat ? strtof_l(text, NULL, NULL) == number.floatValue : strtod_l(text, NULL, NULL) == value)
+            break;
+    }
+
+    return [NSDecimalNumber decimalNumberWithString:@(text) locale:[NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]];
+}
+
+/// The JSON value with its shortest numbers, nested ones too: JSON text gets 17 digits otherwise, 19.989999999999998 for 19.99.
++ (id)shortestNumbersIn:(id)value
+{
+    if ([value isKindOfClass:NSNumber.class])
+        return [self shortestNumberOf:value];
+
+    if ([value isKindOfClass:NSArray.class])
+    {
+        NSMutableArray* items = NSMutableArray.new;
+        for (id item in value)
+            [items addObject:[self shortestNumbersIn:item]];
+        return items;
+    }
+
+    if ([value isKindOfClass:NSDictionary.class])
+    {
+        NSMutableDictionary* fields = NSMutableDictionary.new;
+        for (id key in value)
+            fields[key] = [self shortestNumbersIn:value[key]];
+        return fields;
+    }
+
+    return value;
+}
+
 + (NSString *)paramTextOf:(id)value
 {
     if ([value isKindOfClass:NSString.class])
@@ -465,7 +512,7 @@ static NSString* const kCountlyAINameComma = @"\uff0c";
 
     // sorted keys give every SDK run the same text for the same dictionary, whose order Foundation does not keep
     NSJSONWritingOptions options = NSJSONWritingFragmentsAllowed | NSJSONWritingSortedKeys | NSJSONWritingWithoutEscapingSlashes;
-    NSData* data = [NSJSONSerialization dataWithJSONObject:frozen options:options error:nil];
+    NSData* data = [NSJSONSerialization dataWithJSONObject:[self shortestNumbersIn:frozen] options:options error:nil];
     return data ? [NSString.alloc initWithData:data encoding:NSUTF8StringEncoding] : nil;
 }
 
