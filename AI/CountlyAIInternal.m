@@ -17,6 +17,8 @@ NSString* const kCountlyAIEventFeedback = @"[CLY]_llm_interaction_feedback";
 static NSString* const kCountlyAIParentRun = @"run";
 static NSString* const kCountlyAIAdapterManual = @"manual";
 static const NSInteger kCountlyAISchemaVersion = 2;
+/// The first second of the year 10000. A later time is taken for a mistake, such as milliseconds given as seconds.
+static const NSTimeInterval kCountlyAIFirstTimeOutOfRange = 253402300800;
 
 @implementation CountlyAITimerValues
 @end
@@ -486,13 +488,14 @@ static dispatch_once_t onceToken;
     return call;
 }
 
-/// The time of the events of a call in milliseconds: its valid end time, else now.
+/// The time of the events of a call in milliseconds: its end time when that is a date from 1970 to the year 9999, else now.
 - (long long)timestampMsOf:(NSDate *)endedAt method:(NSString *)method
 {
     if (endedAt)
     {
-        if ([endedAt isKindOfClass:NSDate.class] && endedAt.timeIntervalSince1970 > 0)
-            return (long long)floor(endedAt.timeIntervalSince1970 * 1000);
+        NSTimeInterval seconds = [endedAt isKindOfClass:NSDate.class] ? endedAt.timeIntervalSince1970 : 0;
+        if (seconds > 0 && seconds < kCountlyAIFirstTimeOutOfRange)
+            return (long long)floor(seconds * 1000);
 
         [self warn:method reason:@"endedAt is not a valid time, the current time is used" code:@"w750"];
     }

@@ -661,6 +661,32 @@ class CountlyAITests: CountlyAITestCase {
         }
     }
 
+    /// An end time that is no date, such as milliseconds given as seconds, is replaced by the time of recording.
+    func test_anEndTimeThatIsNoDate_isReplacedByTheCurrentTime() throws {
+        startSDK(level: 1)
+        let w750 = code("w750")
+        let start = Int64(Date().timeIntervalSince1970 * 1000)
+        for seconds in [1_767_225_600_000, 253_402_300_800, 1e30, Double.infinity, Double.nan] {
+            let interaction = CountlyAIInteraction()
+            interaction.endedAt = Date(timeIntervalSince1970: seconds)
+            XCTAssertNotNil(ai.recordInteraction(interaction))
+        }
+        let run = CountlyAIToolRun(runID: "run-1", tools: [CountlyAIToolCall(name: "fetch")])
+        run.endedAt = Date(timeIntervalSince1970: 1e30)
+        ai.recordToolCalls(run)
+        let last = CountlyAIInteraction()
+        last.endedAt = Date(timeIntervalSince1970: 253_402_300_799)
+        XCTAssertNotNil(ai.recordInteraction(last))
+
+        let times = try sentEvents().compactMap { ($0["timestamp"] as? NSNumber)?.int64Value }
+        XCTAssertEqual(7, times.count)
+        for time in times.prefix(6) {
+            XCTAssertTrue((start...start + 60_000).contains(time), "\(time) is not now")
+        }
+        XCTAssertEqual(253_402_300_799_000, times.last)
+        XCTAssertEqual(w750 + 6, code("w750"))
+    }
+
     /// The run ID provider names the run of a call without one, an empty answer gives a generated ID, and the prompt callback
     /// gets the IDs of each recorded call.
     func test_runIDProviderAndPromptCallback() throws {
