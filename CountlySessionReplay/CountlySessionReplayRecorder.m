@@ -297,6 +297,49 @@ static NSString* CountlySRShadow(CALayer *layer)
     return NO;
 }
 
+/// The windows of the scenes the user can see.
++ (NSArray<UIWindow *> *)appWindows
+{
+    NSMutableArray<UIWindow *>* windows = NSMutableArray.new;
+    for (UIScene* windowScene in UIApplication.sharedApplication.connectedScenes.allObjects)
+    {
+        if (![windowScene isKindOfClass:UIWindowScene.class])
+            continue;
+
+        if (windowScene.activationState == UISceneActivationStateBackground || windowScene.activationState == UISceneActivationStateUnattached)
+            continue;
+
+        [windows addObjectsFromArray:((UIWindowScene *)windowScene).windows];
+    }
+
+    return windows;
+}
+
++ (BOOL)isScreenWaitingForLayout
+{
+    return [self isLayoutPendingInViews:[self appWindows]];
+}
+
+/// Whether one of the views, or a view inside them, waits for its layout. Hidden ones do not count.
++ (BOOL)isLayoutPendingInViews:(NSArray<UIView *> *)views
+{
+    NSMutableArray<UIView *>* pending = views.mutableCopy;
+    for (NSUInteger visited = 0; pending.count && visited < kCountlySRMaxNodes; visited++)
+    {
+        UIView* view = pending.lastObject;
+        [pending removeLastObject];
+        if (view.isHidden)
+            continue;
+
+        if (view.layer.needsLayout)
+            return YES;
+
+        [pending addObjectsFromArray:view.subviews];
+    }
+
+    return NO;
+}
+
 + (CGSize)screenSize
 {
     return [CountlyCommon screenBounds].size;
@@ -617,21 +660,7 @@ static NSString* CountlySRShadow(CALayer *layer)
 /// Reads the windows of the active scenes, the lowest first, and then the keyboard into a scene.
 - (void)readWindowsInto:(NSMutableArray<NSArray *> *)scene
 {
-    NSMutableArray<UIWindow *>* windows = NSMutableArray.new;
-    if (self.windowsOverride)
-        [windows addObjectsFromArray:self.windowsOverride];
-
-    for (UIScene* windowScene in self.windowsOverride ? @[] : UIApplication.sharedApplication.connectedScenes.allObjects)
-    {
-        if (![windowScene isKindOfClass:UIWindowScene.class])
-            continue;
-
-        if (windowScene.activationState == UISceneActivationStateBackground || windowScene.activationState == UISceneActivationStateUnattached)
-            continue;
-
-        [windows addObjectsFromArray:((UIWindowScene *)windowScene).windows];
-    }
-
+    NSMutableArray<UIWindow *>* windows = (self.windowsOverride ?: [CountlySessionReplayRecorder appWindows]).mutableCopy;
     [windows sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow* first, UIWindow* second)
     {
         if (first.windowLevel == second.windowLevel)

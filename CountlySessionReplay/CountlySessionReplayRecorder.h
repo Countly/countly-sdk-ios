@@ -38,6 +38,10 @@ extern NSString* const kCountlySRRecorderVersion;
 /// The node of the view in the last read scene, or of its nearest ancestor that is in it. 0 when none is.
 - (NSInteger)nodeIDForView:(nullable UIView *)view;
 
+/// Whether views of the app's windows still wait for their layout, so that the screen is not what a user gets to see
+/// yet. Main thread only.
++ (BOOL)isScreenWaitingForLayout;
+
 /// The size of the screen the windows are placed on, in points.
 + (CGSize)screenSize;
 

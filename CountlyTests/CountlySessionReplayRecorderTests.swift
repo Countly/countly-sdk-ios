@@ -519,6 +519,23 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertFalse("\(read.frame)".contains("typed"))
     }
 
+    func test_recorder_aScreenWaitsForItsLayoutUntilEveryViewInItHasOne() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let bar = UIView(frame: CGRect(x: 0, y: 770, width: 390, height: 74))
+        let item = UIView(frame: CGRect(x: 0, y: 0, width: 90, height: 48))
+        bar.addSubview(item)
+        window.addSubview(bar)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        XCTAssertFalse(CountlySessionReplayRecorder.isLayoutPending(in: [window]))
+
+        item.setNeedsLayout()
+        XCTAssertTrue(CountlySessionReplayRecorder.isLayoutPending(in: [window]))
+
+        bar.isHidden = true
+        XCTAssertFalse(CountlySessionReplayRecorder.isLayoutPending(in: [window]), "a hidden view keeps nothing waiting")
+    }
+
     func test_recorder_anItalicTextIsItalic() throws {
         let label = UILabel(frame: CGRect(x: 10, y: 10, width: 300, height: 20))
         label.font = .italicSystemFont(ofSize: 15)

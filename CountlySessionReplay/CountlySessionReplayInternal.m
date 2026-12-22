@@ -113,6 +113,9 @@ static NSString* CountlySRToday(void)
     NSMutableArray<NSDictionary *> *_recentTaps;
     BOOL _rageReported;
     NSUInteger _generation;
+    // while the start of recording waits for the screen to be drawn
+    CFRunLoopObserverRef _drawObserver;
+    BOOL _isScreenDrawn;
     // the daily limit of the settings in use, also read off the main thread
     NSInteger _maxPerDay;
     // a reset halt asked for off the main thread that has not run yet, set and read under @synchronized
@@ -493,7 +496,16 @@ static NSString* CountlySRToday(void)
     }
 
     if (!_isCapturing)
+    {
+        // at launch the views are there before they are laid out, which is a screen the user never sees
+        if (!_isScreenDrawn && [CountlySessionReplayRecorder isScreenWaitingForLayout])
+        {
+            [self applyCaptureStateOnceDrawn];
+            return;
+        }
+
         [self startCapture];
+    }
 
     BOOL maskAllText = [_settings[kCountlySRSettingMaskAllText] boolValue];
     if (maskAllText && !_recorder.maskAllText)
@@ -505,6 +517,33 @@ static NSString* CountlySRToday(void)
 
     if (study && !_studyRecording)
         [self startStudyRecording:study];
+}
+
+/// Starts recording after the screen is laid out and drawn, which the run loop does right before it waits. Requests
+/// made until then already carry the stream.
+- (void)applyCaptureStateOnceDrawn
+{
+    CountlyConnectionManager.sharedInstance.recordingStreamID = _stream;
+    if (_drawObserver)
+        return;
+
+    __weak typeof(self) weakSelf = self;
+    // the system draws at the order 2000000, and this comes after it
+    _drawObserver = CFRunLoopObserverCreateWithHandler(NULL, kCFRunLoopBeforeWaiting, false, 2000001, ^(CFRunLoopObserverRef observer, CFRunLoopActivity activity)
+    {
+        [weakSelf onScreenDrawn];
+    });
+    CFRunLoopAddObserver(CFRunLoopGetMain(), _drawObserver, kCFRunLoopCommonModes);
+}
+
+/// Goes on with the start of recording, whatever still waits for its layout.
+- (void)onScreenDrawn
+{
+    CFRelease(_drawObserver);
+    _drawObserver = NULL;
+    _isScreenDrawn = YES;
+    [self applyCaptureState];
+    _isScreenDrawn = NO;
 }
 
 /// Starts reading the screen: a new recorder, the stream on requests, the touch hook, the first chunk and the timers.
