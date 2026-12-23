@@ -455,8 +455,7 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
     if (combined) {
         value = combined;
     } else if (self.customMods[truncatedKey] || [self hasPendingCustomValue:truncatedKey]) {
-        CLY_LOG_D(@"%s key has a different pending change, the pending changes will be saved first, modifier: [%@], key: [%@]", __FUNCTION__, mod, truncatedKey);
-        [self save];
+        [self saveBeforeChangingKey:truncatedKey];
     }
     self.customMods[truncatedKey] = @{mod: value};
     CLY_LOG_D(@"%s modification stored, modifier: [%@], key: [%@], totalModifications: [%lu]", __FUNCTION__, mod, truncatedKey, (unsigned long)self.customMods.count);
@@ -558,11 +557,27 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
     {
         if (self.customMods[key])
         {
-            CLY_LOG_D(@"%s key has a pending modifier, the pending changes will be saved first, key: [%@]", __FUNCTION__, key);
-            [self save];
-            return;
+            [self saveBeforeChangingKey:key];
+            break;
         }
     }
+    [self.customMods removeObjectsForKeys:keys];
+}
+
+/**
+ * Saves the pending changes before a change that can not be combined with them. Before the start of the SDK nothing can
+ * be saved, and without the consent a save discards every pending change, so then the new change only replaces the
+ * pending one of its own key.
+ *
+ * @param key The custom property that is about to change
+ */
+- (void)saveBeforeChangingKey:(NSString *)key
+{
+    if (!CountlyCommon.sharedInstance.hasStarted || !CountlyConsentManager.sharedInstance.consentForUserDetails)
+        return;
+
+    CLY_LOG_D(@"%s the pending change of the key can not be combined with the new one, the pending changes will be saved first, key: [%@]", __FUNCTION__, key);
+    [self save];
 }
 
 /**
