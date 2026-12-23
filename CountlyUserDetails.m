@@ -224,7 +224,7 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
                           : [(NSString *)value cly_truncatedValue:truncatedLog];
     }
     NSString *truncatedKey = [key cly_truncatedKey:truncatedLog];
-    [self saveIfModifierPending:truncatedKey];
+    [self saveIfModifierPendingForAnyOf:@[truncatedKey]];
     self.customProperties[truncatedKey] = value;
     CLY_LOG_D(@"%s custom user property stored, key: [%@], totalCustomProperties: [%lu]", __FUNCTION__, truncatedKey, (unsigned long)self.customProperties.count);
     CLY_LOG_D(@"%s stored custom user property value detail, key: [%@], value: [%@]", __FUNCTION__, truncatedKey, value);
@@ -264,7 +264,7 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
     }
 
     NSString *truncatedKey = [key cly_truncatedKey:@"unSet"];
-    [self saveIfModifierPending:truncatedKey];
+    [self saveIfModifierPendingForAnyOf:@[truncatedKey]];
     self.customProperties[truncatedKey] = NSNull.null;
     // No auto-flush — legacy `unSet:` preserves pre-existing event-flush timing.
 }
@@ -547,18 +547,22 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
 }
 
 /**
- * Saves the pending changes when a modifier waits for the key, as the server takes one change per property in a
- * request, so a plain value set for the key afterwards goes out in a request of its own.
+ * Makes room for plain values when a modifier waits for one of their keys: the pending changes are saved first, as the
+ * server takes one change per property in a request.
  *
- * @param key The custom property
+ * @param keys The custom properties that get a plain value
  */
-- (void)saveIfModifierPending:(NSString *)key
+- (void)saveIfModifierPendingForAnyOf:(NSArray<NSString *> *)keys
 {
-    if (!self.customMods[key])
-        return;
-
-    CLY_LOG_D(@"%s key has a pending modifier, the pending changes will be saved first, key: [%@]", __FUNCTION__, key);
-    [self save];
+    for (NSString *key in keys)
+    {
+        if (self.customMods[key])
+        {
+            CLY_LOG_D(@"%s key has a pending modifier, the pending changes will be saved first, key: [%@]", __FUNCTION__, key);
+            [self save];
+            return;
+        }
+    }
 }
 
 /**
@@ -577,7 +581,8 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
     CLY_LOG_I(@"%s user properties will be applied, keys: [%@], count: [%lu]", __FUNCTION__, data.allKeys, (unsigned long)data.count);
 
     NSString* truncatedLog = [NSString stringWithFormat:@"%s",__FUNCTION__];
-    BOOL anyChange = NO;
+    NSMutableDictionary *namedValues = NSMutableDictionary.new;
+    NSMutableDictionary *customValues = NSMutableDictionary.new;
 
     for (NSString *key in data) {
         id value = data[key];
@@ -597,8 +602,7 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
         for (NSUInteger i = 0; i < kCountlyUDNamedFieldsCount; i++) {
             if ([kCountlyUDNamedFields[i] isEqualToString:key]) {
                 isNamed = YES;
-                if ([self assignNamedField:key value:value])
-                    anyChange = YES;
+                namedValues[key] = value;
                 break;
             }
         }
@@ -611,16 +615,24 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
             NSString* truncatedKey = [[key description] cly_truncatedKey:truncatedLog];
             id supportedValue = [self supportedValue:value];
             if (supportedValue) {
-                [self saveIfModifierPending:truncatedKey];
-                self.customProperties[truncatedKey] = supportedValue;
+                customValues[truncatedKey] = supportedValue;
                 CLY_LOG_D(@"%s stored user property value detail, key: [%@], value: [%@]", __FUNCTION__, truncatedKey, supportedValue);
-                anyChange = YES;
             } else {
                 CLY_LOG_D(@"%s provided value type is not supported, key: [%@], type: [%@], omitting entry", __FUNCTION__,
                       key, NSStringFromClass([value class]));
                 CLY_LOG_D(@"%s rejected user property entry value detail, key: [%@], value: [%@]", __FUNCTION__, key, value);
             }
         }
+    }
+
+    // nothing of this call is stored yet, so it goes out in one request
+    [self saveIfModifierPendingForAnyOf:customValues.allKeys];
+
+    BOOL anyChange = customValues.count > 0;
+    [self.customProperties addEntriesFromDictionary:customValues];
+    for (NSString *key in namedValues) {
+        if ([self assignNamedField:key value:namedValues[key]])
+            anyChange = YES;
     }
 
     CLY_LOG_D(@"%s user properties processing finished, anyChange: [%@]", __FUNCTION__, anyChange ? @"YES" : @"NO");

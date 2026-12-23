@@ -1337,6 +1337,20 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual("2", custom.first?["k"] as? String)
     }
 
+    /// A setProperties call goes out in one request, also when one of its keys has a pending modifier.
+    func test_combine_setPropertiesStaysInOneRequest() throws {
+        startForCombining()
+        Countly.user().increment("k")
+        Countly.user().setProperties(["name": "Jane", "k": 5, "alpha": "a", "city": "b", "plan": "c", "tier": "d", "zeta": "e"])
+        XCTAssertEqual(["{\"custom\":{\"k\":{\"$inc\":1}}}"], queuedUserDetailsJSON(), "only the increment is saved by the call")
+        Countly.user().save()
+
+        let (_, second) = try twoQueuedCustomProperties()
+        XCTAssertEqual(["alpha", "city", "k", "plan", "tier", "zeta"], second.keys.sorted())
+        XCTAssertEqual(5, second["k"] as? Int)
+        XCTAssertEqual(true, queuedUserDetailsJSON().last?.contains("\"name\":\"Jane\""))
+    }
+
     /// A value that can not be sent is left out alone: a number that is not finite, or an unsupported element of a list.
     func test_unsupportedValue_keepsTheOtherChanges() {
         startForCombining()
