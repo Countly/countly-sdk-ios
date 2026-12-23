@@ -39,7 +39,7 @@ final class CountlyHingeMetricTests: CountlyBaseTestCase {
     func test_otherModels_reportFalse() {
         let models = [
             "iPhone18,1", "iPhone19,1", "iPad16,3", "arm64", "x86_64", "",
-            "iPhone19,40", "iPhone19,", "iphone19,4", " iPhone19,4", "iPhone19,4 ",
+            "iPhone19,40", "iPhone19,", "iphone19,4", " iPhone19,4", "iPhone19,4 "
         ]
         for model in models {
             XCTAssertEqual("false", CountlyDeviceInfo.hasHinge(forModel: model), "model identifier '\(model)'")
