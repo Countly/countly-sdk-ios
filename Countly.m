@@ -394,6 +394,16 @@ static dispatch_once_t onceToken;
         CLY_LOG_I(@"%s applying the 'maxValueSize' override, maxValueSize: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxValueSize);
     }
     
+    if (config.sdkInternalLimits.getMaxValueSizePicture == 0) {
+        [config.sdkInternalLimits setMaxValueSizePicture:kCountlyMaxValueSizePicture];
+        CLY_LOG_W(@"%s ignoring the provided 'maxValueSizePicture' because it is less than 1, falling back to: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxValueSizePicture);
+        [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
+    }
+    else if(config.sdkInternalLimits.getMaxValueSizePicture != kCountlyMaxValueSizePicture)
+    {
+        CLY_LOG_I(@"%s applying the 'maxValueSizePicture' override, maxValueSizePicture: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxValueSizePicture);
+    }
+
     if (config.sdkInternalLimits.getMaxSegmentationValues == 0) {
         [config.sdkInternalLimits setMaxSegmentationValues:kCountlyMaxSegmentationValues];
         CLY_LOG_W(@"%s ignoring the provided 'maxSegmentationValues' because it is less than 1, falling back to: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxSegmentationValues);

@@ -782,6 +782,24 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         XCTAssertEqual(2, loggedCount("w205"))
     }
 
+    /**
+     * <pre>
+     * A picture URL limit of 0 falls back to the default of 4096 characters, as the other limits do.
+     *
+     * 1- Start with a picture URL limit of 0
+     * 2- Verify the configuration and the running SDK hold 4096, and w121 is counted once
+     * </pre>
+     */
+    func test_pictureLimit_zero_fallsBackToTheDefault() throws {
+        let config = startForStackTraceLimits(clearingLogCodes: false) { config in
+            config.sdkInternalLimits().setMaxValueSizePicture(0)
+        }
+
+        XCTAssertEqual(4096, config.sdkInternalLimits().getMaxValueSizePicture())
+        XCTAssertEqual(4096, CountlyCommon.sharedInstance().maxValueLengthPicture)
+        XCTAssertEqual(1, loggedCount("w121"))
+    }
+
     // MARK: - handing crashes on to the handlers the SDK replaced
 
     #if !os(watchOS)
