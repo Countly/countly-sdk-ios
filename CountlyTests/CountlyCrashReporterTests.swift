@@ -800,6 +800,34 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         XCTAssertEqual(1, loggedCount("w121"))
     }
 
+    /**
+     * <pre>
+     * The breadcrumbs a crash filter leaves have the limits recorded ones have.
+     *
+     * 1- Start with 3 breadcrumbs of 5 characters at most, and a crash filter that adds four breadcrumbs, one of them
+     *    long and one a number
+     * 2- Record a breadcrumb and an exception
+     * 3- Verify the newest 3 are sent, cut to 5 characters, and _ob marks only the breadcrumbs (4)
+     * </pre>
+     */
+    func test_crashFilter_addsBreadcrumbs_theNewestAreSentWithinTheLimits() throws {
+        startForStackTraceLimits { config in
+            config.sdkInternalLimits().setMaxBreadcrumbCount(3)
+            config.sdkInternalLimits().setMaxValueSize(5)
+            config.crashes().crashFilterCallback = { crash in
+                crash?.breadcrumbs.addObjects(from: ["one", "two", "three_long", 4])
+                return false
+            }
+        }
+
+        Countly.sharedInstance().recordCrashLog("zero")
+        recordException("filter_breadcrumbs", stackTrace: stackTraceLines(3))
+
+        let crash = try queuedCrash(named: "filter_breadcrumbs")
+        XCTAssertEqual("two\nthree\n4", crash["_logs"] as? String)
+        XCTAssertEqual(4, (crash["_ob"] as? NSNumber)?.intValue)
+    }
+
     // MARK: - handing crashes on to the handlers the SDK replaced
 
     #if !os(watchOS)

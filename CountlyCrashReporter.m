@@ -665,7 +665,7 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         }
         
         if (crashData.breadcrumbs) {
-            crashReport[kCountlyCRKeyLogs] = [crashData.breadcrumbs componentsJoinedByString:@"\n"];
+            crashReport[kCountlyCRKeyLogs] = [[CountlyCrashReporter.sharedInstance limitedBreadcrumbs:crashData.breadcrumbs] componentsJoinedByString:@"\n"];
         }
 
         CLY_LOG_I(@"%s crash recorded, isFatal: [%@], isAutoDetected: [%@], customSegmentationKeyCount: [%lu], breadcrumbCount: [%lu]", __FUNCTION__, crashData.fatal ? @"YES" : @"NO", isAutoDetect ? @"YES" : @"NO", (unsigned long)crashData.crashSegmentation.count, (unsigned long)crashData.breadcrumbs.count);
@@ -893,6 +893,18 @@ void CountlySignalHandler(int signalCode)
     CLY_LOG_D(@"%s binary images resolved for the stack trace, loadedImageCount: [%u], matchedImageCount: [%lu]", __FUNCTION__, imageCount, (unsigned long)binaryImages.count);
 
     return [NSDictionary dictionaryWithDictionary:binaryImages];
+}
+
+/// The newest crashLogLimit of the given breadcrumbs, each cut to the value length limit.
+- (NSArray<NSString *> *)limitedBreadcrumbs:(NSArray<NSString *> *)breadcrumbs
+{
+    NSUInteger count = MIN(breadcrumbs.count, self.crashLogLimit);
+    NSMutableArray<NSString *>* limited = [NSMutableArray arrayWithCapacity:count];
+    // Swift hands the crash filter an untyped array, so an entry can be any object
+    for (id breadcrumb in [breadcrumbs subarrayWithRange:NSMakeRange(breadcrumbs.count - count, count)])
+        [limited addObject:[[breadcrumb description] cly_truncatedValue:@"Custom Crash log"]];
+
+    return limited;
 }
 
 /// The given stack trace within the stack trace limits: its first maxStackTraceLinesPerThread lines, each cut to

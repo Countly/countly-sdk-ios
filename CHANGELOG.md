@@ -22,6 +22,7 @@
 * Mitigated an issue where an exception recorded with a segmentation but without a stack trace, or a Swift error recorded without one, did not appear on the server. It is now sent with the stack trace of the exception, or with the one of the recording call when it was never raised.
 * Mitigated an issue where a crash name changed by a crash filter was reported to the server as a changed description, and a changed description as a changed name.
 * Mitigated an issue where a "maxValueSizePicture" of 0 removed the picture URL of user profiles. A value below 1 is now ignored, as for the other limits.
+* Mitigated an issue where breadcrumbs a crash filter added were sent beyond the breadcrumb count and value length limits.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.
