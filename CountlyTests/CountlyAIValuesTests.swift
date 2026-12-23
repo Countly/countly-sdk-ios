@@ -10,8 +10,8 @@
 import XCTest
 @testable import Countly
 
-/// The value rules of AI observability: names, endpoint kinds, cut text, previews, argument text and token parts. Ports
-/// of the value tests of the other Countly SDKs, so that every SDK sends the same values for the same call.
+/// The value rules of AI observability: names, endpoint kinds, cut text, previews and argument text. Ports of the value
+/// tests of the other Countly SDKs, so that every SDK sends the same values for the same call.
 class CountlyAIValuesTests: XCTestCase {
     private let marker = "\u{2026}"
 
@@ -229,96 +229,6 @@ class CountlyAIValuesTests: XCTestCase {
     /// Names with commas keep the list readable, because the server splits the list at commas.
     func test_namesWithCommas_keepTheListReadable() {
         XCTAssertEqual("search\u{ff0c}orders,refund", CountlyAIUtils.joinNames(["search,orders", "refund"]))
-    }
-
-    /// Token parts never add up to more than their total: each part is cut to what the earlier ones left.
-    func test_usageParts_neverAddUpToMoreThanTheirTotal() {
-        let usage = CountlyAIUsage(input: 100, output: 10)
-        usage.cacheRead = 80
-        usage.cacheWrite = 30
-        usage.reasoning = 4
-        usage.outputAudio = 9
-        let split = CountlyAIUtils.splitUsage(usage)
-        XCTAssertEqual([
-            "usage_input": 100,
-            "usage_input_fresh": 0,
-            "usage_cache_read": 80,
-            "usage_cache_write": 20,
-            "usage_output": 10,
-            "usage_reasoning": 4,
-            "usage_output_audio": 6,
-            "usage_output_text": 0,
-            "usage_total": 110
-        ], split.fields() as NSDictionary)
-        XCTAssertTrue(split.clamped)
-
-        let whole = CountlyAIUsage(input: 10, output: 5)
-        whole.cacheRead = 0
-        let wholeSplit = CountlyAIUtils.splitUsage(whole)
-        XCTAssertEqual(
-            ["usage_input": 10, "usage_input_fresh": 10, "usage_cache_read": 0, "usage_output": 5, "usage_total": 15],
-            wholeSplit.fields() as NSDictionary)
-        XCTAssertFalse(wholeSplit.clamped)
-        XCTAssertEqual(0, wholeSplit.part("reasoning"))
-
-        XCTAssertFalse(CountlyAIUtils.splitUsage(CountlyAIUsage()).reported)
-        XCTAssertFalse(CountlyAIUtils.splitUsage(nil).reported)
-        let impossible = CountlyAIUsage()
-        impossible.input = NSNumber(value: Double.infinity)
-        impossible.output = -1
-        XCTAssertFalse(CountlyAIUtils.splitUsage(impossible).reported)
-    }
-
-    /// Without an output count the output, its parts and its cost are left out, and the input is priced.
-    func test_aMissingOutputCount_leavesOutItsPartsAndItsCostAndPricesTheInput() {
-        let usage = CountlyAIUsage()
-        usage.input = 1000
-        usage.cacheRead = 400
-        usage.reasoning = 7
-        usage.outputAudio = 3
-        let split = CountlyAIUtils.splitUsage(usage)
-        XCTAssertEqual(
-            ["usage_input": 1000, "usage_input_fresh": 600, "usage_cache_read": 400, "usage_total": 1000],
-            split.fields() as NSDictionary)
-        XCTAssertTrue(split.reported)
-        XCTAssertFalse(split.clamped)
-
-        let cost = CountlyAICost.cost(ofModel: "gpt-4o", usage: split, overrides: [])
-        XCTAssertEqual("priced", cost.priced)
-        assertCosts(
-            ["cost_input": 0.0015, "cost_cache_read": 0.0005, "cost_total": 0.002, "cost_cache_saved": 0.0005],
-            cost.fields())
-    }
-
-    /// Without an input count the call has no cost, whether its model has a price or not.
-    func test_aMissingInputCount_leavesTheCallWithoutACost() {
-        let usage = CountlyAIUsage()
-        usage.output = 50
-        usage.reasoning = 20
-        usage.cacheRead = 5
-        usage.inputAudio = 4
-        let split = CountlyAIUtils.splitUsage(usage)
-        XCTAssertEqual(
-            ["usage_output": 50, "usage_reasoning": 20, "usage_output_text": 30, "usage_total": 50],
-            split.fields() as NSDictionary)
-        XCTAssertTrue(split.reported)
-        XCTAssertFalse(split.clamped)
-
-        for model in ["gpt-4o", "no-such-model"] {
-            let cost = CountlyAICost.cost(ofModel: model, usage: split, overrides: [])
-            XCTAssertEqual("no_usage", cost.priced, model)
-            XCTAssertTrue(cost.fields().isEmpty, model)
-        }
-    }
-
-    /// A reported count of 0 is a count.
-    func test_aReportedCountOf0_isACount() {
-        let split = CountlyAIUtils.splitUsage(CountlyAIUsage(input: 10, output: 0))
-        XCTAssertEqual(
-            ["usage_input": 10, "usage_input_fresh": 10, "usage_output": 0, "usage_total": 10],
-            split.fields() as NSDictionary)
-        let cost = CountlyAICost.cost(ofModel: "gpt-4o", usage: split, overrides: [])
-        assertCosts(["cost_input": 0.000025, "cost_output": 0, "cost_total": 0.000025], cost.fields())
     }
 
     /// Counts are sent as whole numbers.
