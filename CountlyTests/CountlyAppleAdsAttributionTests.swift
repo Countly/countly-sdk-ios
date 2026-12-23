@@ -158,7 +158,8 @@ class CountlyAppleAdsAttributionTests: CountlyAttributionTestCase {
         let (config, release) = consentLiftedByBehaviorSettingsConfig()
         defer { MockURLProtocol.replyEmptyToEveryRequest() }
         let reads = startWithAppleAds(config) { "lifted_token" }
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "the built in behavior settings require consent")
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
+                      "the built in behavior settings require consent")
         settle()
         XCTAssertEqual(reads.count, 0)
 

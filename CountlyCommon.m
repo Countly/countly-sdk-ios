@@ -1253,6 +1253,20 @@ void CountlyRunOnMainThread(dispatch_block_t block)
 
 - (void)recordOrientation
 {
+    [self recordOrientationEvenIfUnchanged:NO];
+}
+
+- (void)recordOrientationOnSessionBegin
+{
+    [self recordOrientationEvenIfUnchanged:YES];
+}
+
+/**
+ * Records the current interface orientation as a "[CLY]_orientation" event, with the "users" consent.
+ * @param evenIfUnchanged YES records it also when it is the last recorded orientation, as a session begin reports it
+ */
+- (void)recordOrientationEvenIfUnchanged:(BOOL)evenIfUnchanged
+{
 #if (TARGET_OS_IOS)
     if (!self.enableOrientationTracking)
         return;
@@ -1276,13 +1290,13 @@ void CountlyRunOnMainThread(dispatch_block_t block)
         return;
     }
 
-    if ([mode isEqualToString:self.lastInterfaceOrientation])
+    if (!evenIfUnchanged && [mode isEqualToString:self.lastInterfaceOrientation])
     {
         CLY_LOG_V(@"%s interface orientation did not change, orientation event will be skipped, mode: [%@]", __FUNCTION__, self.lastInterfaceOrientation);
         return;
     }
 
-    CLY_LOG_D(@"%s interface orientation changed, previousMode: [%@], mode: [%@]", __FUNCTION__, self.lastInterfaceOrientation, mode);
+    CLY_LOG_D(@"%s recording interface orientation, previousMode: [%@], mode: [%@]", __FUNCTION__, self.lastInterfaceOrientation, mode);
 
     if (!CountlyConsentManager.sharedInstance.consentForUserDetails)
         return;
@@ -1524,26 +1538,61 @@ void CountlyRunOnMainThread(dispatch_block_t block)
 
     if (!window) return CGSizeZero;
 
-    CGSize size = window.bounds.size;
-
-    if (@available(iOS 11.0, *)) {
-        UIEdgeInsets safeArea = window.safeAreaInsets;
-        if([self hasTopNotch:safeArea] || CountlyContentBuilderInternal.sharedInstance.webViewDisplayOption == SAFE_AREA){
-            size.height -= (safeArea.top); // always respect notch
-        }
-        if(CountlyContentBuilderInternal.sharedInstance.webViewDisplayOption == SAFE_AREA){
-            size.height -= safeArea.bottom;
-        }
-        size.width -= MAX(safeArea.left, safeArea.right); // regardles of given safe area, act for cutout
-    }
-
-    return size;
+    return [self contentSizeInBounds:window.bounds.size safeAreaInsets:window.safeAreaInsets];
 #else
     return CGSizeZero;
 #endif
 }
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
+- (CGSize)contentSizeInBounds:(CGSize)bounds safeAreaInsets:(UIEdgeInsets)safeArea
+{
+    CGSize size = bounds;
+    if([self hasTopNotch:safeArea] || CountlyContentBuilderInternal.sharedInstance.webViewDisplayOption == SAFE_AREA){
+        size.height -= (safeArea.top); // always respect notch
+    }
+    if(CountlyContentBuilderInternal.sharedInstance.webViewDisplayOption == SAFE_AREA){
+        size.height -= safeArea.bottom;
+    }
+    // Held sideways, both sides are left clear: the cutout is on one side and the screen's rounded corners on the other.
+    size.width -= safeArea.left + safeArea.right;
+    return size;
+}
+
+- (CGPoint)contentOffsetForSafeAreaInsets:(UIEdgeInsets)safeArea
+{
+    CGPoint offset = CGPointZero;
+    if ([self hasTopNotch:safeArea] || CountlyContentBuilderInternal.sharedInstance.webViewDisplayOption == SAFE_AREA)
+    {
+        offset.y = safeArea.top;
+    }
+    offset.x = safeArea.left;
+    return offset;
+}
+
+- (UIEdgeInsets)contentPageSafeAreaInsetsForViewInsets:(UIEdgeInsets)viewInsets windowSafeAreaInsets:(UIEdgeInsets)windowInsets
+{
+    if ([self contentOffsetForSafeAreaInsets:windowInsets].y > 0)
+    {
+        return UIEdgeInsetsZero;
+    }
+    return UIEdgeInsetsMake(viewInsets.top, 0, 0, 0);
+}
+
+- (CGSize)otherOrientationContentSize:(CGSize)size safeAreaInsets:(UIEdgeInsets)safeArea isLandscape:(BOOL)isLandscape
+{
+    CGSize other = CGSizeMake(size.height, size.width);
+    if (isLandscape)
+    {
+        other.height += MAX(safeArea.left, safeArea.right);
+    }
+    else if ([self hasTopNotch:safeArea])
+    {
+        other.width -= safeArea.top;
+    }
+    return other;
+}
+
 - (UIInterfaceOrientation)interfaceOrientation
 {
     if (@available(iOS 13.0, *))

@@ -9,3 +9,4 @@
 #import "CountlyWebViewManager.h"
 #import "CountlyWebViewManager+Tests.h"
 #import "PassThroughBackgroundView.h"
+#import "CountlyWebViewController.h"

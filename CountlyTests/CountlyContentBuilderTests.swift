@@ -739,5 +739,57 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
         XCTAssertEqual("pro", answer["plan"] as? String, "the global segmentation is recorded with the rating")
         XCTAssertEqual("5678", answer["widget_id"] as? String)
     }
+
+    // MARK: - Content events
+
+    /// Duration of the last event recorded with the given key, searched in both queues like
+    /// `lastEventSegmentation`. An event sent without a duration reads as 0.
+    private func lastEventDuration(_ key: String) -> Double {
+        if let event = (TestUtils.getCurrentEQ() ?? []).last(where: { $0.key == key }) {
+            return event.duration
+        }
+
+        for requestStr in (TestUtils.getCurrentRQ() ?? []).reversed() {
+            let request = TestUtils.parseQueryString(requestStr)
+            guard let eventsStr = request["events"] as? String,
+                let data = eventsStr.data(using: .utf8),
+                let events = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]
+            else { continue }
+
+            for event in events.reversed() where event["key"] as? String == key {
+                return (event["dur"] as? NSNumber)?.doubleValue ?? 0
+            }
+        }
+        XCTFail("No '\(key)' event found in either queue")
+        return -1
+    }
+
+    /**
+     * <pre>
+     * Test that a content event keeps the duration the page sent with it: how long a message was
+     * on screen, or how long a survey took, in seconds.
+     *
+     * 1- Init SDK with a mock that fails every request, so the queues keep what is recorded
+     * 2- Record content events with a whole and a fractional duration, without one, and with a negative one
+     * 3- Verify the first two keep their duration and the others are recorded without one
+     * </pre>
+     */
+    func test_contentEvents_keepTheDurationThePageSent() {
+        startSDKWithFailingNetwork()
+
+        let events = [
+            #"{"key":"[CLY]_content_interacted","dur":12,"segmentation":{"dismissed":1}}"#,
+            #"{"key":"[CLY]_survey","dur":7.5,"sg":{"answered":1}}"#,
+            #"{"key":"[CLY]_content_shown","segmentation":{"a":1}}"#,
+            #"{"key":"negative_duration","dur":-3,"sg":{"b":1}}"#
+        ]
+        let webViewManager = CountlyWebViewManager()
+        webViewManager.recordEvents(withJSONString: "[" + events.joined(separator: ",") + "]")
+
+        XCTAssertEqual(12, lastEventDuration("[CLY]_content_interacted"))
+        XCTAssertEqual(7.5, lastEventDuration("[CLY]_survey"))
+        XCTAssertEqual(0, lastEventDuration("[CLY]_content_shown"))
+        XCTAssertEqual(0, lastEventDuration("negative_duration"))
+    }
 }
 #endif

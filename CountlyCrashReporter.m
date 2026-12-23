@@ -251,9 +251,9 @@ static void CountlyForgetReplacedCrashHandlers(void)
     NSDictionary* pendingCrashReport = nil;
 #endif
 
-    // Serialized because the behavior settings response handler calls this from a background thread while
-    // init and consent changes call it from another. 'stopCrashReporting' is deliberately left unlocked,
-    // since it is also reached from the crash handler itself, where blocking on a lock is not acceptable.
+    // Serialized because behavior settings changes call this on the main thread while init and the app's
+    // consent calls can come from another. 'stopCrashReporting' is deliberately left unlocked, since it is
+    // also reached from the crash handler itself, where blocking on a lock is not acceptable.
     @synchronized (self)
     {
         // Gated on the resolved 'acr' value (seeded from the developer config, overridable by the server),
@@ -296,8 +296,8 @@ static void CountlyForgetReplacedCrashHandlers(void)
             [CountlyPersistency.sharedInstance storePLCrashCaptureSuppressedSince:nil];
 #else
             // Logged rather than raised: this is a build configuration mistake, and this method is also reached
-            // from the behavior settings response handler on a background thread, where raising would crash the
-            // app, and from init, where it would abort the rest of 'startWithConfig'
+            // from a behavior settings change while the app runs, where raising would crash the app, and from
+            // init, where it would abort the rest of 'startWithConfig'
             CLY_LOG_E(@"%s PLCrashReporter dependency can not be found in Project, automatic crash reporting will not start", __FUNCTION__);
 #endif
         }

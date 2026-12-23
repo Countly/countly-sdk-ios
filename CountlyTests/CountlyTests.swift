@@ -596,37 +596,64 @@ class CountlyTests: CountlyBaseTestCase {
 #if os(iOS)
     /**
      * <pre>
-     * The start records the orientation the app starts in, with automatic and with manual sessions, and records none when
-     * orientation tracking is off.
+     * Every session begin records the current orientation, also when it did not change, and the start records it only
+     * through a session it begins. Orientation tracking off records none.
      *
      * 1- Make the orientation the SDK reads portrait, since a test run without a host app has no window scene
-     * 2- Start with orientation tracking on, with automatic and then with manual sessions, and verify one portrait event
-     * 3- Start with orientation tracking off and verify there is no orientation event
+     * 2- Start with automatic sessions and verify one portrait event
+     * 3- Start with manual sessions and verify there is no orientation event before "beginSession"
+     * 4- Begin a session, end it and begin another, and verify one portrait event for each session begin
+     * 5- Start with orientation tracking off, begin a session and verify there is no orientation event
      * </pre>
      */
-    func testOrientation_theStartRecordsTheOrientationTheAppStartsIn() throws {
+    func testOrientation_everySessionBeginRecordsTheCurrentOrientation() throws {
         let orientationRead = try XCTUnwrap(class_getInstanceMethod(CountlyCommon.self, NSSelectorFromString("currentInterfaceOrientation")))
         let portrait: @convention(block) (AnyObject) -> Int = { _ in UIInterfaceOrientation.portrait.rawValue }
         let originalOrientationRead = method_setImplementation(orientationRead, imp_implementationWithBlock(portrait))
         defer { method_setImplementation(orientationRead, originalOrientationRead) }
 
-        for manualSessionHandling in [false, true] {
-            let config = createBaseConfig()
-            config.enableOrientationTracking = true
-            config.manualSessionHandling = manualSessionHandling
-            Countly.sharedInstance().start(with: config)
+        let automatic = createBaseConfig()
+        automatic.enableOrientationTracking = true
+        Countly.sharedInstance().start(with: automatic)
+        XCTAssertEqual(["portrait"], recordedOrientationModes(), "the automatic session that begins at start records the orientation")
+        Countly.sharedInstance().halt(true)
 
-            let orientationEvents = TestUtils.getCurrentEQ()?.filter { $0.key == "[CLY]_orientation" } ?? []
-            XCTAssertEqual(1, orientationEvents.count, "the start records the orientation, manualSessionHandling: \(manualSessionHandling)")
-            XCTAssertEqual("portrait", orientationEvents.first?.segmentation?["mode"] as? String)
-            Countly.sharedInstance().halt(true)
-        }
+        let manual = createBaseConfig()
+        manual.enableOrientationTracking = true
+        manual.manualSessionHandling = true
+        Countly.sharedInstance().start(with: manual)
+        XCTAssertEqual([], recordedOrientationModes(), "with manual sessions the start records none")
+        Countly.sharedInstance().beginSession()
+        XCTAssertEqual(["portrait"], recordedOrientationModes(), "beginSession records the orientation")
+        Countly.sharedInstance().endSession()
+        Countly.sharedInstance().beginSession()
+        XCTAssertEqual(["portrait", "portrait"], recordedOrientationModes(), "every session begin records it, also when it did not change")
+        Countly.sharedInstance().halt(true)
 
         let trackingOff = createBaseConfig()
         trackingOff.manualSessionHandling = true
         Countly.sharedInstance().start(with: trackingOff)
-        XCTAssertFalse(TestUtils.getCurrentEQ()?.contains { $0.key == "[CLY]_orientation" } ?? false, "orientation tracking off records none")
+        Countly.sharedInstance().beginSession()
+        XCTAssertEqual([], recordedOrientationModes(), "orientation tracking off records none")
         Countly.sharedInstance().halt(true)
+    }
+
+    /**
+     * The modes of the orientation events in the events requests of the request queue and in the event queue, oldest first.
+     * @return the "mode" segmentation of each "[CLY]_orientation" event
+     */
+    private func recordedOrientationModes() -> [String] {
+        var modes: [String] = []
+        for request in TestUtils.getCurrentRQ() ?? [] {
+            guard let events = TestUtils.parseQueryString(request)["events"] as? String,
+                  let data = events.data(using: .utf8),
+                  let array = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else {
+                continue
+            }
+            modes += array.filter { $0["key"] as? String == "[CLY]_orientation" }.compactMap { ($0["segmentation"] as? [String: Any])?["mode"] as? String }
+        }
+        modes += (TestUtils.getCurrentEQ() ?? []).filter { $0.key == "[CLY]_orientation" }.compactMap { $0.segmentation?["mode"] as? String }
+        return modes
     }
 #endif
 
@@ -659,3 +686,40 @@ class CountlyTests: CountlyBaseTestCase {
 
 
 
+
+#if os(iOS) || os(visionOS)
+/// Which widget presentNPS, presentSurvey and presentRating show for a given name, ID or tag.
+class CountlyFeedbackWidgetChoiceTests: XCTestCase {
+
+    func test_widgetChoice_takesTheIDMatch_beforeAWidgetWithThatName() {
+        let byName = MockFeedbackWidget(id: "w2", type: .NPS, name: "w1")
+        let byID = MockFeedbackWidget(id: "w1", type: .NPS, name: "Checkout NPS")
+        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [byName, byID], matching: "w1")?.id, "w1")
+    }
+
+    func test_widgetChoice_takesTheNameMatch_beforeAWidgetWithThatTag() {
+        let byTag = MockFeedbackWidget(id: "w1", type: .NPS, name: "Home NPS", tags: ["Checkout NPS"])
+        let byName = MockFeedbackWidget(id: "w2", type: .NPS, name: "Checkout NPS")
+        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [byTag, byName], matching: "Checkout NPS")?.id, "w2")
+    }
+
+    func test_widgetChoice_takesTheFirstWidgetWithThatTag() {
+        let untagged = MockFeedbackWidget(id: "w1", type: .NPS, name: "Home NPS")
+        let tagged = MockFeedbackWidget(id: "w2", type: .NPS, name: "Checkout NPS", tags: ["checkout"])
+        let alsoTagged = MockFeedbackWidget(id: "w3", type: .NPS, name: "Cart NPS", tags: ["checkout"])
+        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [untagged, tagged, alsoTagged], matching: "checkout")?.id, "w2")
+    }
+
+    func test_widgetChoice_givesNoWidget_whenNoWidgetMatches() {
+        let widget = MockFeedbackWidget(id: "w1", type: .NPS, name: "Home NPS", tags: ["home"])
+        XCTAssertNil(CountlyFeedbacksInternal.widget(in: [widget], matching: "Checkout NPS"))
+    }
+
+    func test_widgetChoice_givesTheFirstWidget_whenNoNameIDOrTagIsGiven() {
+        let first = MockFeedbackWidget(id: "w1", type: .NPS, name: "Home NPS")
+        let second = MockFeedbackWidget(id: "w2", type: .NPS, name: "Checkout NPS")
+        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [first, second], matching: nil)?.id, "w1")
+        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [first, second], matching: "")?.id, "w1")
+    }
+}
+#endif

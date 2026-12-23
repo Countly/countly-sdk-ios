@@ -818,9 +818,18 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
         }
 
         persistency.recordAutomaticCrashReport()
-        persistency.saveToFileSync()
 
-        XCTAssertEqual(CountlyPersistency().takeAutomaticCrashReportCount(), 1)
+        // a save the SDK started on a background queue before the count was recorded can write its older copy after
+        // this one, so each attempt saves again before reading the file back
+        var saved: UInt = 0
+        TestUtils.waitUntil("the saved file to hold the count") {
+            // reading takes the count out of the file, so a count already read is kept
+            if saved == 1 { return true }
+            persistency.saveToFileSync()
+            saved = CountlyPersistency().takeAutomaticCrashReportCount()
+            return saved == 1
+        }
+        XCTAssertEqual(saved, 1)
     }
 
     /// A health check the server accepted takes away only what it reported, not what was counted while it was sent. The
@@ -1663,5 +1672,23 @@ class CountlyHealthCheckAnswerTests: CountlyBaseTestCase {
         Countly.sharedInstance().endSession()
         XCTAssertEqual(snapshot()["wl"] as? Int, 0, "got: \(snapshot())")
         XCTAssertNil((snapshot()["lc"] as? [String: Int])?["w760"], "got: \(snapshot())")
+    }
+
+    /// While behavior settings turn session tracking off, a manual session end without a running session is still
+    /// ignored with a warning and reported as w760, since a running one would end. An update needs session tracking, so
+    /// it is not reported.
+    func test_manualSessionCallsWhileSessionTrackingIsOff_reportOnlyTheEndWithoutASession() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let config = createBaseConfig()
+        config.sdkBehaviorSettings = ServerConfigBuilder().sessionTracking(false).build()
+        startWithoutHealthCheck(config)
+        resetCounters()
+
+        Countly.sharedInstance().updateSession()
+        XCTAssertEqual(snapshot()["wl"] as? Int, 0, "got: \(snapshot())")
+
+        Countly.sharedInstance().endSession()
+        XCTAssertEqual(snapshot()["wl"] as? Int, 1, "got: \(snapshot())")
+        XCTAssertEqual((snapshot()["lc"] as? [String: Int])?["w760"], 1, "got: \(snapshot())")
     }
 }

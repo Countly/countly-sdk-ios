@@ -214,7 +214,10 @@ static dispatch_once_t onceToken;
         [Countly.sharedInstance.userProfile setProperties:config.providedUserProperties];
     }
 
-    [Countly.sharedInstance.userProfile save];
+    // a save without the consent discards the properties, and the consents of the configuration are given further below
+    if (CountlyConsentManager.sharedInstance.consentForUserDetails)
+        [Countly.sharedInstance.userProfile save];
+
     // If something added related to server config, make sure to check CountlyServerConfig.notifySdkConfigChange
     [CountlyServerConfig.sharedInstance fetchServerConfig:config];
     
@@ -235,15 +238,13 @@ static dispatch_once_t onceToken;
         [CountlyLocationManager.sharedInstance updateLocation:config.location city:config.city ISOCountryCode:config.ISOCountryCode IP:config.IP];
     }
     
-    // before the session starts, which records the orientation the app starts in
+    // before the session begins, which records the current orientation
     CountlyCommon.sharedInstance.enableOrientationTracking = config.enableOrientationTracking;
     [CountlyCommon.sharedInstance observeDeviceOrientationChanges];
 
     // Automatic session tracking is resolved through the SBS precedence chain (server can override the developer's manual session control choice)
     if (CountlyServerConfig.sharedInstance.automaticSessionTrackingEnabled)
         [CountlyConnectionManager.sharedInstance beginSession];
-    else
-        [CountlyCommon.sharedInstance recordOrientation];
     
     //NOTE: If there is no consent for sessions, location info should be sent separately, as it cannot be sent with begin_session request.
 
@@ -338,12 +339,11 @@ static dispatch_once_t onceToken;
     [CountlyConnectionManager.sharedInstance proceedOnQueue];
     
     //TODO: Should move at the top after checking the the edge cases of current implementation
-    BOOL requiresConsent = [CountlyServerConfig.sharedInstance takeConsentRequirementForStart:config];
     if (config.enableAllConsents)
         [self giveAllConsents];
     else if (config.consents)
         [self giveConsentForFeatures:config.consents];
-    else if (requiresConsent)
+    else if (CountlyConsentManager.sharedInstance.requiresConsent)
         [CountlyConsentManager.sharedInstance sendConsents];
     
     if (!CountlyConsentManager.sharedInstance.consentForSessions)
@@ -745,7 +745,7 @@ static dispatch_once_t onceToken;
         return;
     }
 
-    if ([self isSessionMissingForManualSessionCall])
+    if (CountlyServerConfig.sharedInstance.sessionTrackingEnabled && [self isSessionMissingForManualSessionCall])
     {
         CLY_LOG_W(@"%s the session update will be ignored, no session is running", __FUNCTION__);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w760" forUsageArea:@"sessions"];
@@ -777,14 +777,13 @@ static dispatch_once_t onceToken;
     [CountlyHealthTracker.sharedInstance saveState];
 }
 
-/// Whether a manual session update or end finds no running session while sessions can otherwise be tracked, with consent given
-/// and session tracking allowed by the behavior settings. The connection manager ignores such a call at debug level, as the
-/// automatic session paths reach it as well, so the manual call logs the warning that the health check counts. A stray end
-/// still moves the pending events and user details into requests.
+/// Whether a manual session update or end finds no running session while the consent for sessions is given. The connection
+/// manager ignores such a call at debug level, as the automatic session paths reach it as well, so the manual call logs the
+/// warning that the health check counts. An update also needs session tracking allowed by the behavior settings, an end does
+/// not, as a running session still ends without it. A stray end still moves the pending events and user details into requests.
 - (BOOL)isSessionMissingForManualSessionCall
 {
     return CountlyConsentManager.sharedInstance.consentForSessions &&
-           CountlyServerConfig.sharedInstance.sessionTrackingEnabled &&
            !CountlyConnectionManager.sharedInstance.isSessionStarted;
 }
 
@@ -959,6 +958,9 @@ static dispatch_once_t onceToken;
     else
     {
         [self suspend];
+
+        // in the background the SDK is suspended already, so what was recorded since then is still waiting
+        [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
 
         [CountlyCommon.sharedInstance stopSdkLogGatheringForDeviceIDChange];
         CLY_LOG_D(@"%s device ID change detail, deviceID: [%@], onServer: [NO]", __FUNCTION__, deviceID);

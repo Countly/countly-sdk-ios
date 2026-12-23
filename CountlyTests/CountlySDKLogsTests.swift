@@ -515,19 +515,14 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
 
         common.updateLogGatheringState(true, levels: "e", batch: minBatchSize, lgid: "gather_backlog")
         clearBuffer()
-        capture(minBatchSize * 3, level: "e")
+        // all held before the first delivery reads the buffer, which a slow device can start between two lines
+        withGatheringLock { capture(minBatchSize * 3, level: "e") }
 
-        // the SDK's own lines, logged meanwhile, share the batches, so the last test lines can be a remainder smaller than a
-        // batch, which waits for the timer; it is played here whenever the queue is empty
-        TestUtils.waitUntil("every held line to reach the server", timeout: 30) {
-            if server.harnessMessages.count < self.minBatchSize * 3 && !CountlyPersistency.sharedInstance().queueContainsSdkLogs() {
-                self.common.scheduleSdkLogsFlush()
-            }
-            return server.harnessMessages.count >= self.minBatchSize * 3
-        }
+        // three round trips of the queue, which take longer than the default wait on a loaded device
+        TestUtils.waitUntil("every held line to reach the server", timeout: 30) { server.harnessMessages.count >= self.minBatchSize * 3 }
 
         let batches = server.batches.filter { ($0["i"] as? String) == "gather_backlog" }
-        XCTAssertGreaterThanOrEqual(batches.count, 3, "one batch per round trip of the queue")
+        XCTAssertEqual(3, batches.count, "one batch per round trip of the queue")
         XCTAssertTrue(batches.allSatisfy { (($0["l"] as? [Any])?.count ?? 0) <= minBatchSize }, "no batch is larger than the batch size")
         XCTAssertEqual((0..<minBatchSize * 3).map { "\(harnessPrefix) \($0)" }, server.harnessMessages)
         XCTAssertEqual(0, harnessLines.count)
@@ -1283,7 +1278,8 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
 
         common.captureSdkLogLine("request started &sdk_logs={\"i\":\"x\"}", level: CChar(Character("d").asciiValue!))
 
-        XCTAssertEqual(0, bufferedLines.count)
+        // every level is gathered here, so a line the SDK logs on another thread meanwhile may be held beside it
+        XCTAssertFalse(bufferedLines.contains { ($0["m"] as? String)?.contains("sdk_logs=") ?? false })
     }
 }
 

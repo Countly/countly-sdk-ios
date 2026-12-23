@@ -1,0 +1,5 @@
+# While this file exists Codacy ignores the "Ignored files" set in its UI, so every exclusion lives here.
+# The benchmarks and the CI scripts measure the SDK and are not part of it.
+exclude_paths:
+  - "Benchmarks/**"
+  - ".github/**"

@@ -24,11 +24,41 @@ class TestUtils {
         config.requiresConsent = false
         config.manualSessionHandling = true
         Countly.sharedInstance().start(with: config)
-        sleep(1) {
-            // All cleanup logic now handled inside Countly.halt(true)
-            Countly.sharedInstance().halt(true)
-            sleep(1) {}
+        drainMainQueue()
+        Countly.sharedInstance().halt(true)
+        drainMainQueue()
+    }
+
+    /// Runs the main run loop until every block queued on the main queue before this call has run, so work the SDK
+    /// handed to the main queue lands here and not in the test that runs next.
+    static func drainMainQueue() {
+        var drained = false
+        DispatchQueue.main.async { drained = true }
+        waitUntil("the main queue to run the blocks queued before this call") { drained }
+    }
+
+    /// Answers a behavior settings fetch of the running SDK with the given settings and returns once they are applied.
+    /// Every other request fails, so requests stay queued. The SDK has to be started with `config`, which uses
+    /// `MockURLProtocol`. `onRequest` gets each request from then on, on the thread that loads it.
+    static func applyBehaviorSettings(
+        _ settings: ServerConfigBuilder, to config: CountlyConfig, onRequest: @escaping (URLRequest) -> Void = { _ in }
+    ) {
+        let answer = settings.build()
+        MockURLProtocol.requestHandler = { request in
+            onRequest(request)
+            let isSettingsFetch = request.url?.absoluteString.contains("method=sc") == true
+            let body = isSettingsFetch ? answer : #"{"result":"fail"}"#
+            let status = isSettingsFetch ? 200 : 400
+            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)
+            return (body.data(using: .utf8), response, nil)
         }
+        CountlyServerConfig.sharedInstance().fetch(config)
+
+        let expected = settings.buildJson()["c"] as? NSDictionary
+        waitUntil("the behavior settings to be stored") {
+            CountlyPersistency.sharedInstance().retrieveServerConfig()?["c"] as? NSDictionary == expected
+        }
+        drainMainQueue()
     }
 
     static func getCurrentRQ() -> [String]? {

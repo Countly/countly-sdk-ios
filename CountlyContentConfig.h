@@ -48,7 +48,7 @@ typedef BOOL (^ContentURLHandler)(NSURL *url);
 /**
  * This is an experimental feature and it can have breaking changes
  * Set the interval for the automatic content update calls
- * @param zoneTimerIntervalSeconds in seconds
+ * @param zoneTimerIntervalSeconds in seconds, at least 15; smaller values are ignored and the default of 30 stays
  *
  */
 -(void)setZoneTimerInterval:(NSUInteger)zoneTimerIntervalSeconds;

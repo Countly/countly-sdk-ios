@@ -65,16 +65,19 @@ class CountlyAttributionTestCase: CountlyBaseTestCase {
     }
 
     /// Requires consent only through built in behavior settings, and holds the live behavior settings answer, which
-    /// lifts that requirement, until the returned semaphore is signalled. Every other request fails, so it stays queued.
+    /// lifts that requirement, until the returned semaphore is signalled. Every other request fails, so it stays
+    /// queued.
     func consentLiftedByBehaviorSettingsConfig() -> (CountlyConfig, DispatchSemaphore) {
         let release = DispatchSemaphore(value: 0)
         let answer = ServerConfigBuilder().consentRequired(false).build()
         MockURLProtocol.requestHandler = { request in
             if request.url?.absoluteString.contains("method=sc") == true {
                 _ = release.wait(timeout: .now() + 10)
-                return (answer.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)
+                return (answer.data(using: .utf8), response, nil)
             }
-            return (#"{"result":"fail"}"#.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil)
+            return (#"{"result":"fail"}"#.data(using: .utf8), response, nil)
         }
         let config = createBaseConfig()
         config.manualSessionHandling = true
@@ -412,7 +415,8 @@ class CountlyDeepLinkConsentTests: CountlyAttributionTestCase {
         let (config, release) = consentLiftedByBehaviorSettingsConfig()
         defer { MockURLProtocol.replyEmptyToEveryRequest() }
         Countly.sharedInstance().start(with: config)
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "the built in behavior settings require consent")
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
+                      "the built in behavior settings require consent")
         Countly.sharedInstance().recordDeepLink(link(1))
         XCTAssertTrue(attributionSignals(ofType: "deeplink").isEmpty)
 

@@ -25,6 +25,8 @@
 - (void)recordEventsWithJSONString:(NSString *)jsonString;
 - (void)resizeWebViewWithJSONString:(NSString *)jsonString;
 - (BOOL)isFeedbackWidgetURL:(NSURL *)url;
+- (void)configureWebView:(WKWebView *)webView;
+- (WKWebView *)makeWebViewWithFrame:(CGRect)frame configuration:(WKWebViewConfiguration *)configuration;
 
 // Rotation, so tests can drive a size change without a real device rotation.
 @property(nonatomic) BOOL isFeedbackWidget;

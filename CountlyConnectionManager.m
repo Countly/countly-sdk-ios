@@ -706,7 +706,7 @@ static dispatch_once_t onceToken;
 
     [CountlyPersistency.sharedInstance addToQueue:queryString];
     
-    [CountlyCommon.sharedInstance recordOrientation];
+    [CountlyCommon.sharedInstance recordOrientationOnSessionBegin];
     
     [self proceedOnQueue];
 
@@ -746,9 +746,7 @@ static dispatch_once_t onceToken;
     if (!CountlyConsentManager.sharedInstance.consentForSessions)
         return;
     
-    if(!CountlyServerConfig.sharedInstance.sessionTrackingEnabled)
-        return;
-    
+    // not gated by session tracking: behavior settings that turn it off while a session runs still let that session end
     if (!isSessionStarted) {
         CLY_LOG_D(@"%s No session is running, this 'endSession' will be ignored", __FUNCTION__);
         return;
@@ -779,10 +777,9 @@ static dispatch_once_t onceToken;
     {
         [CountlyUserDetails.sharedInstance save];
     }
-    else
-    {
-        [self sendEventsInternal];
-    }
+
+    // also after a save: without the consent for user details it sends no events
+    [self sendEventsInternal];
 }
 
 - (void)sendEvents

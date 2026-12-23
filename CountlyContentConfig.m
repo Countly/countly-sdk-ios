@@ -48,7 +48,7 @@
 
 -(void)setZoneTimerInterval:(NSUInteger)zoneTimerIntervalSeconds
 {
-    if (zoneTimerIntervalSeconds > 15) {
+    if (zoneTimerIntervalSeconds >= 15) {
         _zoneTimerInterval = zoneTimerIntervalSeconds;
     }
 }

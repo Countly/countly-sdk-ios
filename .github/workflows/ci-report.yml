@@ -11,9 +11,9 @@ on:  # zizmor: ignore[dangerous-triggers] the job reads the pull request's artif
       - "Build the SDK"
       - "CodeQL"
       - "Device tests (iOS)"
+      - "Performance"
       - "Public API"
       - "Public API changelog"
-      - "Public API changes"
       - "Static analysis"
     types: [completed]
 

@@ -892,15 +892,17 @@ static const NSTimeInterval kCountlyCBDefaultZoneTimerInterval = 30.0;
     UIInterfaceOrientation orientation = [CountlyCommon.sharedInstance interfaceOrientation];
     BOOL isLandscape = UIInterfaceOrientationIsLandscape(orientation);
 
-    CGFloat lHpW = isLandscape ? size.height : size.width;
-    CGFloat lWpH =  isLandscape ? size.width : size.height;
+    UIEdgeInsets safeArea = CountlyCommon.keyWindow ? CountlyCommon.keyWindow.safeAreaInsets : UIEdgeInsetsZero;
+    CGSize other = [CountlyCommon.sharedInstance otherOrientationContentSize:size safeAreaInsets:safeArea isLandscape:isLandscape];
+    CGSize portrait = isLandscape ? other : size;
+    CGSize landscape = isLandscape ? size : other;
     
     NSDictionary *resolutionDict = @{
-        @"portrait": @{@"height": @(lWpH), @"width": @(lHpW)},
-        @"landscape": @{@"height": @(lHpW), @"width": @(lWpH)}
+        @"portrait": @{@"height": @(portrait.height), @"width": @(portrait.width)},
+        @"landscape": @{@"height": @(landscape.height), @"width": @(landscape.width)}
     };
     
-    CLY_LOG_D(@"%s resolution reported to the server, portraitWidth: [%.0f], portraitHeight: [%.0f], isLandscape: [%@]", __FUNCTION__, lHpW, lWpH, isLandscape ? @"YES" : @"NO");
+    CLY_LOG_D(@"%s resolution reported to the server, portraitWidth: [%.0f], portraitHeight: [%.0f], landscapeWidth: [%.0f], landscapeHeight: [%.0f], isLandscape: [%@]", __FUNCTION__, portrait.width, portrait.height, landscape.width, landscape.height, isLandscape ? @"YES" : @"NO");
 
     CLY_LOG_D(@"%s the resolution payload detail, resolutionDict: [%@]", __FUNCTION__, resolutionDict);
     
