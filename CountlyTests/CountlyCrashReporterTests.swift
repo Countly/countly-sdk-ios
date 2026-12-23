@@ -671,6 +671,49 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         XCTAssertNil(crash["filter_metric_date"])
     }
 
+    /**
+     * <pre>
+     * A raised exception recorded with a segmentation and no stack trace is sent with the stack trace it was raised
+     * with.
+     *
+     * 1- Record a raised exception with a segmentation only
+     * 2- Verify its own stack trace and the segmentation are sent
+     * </pre>
+     */
+    func test_recordException_raisedWithSegmentationOnly_sendsItsOwnStackTrace() throws {
+        startForStackTraceLimits()
+
+        let exception = RaisedException(name: NSExceptionName("raised"), reason: "raised and caught", userInfo: nil)
+        Countly.sharedInstance().record(exception, isFatal: false, stackTrace: nil, segmentation: ["key": "value"])
+
+        let crash = try queuedCrash(named: "raised")
+        XCTAssertEqual("raised_here\ncalled_by", crash["_error"] as? String)
+        XCTAssertEqual(["key": "value"] as NSDictionary, crash["_custom"] as? NSDictionary)
+    }
+
+    /**
+     * <pre>
+     * An error or exception that was never raised and is recorded without a stack trace is sent with the one of the
+     * recording call, because the server ignores a crash without a stack trace.
+     *
+     * 1- Record a Swift error and an exception without a stack trace, and an exception with an empty one
+     * 2- Verify each is sent with a stack trace that leads to this test
+     * </pre>
+     */
+    func test_recordException_neverRaised_sendsTheStackTraceOfTheCall() throws {
+        startForStackTraceLimits()
+
+        Countly.sharedInstance().recordError("never_raised_error", stackTrace: nil)
+        let exception = NSException(name: NSExceptionName("never_raised_exception"), reason: "never raised")
+        Countly.sharedInstance().record(exception)
+        recordException("never_raised_empty", stackTrace: [])
+
+        for name in ["never_raised_error", "never_raised_exception", "never_raised_empty"] {
+            let stackTrace = try XCTUnwrap(try queuedCrash(named: name)["_error"] as? String)
+            XCTAssertTrue(stackTrace.contains("CountlyTests"), "\(name): \(stackTrace)")
+        }
+    }
+
     // MARK: - handing crashes on to the handlers the SDK replaced
 
     #if !os(watchOS)
@@ -1031,6 +1074,11 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
     }
     #endif
 
+}
+
+/// An exception with the call stack a raised one has.
+private final class RaisedException: NSException, @unchecked Sendable {
+    override var callStackSymbols: [String] { ["raised_here", "called_by"] }
 }
 
 /// Records a breadcrumb and an exception once, when start logs that it updates the location.

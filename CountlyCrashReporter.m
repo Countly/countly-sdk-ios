@@ -523,7 +523,8 @@ static void CountlyForgetReplacedCrashHandlers(void)
     if (stackTrace || segmentation)
     {
         NSMutableDictionary* userInfo = [NSMutableDictionary dictionaryWithDictionary:exception.userInfo];
-        userInfo[kCountlyExceptionUserInfoBacktraceKey] = stackTrace;
+        // the exception made below was never raised, so it has no call stack of its own
+        userInfo[kCountlyExceptionUserInfoBacktraceKey] = stackTrace ?: exception.callStackSymbols;
         if(segmentation) {
             NSDictionary* truncatedSegmentation = [segmentation cly_truncated:@"Exception segmentation"];
             NSDictionary* limitedSegmentation = [truncatedSegmentation cly_limited:@"Exception segmentation"];
@@ -590,7 +591,10 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
     NSArray* stackTrace = exception.userInfo[kCountlyExceptionUserInfoBacktraceKey];
     if (!stackTrace)
         stackTrace = exception.callStackSymbols;
-    
+    // an exception that was never raised has no call stack, and the server ignores a crash without a stack trace
+    if (stackTrace.count == 0)
+        stackTrace = NSThread.callStackSymbols;
+
     NSString* stackTraceJoined = [stackTrace componentsJoinedByString:@"\n"];
     
     BOOL matchesFilter = NO;
