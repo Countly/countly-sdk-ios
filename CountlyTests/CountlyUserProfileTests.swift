@@ -1149,7 +1149,7 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
     /// increment is saved first.
     func test_combine_incrementAtTheNumberLimit() {
         startForCombining()
-        let cases: [(first: Int, second: Int, sent: [Int])] = [
+        let cases: [(first: Int64, second: Int64, sent: [Int64])] = [
             (999_999_999_999_998, 1, [999_999_999_999_999]),
             (-999_999_999_999_998, -1, [-999_999_999_999_999]),
             (999_999_999_999_999, 1, [999_999_999_999_999, 1]),
@@ -1161,14 +1161,15 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
             Countly.user().save()
         }
 
-        XCTAssertEqual(cases.flatMap { $0.sent }, queuedCustomProperties().map { modifierValue($0, "k", "$inc") as? Int })
+        XCTAssertEqual(cases.flatMap { $0.sent }, queuedCustomProperties().map { modifierValue($0, "k", "$inc") as? Int64 })
     }
 
     /// A product past the number limit, past the range of a whole number or past that of a fraction is not combined.
     func test_combine_multiplyPastTheNumberLimitSavesPendingFirst() {
         startForCombining()
         let cases: [(first: NSNumber, second: NSNumber)] = [
-            (100_000_000, -100_000_000), (NSNumber(value: Int64.max), 2), (1e200, 1e200), (999_999_999_999_999, 1.5),
+            (100_000_000, -100_000_000), (NSNumber(value: Int64.max), 2), (1e200, 1e200),
+            (NSNumber(value: 999_999_999_999_999 as Int64), 1.5),
         ]
         for item in cases {
             Countly.user().multiply("k", value: item.first)
