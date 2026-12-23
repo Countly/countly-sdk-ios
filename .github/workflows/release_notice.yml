@@ -56,7 +56,7 @@ jobs:
           import json, os, re, secrets, subprocess, sys
 
           # Slack drops a message over 3000 characters without an error, and the Discord action cuts its text at 2048.
-          # The rest is room for the text around the notes. Slack's part of it is written in the Slack workflow, not here.
+          # The rest is room for the text around the notes. Slack's part of it is written in the Slack workflow, not here, and must stay under 400 characters.
           SLACK_LIMIT = 2400
           DISCORD_LIMIT = 1750
 
