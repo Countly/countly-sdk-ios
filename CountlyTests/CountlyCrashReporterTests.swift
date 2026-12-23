@@ -714,6 +714,33 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         }
     }
 
+    /**
+     * <pre>
+     * _ob tells a changed crash name from a changed description.
+     *
+     * 1- Start with a crash filter that changes the name of one crash and the description of another
+     * 2- Record both and verify _ob is 32 for the name and 64 for the description
+     * </pre>
+     */
+    func test_crashFilter_changedNameAndDescription_haveTheirOwnBits() throws {
+        startForStackTraceLimits { config in
+            config.crashes().crashFilterCallback = { crash in
+                if crash?.name == "changes_name" {
+                    crash?.name = "new_name"
+                } else {
+                    crash?.crashDescription = "new description"
+                }
+                return false
+            }
+        }
+
+        recordException("changes_name", stackTrace: ["line"])
+        recordException("changes_description", stackTrace: ["line"])
+
+        XCTAssertEqual(32, (try queuedCrash(named: "new_name")["_ob"] as? NSNumber)?.intValue)
+        XCTAssertEqual(64, (try queuedCrash(named: "changes_description")["_ob"] as? NSNumber)?.intValue)
+    }
+
     // MARK: - handing crashes on to the handlers the SDK replaced
 
     #if !os(watchOS)
