@@ -47,24 +47,24 @@ jobs:
         run: |
           import os, re, secrets, subprocess
 
-          # Slack caps a message text block at 3000 characters, and the Discord action cuts its text at 2048.
-          # The rest is room for the text around the notes.
-          SLACK_LIMIT = 2800
+          # Slack drops a message over 3000 characters without an error, and the Discord action cuts its text at 2048.
+          # The rest is room for the text around the notes. Slack's part of it is written in the Slack workflow, not here.
+          SLACK_LIMIT = 2400
           DISCORD_LIMIT = 1750
 
 
           def clip(notes, limit, tail):
-              """The notes cut after the last whole line that fits in limit characters together with tail, which then ends them; notes that fit are returned unchanged."""
+              """The notes cut to fit in limit characters together with tail, which then ends them; notes that fit are returned unchanged.
+              They are cut after a whole line, or after a word when that would leave more than half of the room empty."""
               if len(notes) <= limit:
                   return notes
-              kept = []
-              size = len(tail)
-              for line in notes.split("\n"):
-                  if size + len(line) + 1 > limit:
-                      break
-                  kept.append(line)
-                  size += len(line) + 1
-              return "\n".join(kept).rstrip() + "\n" + tail
+              room = limit - len(tail) - 1
+              cut = notes.rfind("\n", 0, room + 1)
+              if cut < room // 2:
+                  cut = notes.rfind(" ", room // 2, room + 1)
+              if cut < 0:
+                  cut = room
+              return notes[:cut].rstrip() + "\n" + tail
 
 
           def release_body(tag):
