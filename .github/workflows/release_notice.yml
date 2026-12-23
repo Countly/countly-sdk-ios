@@ -15,9 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
-      RELEASE_URL: ${{ github.event.release.html_url || format('{0}/{1}/releases/tag/{2}', github.server_url, github.repository, inputs.tag) }}
-      # The full tag ref, as GitHub shows a branch of the same name for a bare tag name.
-      CHANGELOG_URL: ${{ github.server_url }}/${{ github.repository }}/blob/refs/tags/${{ github.event.release.tag_name || inputs.tag }}/CHANGELOG.md
     steps:
       # To check the github context
       - name: Dump Github context
@@ -42,10 +39,11 @@ jobs:
         id: notes
         shell: python
         env:
-          RELEASE_BODY: ${{ github.event.release.body }}
           GH_TOKEN: ${{ github.token }}
+          # Anyone can start a manual run, so it names the author of the release instead.
+          PUBLISHER: ${{ github.event_name == 'release' && github.actor || '' }}
         run: |
-          import os, re, secrets, subprocess
+          import json, os, re, secrets, subprocess, sys
 
           # Slack drops a message over 3000 characters without an error, and the Discord action cuts its text at 2048.
           # The rest is room for the text around the notes. Slack's part of it is written in the Slack workflow, not here.
@@ -67,30 +65,49 @@ jobs:
               return notes[:cut].rstrip() + "\n" + tail
 
 
-          def release_body(tag):
-              """The text of the tag's GitHub release. Only a release event carries it, so a manual run asks GitHub."""
-              if os.environ["GITHUB_EVENT_NAME"] == "release":
-                  return os.environ["RELEASE_BODY"]
-              command = ["gh", "release", "view", tag, "--repo", os.environ["GITHUB_REPOSITORY"], "--json", "body", "--jq", ".body"]
-              return subprocess.run(command, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
+          def gh(*arguments):
+              """What the GitHub CLI prints, or an empty text when it fails; its own error is in the log then."""
+              done = subprocess.run(["gh", *arguments], stdout=subprocess.PIPE, encoding="utf-8")
+              return done.stdout.strip() if done.returncode == 0 else ""
+
+
+          def stop(message):
+              """Ends the run with an error, so nothing is announced."""
+              print(f"::error::{message}")
+              sys.exit(1)
 
 
           tag = os.environ["TAG"]
+          repository = os.environ["GITHUB_REPOSITORY"]
+          # GitHub is asked on every run, as a release event still carries the old text when its run is started again.
+          release = json.loads(gh("release", "view", tag, "--repo", repository, "--json", "author,body,isDraft,url") or "{}")
+          if not release or release["isDraft"]:
+              stop(f"Found no published release {tag}, so nothing is announced.")
+          publisher = os.environ["PUBLISHER"] or release["author"]["login"]
+          if publisher.endswith("[bot]"):
+              # A workflow made the release, so the person behind it is the author of the tagged commit.
+              publisher = gh("api", f"repos/{repository}/commits/tags/{tag}", "--jq", ".author.login // empty") or publisher
           changelog = ""
           if os.path.exists("CHANGELOG.md"):
-              with open("CHANGELOG.md", encoding="utf-8") as handle:
-                  changelog = handle.read().replace("\r\n", "\n")
-          match = re.search(rf"^## {re.escape(tag)}[ \t]*$(.*?)(?=^## |\Z)", changelog, re.MULTILINE | re.DOTALL)
+              with open("CHANGELOG.md", encoding="utf-8-sig", errors="replace") as handle:
+                  changelog = handle.read()
+          # Only the next version ends a section, as its own text can hold a line that starts with "## ".
+          match = re.search(rf"^## {re.escape(tag)}[ \t]*$(.*?)(?=^## (?:\d|XX)|\Z)", changelog, re.MULTILINE | re.DOTALL)
           notes = match.group(1).strip() if match else ""
-          link = os.environ["CHANGELOG_URL"]
+          # The full tag ref, as GitHub shows a branch of the same name for a bare tag name.
+          link = f'{os.environ["GITHUB_SERVER_URL"]}/{repository}/blob/refs/tags/{tag}/CHANGELOG.md'
           if not notes:
-              print(f'::warning::CHANGELOG.md has no "## {tag}" section, sending the release body instead.')
-              notes = release_body(tag).replace("\r\n", "\n").strip()
-              link = os.environ["RELEASE_URL"]
+              print(f"::warning::CHANGELOG.md has no notes for {tag}, sending the release text instead.")
+              notes = release["body"].replace("\r\n", "\n").strip()
+              link = release["url"]
+          if not notes:
+              stop(f"Release {tag} has no notes in CHANGELOG.md and no text. Fill in its text on GitHub and start this run again.")
           values = {
+              "url": release["url"],
+              "link": link,
+              "publisher": publisher,
               "slack_body": clip(notes, SLACK_LIMIT, f"...\nFull changelog: {link}"),
               "discord_body": clip(notes, DISCORD_LIMIT, "..."),
-              "link": link,
           }
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
               for key, value in values.items():
@@ -105,9 +122,9 @@ jobs:
             {
               "repository": "${{ github.repository }}",
               "tag_name": "${{ env.TAG }}",
-              "actor": "${{ github.actor }}",
+              "actor": "${{ steps.notes.outputs.publisher }}",
               "body": ${{ toJSON(steps.notes.outputs.slack_body) }},
-              "html_url": "${{ env.RELEASE_URL }}"
+              "html_url": "${{ steps.notes.outputs.url }}"
             }
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE }}
@@ -120,9 +137,9 @@ jobs:
           nodetail: true
           # By default the action hides a refused notice behind a green run.
           nofail: false
-          title: New ${{ github.repository }} version ${{ env.TAG }} published by ${{ github.actor }}
+          title: New ${{ github.repository }} version ${{ env.TAG }} published by ${{ steps.notes.outputs.publisher }}
           description: |
-            Release URL: ${{ env.RELEASE_URL }}
+            Release URL: ${{ steps.notes.outputs.url }}
             Click [here](${{ steps.notes.outputs.link }}) to view the change log.
 
             ${{ steps.notes.outputs.discord_body }}
