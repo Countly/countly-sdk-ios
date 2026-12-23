@@ -635,7 +635,8 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
 
         NSMutableDictionary* crashReport = [crashData.crashMetrics mutableCopy];
         crashReport[kCountlyCRKeyError] = crashData.stackTrace;
-        crashReport[kCountlyCRKeyBinaryImages] = [CountlyCrashReporter.sharedInstance binaryImagesForStackTrace:[crashData.stackTrace componentsSeparatedByString:@"\n"]];
+        // from the whole stack trace, which still names the app's own image when its lines are cut or the crash filter rewrote them
+        crashReport[kCountlyCRKeyBinaryImages] = [CountlyCrashReporter.sharedInstance binaryImagesForStackTrace:stackTrace];
         crashReport[kCountlyCRKeyBuildUUID] = CountlyCrashReporter.sharedInstance.buildUUID ?: @"";
         crashReport[kCountlyCRKeyExecutableName] = CountlyCrashReporter.sharedInstance.executableName ?: @"";
         crashReport[kCountlyCRKeyArchitecture] = CountlyCrashReporter.sharedInstance.architecture ?: @"";

@@ -558,26 +558,61 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
             lines.prefix(30).map { String($0.prefix(200)) }.joined(separator: "\n"), crash["_error"] as? String)
     }
 
+    /// The keys of a crash report the server finds the symbols with.
+    private let symbolKeys = ["_binary_images", "_build_uuid", "_executable_name", "_architecture"]
+
     /**
      * <pre>
-     * The binary images sent with a crash come from the stack trace lines that are sent.
+     * What the server finds the symbols with comes from the whole stack trace, also when the app's own lines are cut.
      *
-     * 1- Start with a limit of 1 line and record an exception with this thread's call stack
-     * 2- Verify the binary images hold only the image of the first line
+     * 1- Record an exception with this thread's call stack, whose last lines are of the running executable
+     * 2- Apply behavior settings with a limit of 1 line and record an exception with the same call stack
+     * 3- Verify 1 line is sent, with the same binary images, build UUID, executable name and architecture
      * </pre>
      */
-    func test_stackTraceLimits_binaryImages_comeFromTheSentLines() throws {
-        startForStackTraceLimits { $0.sdkInternalLimits().setMaxStackTraceLinesPerThread(1) }
+    func test_stackTraceLimits_symbolInformation_comesFromTheWholeTrace() throws {
+        let config = startForStackTraceLimits()
         let callStack = Thread.callStackSymbols
-        let imageName = { (line: String) in String(line.dropFirst(4).prefix(35)).trimmingCharacters(in: .whitespaces) }
-        let firstImage = imageName(try XCTUnwrap(callStack.first))
-        XCTAssertGreaterThan(Set(callStack.map(imageName)).count, 1, "the call stack spans more than one image")
 
-        recordException("binary_images", stackTrace: callStack)
+        recordException("whole_trace", stackTrace: callStack)
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().limitTraceLines(1), to: config)
+        recordException("cut_trace", stackTrace: callStack)
 
-        let crash = try queuedCrash(named: "binary_images")
-        let images = try XCTUnwrap(crash["_binary_images"] as? [String: Any])
-        XCTAssertEqual([firstImage], Array(images.keys))
+        let whole = try queuedCrash(named: "whole_trace")
+        let cut = try queuedCrash(named: "cut_trace")
+        XCTAssertEqual(1, (cut["_error"] as? String)?.components(separatedBy: "\n").count)
+        let images = try XCTUnwrap(whole["_binary_images"] as? [String: Any])
+        XCTAssertGreaterThan(images.count, 1, "the call stack spans more than one image")
+        let buildUUID = try XCTUnwrap(whole["_build_uuid"] as? String)
+        XCTAssertNotNil(UUID(uuidString: buildUUID), "the call stack holds the running executable")
+        for key in symbolKeys {
+            XCTAssertEqual(whole[key] as? NSObject, cut[key] as? NSObject, key)
+        }
+    }
+
+    /**
+     * <pre>
+     * A crash filter that rewrites the stack trace does not take away what the server finds the symbols with.
+     *
+     * 1- Start with a crash filter that replaces the stack trace with a text that names no image
+     * 2- Record an exception with this thread's call stack
+     * 3- Verify the text is sent, with binary images and a build UUID
+     * </pre>
+     */
+    func test_crashFilter_rewritesTheStackTrace_symbolInformationStays() throws {
+        startForStackTraceLimits { config in
+            config.crashes().crashFilterCallback = { crash in
+                crash?.stackTrace = "rewritten"
+                return false
+            }
+        }
+
+        recordException("filter_rewrites", stackTrace: Thread.callStackSymbols)
+
+        let crash = try queuedCrash(named: "filter_rewrites")
+        XCTAssertEqual("rewritten", crash["_error"] as? String)
+        XCTAssertFalse((crash["_binary_images"] as? [String: Any])?.isEmpty ?? true)
+        XCTAssertNotNil(UUID(uuidString: crash["_build_uuid"] as? String ?? ""))
     }
 
     // MARK: - handing crashes on to the handlers the SDK replaced
