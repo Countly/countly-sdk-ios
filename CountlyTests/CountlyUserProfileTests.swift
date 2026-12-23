@@ -1138,16 +1138,40 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual(1.75, modifierValue(custom.first, "k", "$inc") as? Double)
     }
 
-    /// Multiplications whose product does not fit a whole number are combined as a fraction.
-    func test_combine_multiplyBeyondWholeNumberRange() {
+    /// A sum of up to 15 digits is combined. A longer one is not, as the server would store it as text: the pending
+    /// increment is saved first.
+    func test_combine_incrementAtTheNumberLimit() {
         startForCombining()
-        Countly.user().multiply("k", value: NSNumber(value: Int64.max))
-        Countly.user().multiply("k", value: 2)
-        Countly.user().save()
+        let cases: [(first: Int, second: Int, sent: [Int])] = [
+            (999_999_999_999_998, 1, [999_999_999_999_999]),
+            (-999_999_999_999_998, -1, [-999_999_999_999_999]),
+            (999_999_999_999_999, 1, [999_999_999_999_999, 1]),
+            (-999_999_999_999_999, -1, [-999_999_999_999_999, -1]),
+        ]
+        for item in cases {
+            Countly.user().increment(by: "k", value: NSNumber(value: item.first))
+            Countly.user().increment(by: "k", value: NSNumber(value: item.second))
+            Countly.user().save()
+        }
 
-        let custom = queuedCustomProperties()
-        XCTAssertEqual(1, custom.count)
-        XCTAssertEqual(Double(Int64.max) * 2, modifierValue(custom.first, "k", "$mul") as? Double)
+        XCTAssertEqual(cases.flatMap { $0.sent }, queuedCustomProperties().map { modifierValue($0, "k", "$inc") as? Int })
+    }
+
+    /// A product past the number limit, past the range of a whole number or past that of a fraction is not combined.
+    func test_combine_multiplyPastTheNumberLimitSavesPendingFirst() {
+        startForCombining()
+        let cases: [(first: NSNumber, second: NSNumber)] = [
+            (100_000_000, -100_000_000), (NSNumber(value: Int64.max), 2), (1e200, 1e200), (999_999_999_999_999, 1.5),
+        ]
+        for item in cases {
+            Countly.user().multiply("k", value: item.first)
+            Countly.user().multiply("k", value: item.second)
+            Countly.user().save()
+        }
+
+        XCTAssertEqual(
+            cases.flatMap { [$0.first.doubleValue, $0.second.doubleValue] },
+            queuedCustomProperties().map { (modifierValue($0, "k", "$mul") as? NSNumber)?.doubleValue })
     }
 
     /// Multiplications of a key multiply.

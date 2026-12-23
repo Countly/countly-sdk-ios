@@ -49,6 +49,9 @@ static NSString* const kCountlyUDNamedFields[] = {
 
 static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedFields) / sizeof(kCountlyUDNamedFields[0]);
 
+// The server stores a number longer than 16 characters, the minus sign included, as text and then refuses the whole update
+static const double kCountlyUDMaxCombinedNumber = 999999999999999;
+
 @implementation CountlyUserDetails
 
 + (instancetype)sharedInstance
@@ -468,7 +471,7 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
  * @param mod The modifier, such as $inc
  * @param pending The pending value of the modifier
  * @param value The new value
- * @return The combined value, or nil when the values can not be combined
+ * @return The combined value, or nil when the values can not be combined, so the pending change is saved first
  */
 - (id)combinedModifier:(NSString *)mod pending:(id)pending value:(id)value
 {
@@ -500,24 +503,17 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
         return [current compare:number] == NSOrderedDescending ? number : current;
 
     BOOL isIncrement = [mod isEqualToString:kCountlyUDKeyModifierIncrement];
+    double result = isIncrement ? current.doubleValue + number.doubleValue : current.doubleValue * number.doubleValue;
+    if (!(fabs(result) <= kCountlyUDMaxCombinedNumber))
+        return nil;
 
-    // Whole numbers are combined as whole numbers, so the request carries 3 and not 3.0, unless the result overflows
-    if (![self isFractionalNumber:current] && ![self isFractionalNumber:number])
-    {
-        long long result = 0;
-        BOOL overflows = NO;
-        if (isIncrement)
-            overflows = __builtin_add_overflow(current.longLongValue, number.longLongValue, &result);
-        else
-            overflows = __builtin_mul_overflow(current.longLongValue, number.longLongValue, &result);
+    if ([self isFractionalNumber:current] || [self isFractionalNumber:number])
+        return @(result);
 
-        if (!overflows)
-            return @(result);
-    }
-
+    // Whole numbers are combined as whole numbers, so the request carries 3 and not 3.0
     if (isIncrement)
-        return @(current.doubleValue + number.doubleValue);
-    return @(current.doubleValue * number.doubleValue);
+        return @(current.longLongValue + number.longLongValue);
+    return @(current.longLongValue * number.longLongValue);
 }
 
 /**
