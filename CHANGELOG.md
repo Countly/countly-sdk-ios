@@ -1,4 +1,6 @@
 ## XX.XX.XX
+* ! Minor breaking change ! SDK behavior settings can now lift a consent requirement set with "requiresConsent", also while the SDK is running. Previously they could only turn the requirement on. The value given at start applies whenever the settings do not say whether consent is required, so leave the consent setting out of them when the app's own requirement has to hold.
+* ! Minor breaking change ! User properties saved while consent is required and not given for "users" are now discarded. Previously they were kept until the consent was given. The SDK also saves them on its own, such as before it records an event and when the app goes to the background, so set them after the consent is given. Properties given in the configuration are still sent when the configuration also gives the consent.
 * Added Session Replay as a separate library, "CountlySessionReplay" in the Swift package and the "Countly/SessionReplay" subspec, released with the SDK under the same tags. An app that does not add it carries none of its code. (Experimental!)
   * It records what the app's screens show as boxes, colors and text, never as pictures of the screen, together with touches, and sends a recording for a Behaviour study or when a trigger set in the SDK behavior settings fires.
   * Typed text is never recorded, and a secure text field, a password or a code, is recorded with the same number of placeholders whatever its length.
@@ -9,12 +11,21 @@
 * Added the "CLYConsentClicks" consent. The taps a Behaviour study records need it on top of "CLYConsentSessionReplay", and the consent state sent to the server includes it.
 * Added the "rsid" parameter to the requests created while the screen is recorded.
 
+* Mitigated an issue where events sent by content were recorded without their duration, which left the average visible time of in-app messages and the average completion time of surveys empty.
 * Mitigated an issue where the orientation was recorded once, when the SDK started, instead of at every session begin. With manual sessions or after a device ID change, later sessions had no orientation event.
 * Mitigated an issue where content and feedback widgets were drawn with an extra shadow under them, which also darkened the backdrop of legacy modal content.
 * Mitigated an issue where, on an iPhone held sideways, content and feedback widgets kept clear of the camera side of the screen only, so a close button at their top right could sit in the rounded corner of the screen, where it could not be tapped. They now keep clear of both sides.
 * Mitigated an issue where, on devices with a camera cutout or a home indicator, content could be drawn lower or higher than designed, such as a centered modal sitting half the cutout's height lower, because the content page also kept clear of screen edges the SDK had already left out. Content still keeps clear of a status bar the app leaves visible, such as on an iPad or an iPhone without a camera cutout.
 * Mitigated an issue where, on an iPhone with a camera cutout, the screen size sent with the content request for the orientation the device was not in was one cutout too wide or too short, so content placed for that orientation, such as after turning the device, could be laid out for the wrong size.
 * Mitigated an issue where a content zone interval of 15 seconds, set with "setZoneTimerInterval:" or in SDK behavior settings, was ignored. 15 seconds is the smallest valid interval.
+* Mitigated an issue where "presentNPS", "presentSurvey" and "presentRating" with a name, ID or tag showed the first widget of the type when no widget matched, and could take a name or tag match before the ID match. They now show the widget with that ID, else that name, else the first one with that tag, and no widget when nothing matches.
+* Mitigated an issue where a consent requirement turned on or off in SDK behavior settings took effect only in part while the SDK was running. Turning it on now also ends the running session and views and drops running timed events that have no consent. Lifting it now also sends the location and downloads remote config values.
+* Mitigated an issue where a running session did not end after session tracking was turned off in SDK behavior settings, so its last duration was not sent.
+* Mitigated an issue where a view could end twice, with its time counted again, when all views were stopped while the app was in the background, such as when the app was terminated there.
+* Mitigated an issue where a device ID change without merge kept the consents of the previous user while consent was not required. They applied to the new user once SDK behavior settings required consent again.
+* Mitigated an issue where user properties set without the consent for "users" were sent for the next user after a device ID change without merge, once that user gave the consent.
+* Mitigated an issue where user properties set without the consent for "users" held back the recorded events, which were then sent for the next user after a device ID change without merge.
+* Mitigated an issue where events and user properties recorded while the app was in the background were sent for the next user when the device ID changed without merge before the app came back to the foreground.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.

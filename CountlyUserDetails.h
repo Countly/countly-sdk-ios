@@ -321,6 +321,7 @@ extern NSString* const kCountlyLocalPicturePath;
 /**
  * Records user details and sends them to server.
  * @discussion Once called, default user details properties and custom user details property modifiers are reset. If sending them to server fails, they are stored peristently in request queue, to be tried again later.
+ * @discussion If consent is required and not given for user details, the unsaved changes are discarded.
  */
 - (void)save;
 

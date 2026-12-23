@@ -43,6 +43,8 @@ extern NSString* const kCountlyVTKeyName;
 - (void)pauseViewWithID:(NSString *)viewID;
 - (void)resumeViewWithID:(NSString *)viewID;
 - (void)stopAllViews:(NSDictionary *)segmentation;
+/// Stops every running view without counting a call of the app, also while automatic view tracking is active.
+- (void)stopAllViewsInternal:(NSDictionary *)segmentation;
 
 - (void)applicationDidEnterBackground;
 - (void)applicationWillEnterForeground;

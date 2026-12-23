@@ -883,6 +883,28 @@ class CountlyViewForegroundBackgroundTests: CountlyViewBaseTest {
         XCTAssertEqual(getRecordedViews().count, eventCountAfterStop, "Stopping an already stopped view ID should not record another event.")
     }
 
+    /// Stopping all views while the app is in the background, as the app or as the SDK does when the app is terminated,
+    /// records no second end for a view that ended when the app went there, and the view does not start again.
+    func testStopAllViewsInTheBackgroundEndsAViewOnce() throws {
+        let stops: [String: () -> Void] = [
+            "the app stops all views": { Countly.sharedInstance().views().stopAllViews(nil) },
+            "the app is terminated": { CountlyViewTrackingInternal.sharedInstance().applicationWillTerminate() }
+        ]
+        for (reason, stop) in stops {
+            Countly.sharedInstance().start(with: createBaseConfig())
+            Countly.sharedInstance().views().startView("View1")
+
+            CountlyViewTrackingInternal.sharedInstance().applicationDidEnterBackground()
+            stop()
+            CountlyViewTrackingInternal.sharedInstance().applicationWillEnterForeground()
+
+            let visits = getRecordedViews().map { $0.segmentation?["visit"] as? Int }
+            XCTAssertEqual([1, nil], visits, "one start and one end when \(reason)")
+            XCTAssertEqual([], openViewIDs(), "no view is left when \(reason)")
+            Countly.sharedInstance().halt(true)
+        }
+    }
+
     /// An auto stopped view running when the app went to the background keeps running after the views restart in the foreground.
     func testAutoStoppedViewKeepsRunningWhenViewsRestartAfterForeground() throws {
         let config = createBaseConfig()

@@ -345,8 +345,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             "clicks": 0,
             "session_replay": 0
         ]
-        TestUtils.validateRequest(["consent": consents], 0)
-        TestUtils.validateRequest(["location": ""], 1)
+        TestUtils.validateRequest(["location": ""], 0)
+        TestUtils.validateRequest(["consent": consents], 1)
 
         validateCounts(tracker, hc: 1, fc: 0, rc: 0, cc: 0, sc: 1)
     }
@@ -926,6 +926,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         countly.start(with: countlyConfig)
 
         TestUtils.waitUntil("the settings to be stored") { !retrieveServerConfig().isEmpty }
+        // a consent requirement that arrives after start is applied on the main thread
+        TestUtils.drainMainQueue()
         builder.validateAgainst()
         
     }
@@ -1813,6 +1815,48 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         TestUtils.sleep(1) {}
         XCTAssertEqual(0, requestCount("end_session=1"), "a settings reply never ends a session the app began")
         MockURLProtocol.replyEmptyToEveryRequest()
+    }
+
+    /**
+     * <pre>
+     * Session tracking the behavior settings turn off while a session runs lets that session end normally. It is not
+     * updated anymore, and no new session begins.
+     *
+     * 1- Start with manual sessions, begin one, then apply settings that turn session tracking off
+     * 2- Update, end and begin a session, and verify only the end goes out
+     * 3- Start again with automatic sessions, apply the same settings, then move the app to the background and back
+     * 4- Verify the session ends and no new one begins
+     * </pre>
+     */
+    func test_sessionTrackingTurnedOffWhileASessionRuns_letsThatSessionEnd() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let sessionTrackingOff = ServerConfigBuilder().sessionTracking(false)
+        MockURLProtocol.failEveryRequest()
+        let manual = mockedConfig(manualSessions: true)
+        Countly.sharedInstance().start(with: manual)
+        Countly.sharedInstance().beginSession()
+        TestUtils.applyBehaviorSettings(sessionTrackingOff, to: manual)
+        XCTAssertEqual(0, requestCount("end_session=1"), "the running session is not cut short")
+
+        Countly.sharedInstance().updateSession()
+        XCTAssertEqual(0, requestCount("session_duration="), "a session update needs session tracking")
+        Countly.sharedInstance().endSession()
+        XCTAssertEqual(1, requestCount("end_session=1"), "the running session ends normally")
+        Countly.sharedInstance().beginSession()
+        XCTAssertEqual(1, requestCount("begin_session=1"), "no new session begins")
+        Countly.sharedInstance().halt(true)
+
+        #if os(iOS) || os(tvOS) || os(visionOS)
+        MockURLProtocol.failEveryRequest()
+        let automatic = mockedConfig(manualSessions: false)
+        Countly.sharedInstance().start(with: automatic)
+        TestUtils.applyBehaviorSettings(sessionTrackingOff, to: automatic)
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        XCTAssertEqual(1, requestCount("end_session=1"), "going to the background ends the running session")
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(1, requestCount("begin_session=1"), "and no new session begins on return")
+        #endif
     }
 
     /// Starts the SDK with a settings reply held until the returned semaphore is signalled, failing every other request.
