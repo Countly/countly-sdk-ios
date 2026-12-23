@@ -339,6 +339,8 @@ static dispatch_once_t onceToken;
             NSPredicate* predicate = [NSPredicate predicateWithBlock:^BOOL(NSString* queryString, NSDictionary<NSString *, id> * bindings)
                                       {
                 BOOL isOldAgeRequest = [self isOldRequestInternal:queryString];
+                if (isOldAgeRequest && [CountlyPersistency isSdkLogRequest:queryString])
+                    [CountlyCommon.sharedInstance countEvictedSdkLogRequest:queryString];
                 return !isOldAgeRequest;
             }];
             
