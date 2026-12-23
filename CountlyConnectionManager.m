@@ -225,7 +225,7 @@ static dispatch_once_t onceToken;
 }
 
 /// Sends the request at the head of the queue, after dropping the requests ahead of it that are older than the drop age.
-/// Returns YES when another pass has to run: old requests were dropped, or a request was queued while the pass was finishing.
+/// Returns YES when another pass has to run: old requests were dropped, or the queue changed while the pass was finishing.
 - (BOOL)proceedOnQueueOnce
 {
     if (!CountlyServerConfig.sharedInstance.networkingEnabled)
@@ -359,7 +359,9 @@ static dispatch_once_t onceToken;
         CLY_LOG_D(@"%s aborting queue processing, reason: device ID of the request at the head of the queue is the temporary device ID", __FUNCTION__);
         atomic_store(&_isProcessingQueue, NO);
         [CountlyCommon.sharedInstance setSdkLogsTransportWork:callerTransportWork];
-        return NO;
+
+        // a real device ID set after the check above asked to process the queue, and was turned away by the flag this pass held
+        return ![[CountlyPersistency.sharedInstance firstItemInQueue] isEqualToString:firstItemInQueue];
     }
 
     _URLSessionConfiguration.timeoutIntervalForRequest = [CountlyServerConfig.sharedInstance requestTimeoutDuration];

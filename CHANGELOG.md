@@ -20,6 +20,7 @@
 * Mitigated an issue where the app could crash when the request queue held many requests older than the drop age set with "requestDropAgeHours" or in SDK behavior settings, such as after a long time offline.
 * Mitigated an issue where the app could crash when a request finished while another thread was processing the request queue.
 * Mitigated an issue where, on iOS 15 and 16, a direct request with characters that are not valid in a URL was dropped as too old when a drop age was set with "requestDropAgeHours" or in SDK behavior settings.
+* Mitigated an issue where requests recorded in temporary device ID mode could stay in the queue until the next request when the device ID was set while the queue was being processed.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.

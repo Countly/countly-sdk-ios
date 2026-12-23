@@ -853,6 +853,32 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
+     * A request held for the real device ID is sent when the ID is set while the queue is being processed, without
+     * waiting for the next trigger.
+     *
+     * 1- Queue a request with the temporary device ID
+     * 2- Process the queue, and set the real ID when the pass finds the temporary one
+     * 3- Verify the request is sent
+     * </pre>
+     */
+    func test_heldRequest_deviceIDSetWhileTheQueueIsProcessed_isSent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge()
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        CountlyPersistency.sharedInstance().add(
+            toQueue: "app_key=\(appKey)&device_id=\(CLYTemporaryDeviceID)&timestamp=\(now)&probe=held")
+
+        processQueue(whenLogging: "is the temporary device ID") {
+            CountlyPersistency.sharedInstance().replaceAllTemporaryDeviceIDsInQueue(withDeviceID: "real_device")
+            CountlyConnectionManager.sharedInstance().proceedOnQueue()
+        }
+
+        TestUtils.waitUntil("the held request to be sent") { received.probes == ["held"] }
+        XCTAssertEqual(["held"], received.probes)
+    }
+
+    /**
+     * <pre>
      * After old requests are dropped the saved queue holds what is left, so they are not restored on the next start.
      *
      * 1- Start against a server that fails every request, queue two old requests and a fresh one, and save the queue
