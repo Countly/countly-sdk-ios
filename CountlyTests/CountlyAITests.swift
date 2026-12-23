@@ -541,6 +541,23 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual([Self.interaction, Self.toolUsed], keys(try aiEvents()))
     }
 
+    /// The server can require consent while the app runs. What was recorded before is sent, a call that is still open then
+    /// is not recorded, and calls are recorded again once the requirement is lifted.
+    func test_consentRequirementThatChangesWhileRunning_decidesWhichCallsAreRecorded() throws {
+        startSDK()
+        XCTAssertNotNil(ai.recordInteraction(sampleInteraction()))
+        let open = ai.startInteraction(model: "gpt-4o", provider: nil)
+
+        CountlyConsentManager.sharedInstance().applyConsentRequirement(true)
+        XCTAssertNil(open.end(usage: nil, status: .success))
+        XCTAssertNil(ai.recordInteraction(sampleInteraction()))
+        XCTAssertEqual(["success"], byKey(try sentEvents(), Self.interaction).map { $0["status"] as? String })
+
+        CountlyConsentManager.sharedInstance().applyConsentRequirement(false)
+        XCTAssertNotNil(ai.recordInteraction(sampleInteraction()))
+        XCTAssertEqual(2, byKey(try sentEvents(), Self.interaction).count)
+    }
+
     /// AI events recorded through the AI interface are internal: the server's custom event switch and event filter do not drop
     /// them. A raw event with the same key stays a custom event and is dropped.
     func test_aiEvents_areInternal_serverSwitchesAndFiltersDoNotDropThem() throws {
@@ -1051,9 +1068,31 @@ class CountlyAITests: CountlyAITestCase {
         Countly.sharedInstance().changeDeviceIDWithoutMerge("user-2")
         XCTAssertNil(open.end(usage: nil, status: .success))
 
-        let requests = (TestUtils.getCurrentRQ() ?? []).map { TestUtils.parseQueryString($0) }.filter { ($0["events"] as? String)?.contains(Self.interaction) == true }
-        XCTAssertEqual(["user-1b"], requests.map { $0["device_id"] as? String })
+        XCTAssertEqual(["user-1b"], usersOfTheRequestsWithACall())
         XCTAssertEqual(["incomplete"], byKey(try sentEvents(), Self.interaction).map { $0["status"] as? String })
+    }
+
+    /// In the background the SDK is suspended and sends nothing on its own, and the open call still goes out for the user
+    /// who started it.
+    func test_changeOfTheUserInTheBackground_recordsTheOpenCallsForTheUserWhoStartedThem() throws {
+        startSDK { $0.deviceID = "user-1" }
+        let open = ai.startInteraction(model: "gpt-4o", provider: nil)
+        Countly.sharedInstance().perform(NSSelectorFromString("suspend"))
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("user-2")
+        XCTAssertNil(open.end(usage: nil, status: .success))
+
+        XCTAssertEqual(0, try aiEvents().count, "nothing waits for the next user")
+        XCTAssertEqual(["user-1"], usersOfTheRequestsWithACall())
+        XCTAssertEqual(["incomplete"], byKey(try sentEvents(), Self.interaction).map { $0["status"] as? String })
+    }
+
+    /// The device ID of each queued request that carries a model call, in the order of the queue.
+    private func usersOfTheRequestsWithACall() -> [String] {
+        let requests = (TestUtils.getCurrentRQ() ?? []).map { TestUtils.parseQueryString($0) }
+        return requests.filter { ($0["events"] as? String)?.contains(Self.interaction) == true }.map {
+            $0["device_id"] as? String ?? ""
+        }
     }
 
     /// The SDK keeps no timer alive, and forgets one that ended.
