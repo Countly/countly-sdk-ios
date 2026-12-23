@@ -1560,6 +1560,13 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     return blur > 0 ? erf(size.width / (2 * M_SQRT2 * blur)) * erf(size.height / (2 * M_SQRT2 * blur)) : 1;
 }
 
+/// Whether a box in a slider is its knob, which is round or a capsule and higher than the track.
+- (BOOL)isKnobOfSize:(CGSize)size radius:(CGFloat)radius
+{
+    CGFloat side = MIN(size.width, size.height);
+    return _pictureKnobDepth && side >= kCountlySRSmallestKnob && radius >= side / 2 - 1;
+}
+
 /// How round the corners of the views or layers that fill a layer are. A layer that paints nothing itself has its shadow
 /// around them.
 - (CGFloat)radiusOfContentIn:(CALayer *)layer
@@ -2909,9 +2916,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
         radius = [self radiusOfContentIn:view.layer];
 
     // a knob that is a view and no image is as white, and its shadow is not one of its layer
-    CGFloat side = MIN(bounds.size.width, bounds.size.height);
-    BOOL isKnobView = _pictureKnobDepth && kind == CLYSRKindSurface && !pictureColor && backgroundColor.length && side >= kCountlySRSmallestKnob && radius >= side / 2 - 1;
-    if (isKnobView && !shadow.length)
+    if (!shadow.length && kind == CLYSRKindSurface && !pictureColor && backgroundColor.length && [self isKnobOfSize:bounds.size radius:radius])
         shadow = kCountlySRKnobShadow;
 
     // the shadow of a picture is around what the picture covers, not around its margins
@@ -2932,7 +2937,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     CGRect nodeFrame = !isMasked ? frame : CGRectMake(frame.origin.x + (box.origin.x - bounds.origin.x) * ownScale.width, frame.origin.y + (box.origin.y - bounds.origin.y) * ownScale.height,
         box.size.width * ownScale.width, box.size.height * ownScale.height);
     // the shadow of a knob is a part of its image, and a white knob on white is seen by it alone
-    BOOL isKnob = _pictureKnobDepth && pictureColor && fabs(place.size.width - place.size.height) < 2;
+    BOOL isKnob = pictureColor && ((_pictureKnobDepth && fabs(place.size.width - place.size.height) < 2) || [self isKnobOfSize:place.size radius:pictureRadius]);
     NSString* knobShadow = isKnob ? kCountlySRKnobShadow : @"";
     if (hasContent)
     {
@@ -3319,6 +3324,8 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     NSString* shadow = CountlySRShadow(layer);
     if (shadow.length && !backgroundColor.length && radius <= 0)
         radius = [self radiusOfContentIn:layer];
+    if (!shadow.length && kind == CLYSRKindSurface && backgroundColor.length && [self isKnobOfSize:nodeFrame.size radius:radius])
+        shadow = kCountlySRKnobShadow;
 
     BOOL clips = layer.masksToBounds || isMasked;
     BOOL hasPaint = backgroundColor.length || border.length || sides.length || shadow.length;

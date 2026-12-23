@@ -79,11 +79,10 @@ final class CountlySessionReplayRecorderControlTests: CountlySessionReplayTestCa
         slider.layoutIfNeeded()
 
         let read = try read([slider])
-        let shadowed = (read.frame[4] as? [[Any]])?.filter {
-            ($0[7] as? [String])?[9] == "0px 1px 4px rgba(0, 0, 0, 0.25)"
-        } ?? []
+        let all = try XCTUnwrap(read.frame[4] as? [[Any]])
+        let shadowed = all.filter { ($0[7] as? [String])?[9].isEmpty == false }
 
-        XCTAssertEqual(shadowed.count, 1)
+        XCTAssertEqual(shadowed.count, 1, "\(all)")
         XCTAssertEqual(try XCTUnwrap(box(shadowed.first))[3], 26, accuracy: 6, "the knob, and not the track")
     }
 
@@ -91,6 +90,13 @@ final class CountlySessionReplayRecorderControlTests: CountlySessionReplayTestCa
         let slider = UISlider(frame: CGRect(x: 20, y: 100, width: 300, height: 30))
         let knob = UIView(frame: CGRect(x: 100, y: 3, width: 37, height: 24))
         let line = UIView(frame: CGRect(x: 0, y: 12, width: 300, height: 6))
+        let layer = CALayer()
+        layer.frame = CGRect(x: 200, y: 3, width: 37, height: 24)
+        layer.backgroundColor = UIColor.red.cgColor
+        layer.cornerRadius = .nan
+        let holder = UIView(frame: slider.bounds)
+        holder.layer.addSublayer(layer)
+        slider.addSubview(holder)
         for view in [knob, line] {
             view.backgroundColor = .red
             view.layer.cornerRadius = .nan
@@ -101,7 +107,10 @@ final class CountlySessionReplayRecorderControlTests: CountlySessionReplayTestCa
         let looks = [knob, line].map { node(of: $0, read)?[7] as? [String] }
 
         XCTAssertEqual(looks.map { $0?[3] }, ["12px", "3px"])
-        XCTAssertEqual(looks.map { $0?[9] }, ["0px 1px 4px rgba(0, 0, 0, 0.25)", ""])
+        let shadow = "0px 1px 4px rgba(0, 0, 0, 0.25)"
+        XCTAssertEqual(looks.map { $0?[9] }, [shadow, ""])
+        let layerLook = node(read.frame, id: read.recorder.nodeID(forObject: layer).intValue)?[7] as? [String]
+        XCTAssertEqual([layerLook?[3], layerLook?[9]], ["12px", shadow], "a knob that is only a layer")
     }
 
     func test_recorder_aSearchFieldLooksLikeTheSystemsAndAnIconLeavesItsColorVisible() throws {
