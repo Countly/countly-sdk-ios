@@ -1097,6 +1097,13 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         }
     }
 
+    /// The custom properties of exactly two queued user details requests. Any other count fails the test alone.
+    func twoQueuedCustomProperties(file: StaticString = #filePath, line: UInt = #line) throws -> (first: [String: Any], second: [String: Any]) {
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(2, custom.count, file: file, line: line)
+        return (try XCTUnwrap(custom.first, file: file, line: line), try XCTUnwrap(custom.last, file: file, line: line))
+    }
+
     /// The value a modifier carries for a key in the custom properties of a request.
     func modifierValue(_ custom: [String: Any]?, _ key: String, _ mod: String) -> Any? {
         return (custom?[key] as? [String: Any])?[mod]
@@ -1111,7 +1118,7 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
 
         let json = queuedUserDetailsJSON()
         XCTAssertEqual(1, json.count)
-        XCTAssertTrue(json[0].contains("{\"$inc\":3}"), "whole numbers stay whole: \(json[0])")
+        XCTAssertEqual(true, json.first?.contains("{\"$inc\":3}"), "whole numbers stay whole: \(json)")
     }
 
     /// An increment with a fraction makes the sum a fraction.
@@ -1183,7 +1190,7 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
 
         let json = queuedUserDetailsJSON()
         XCTAssertEqual(1, json.count)
-        XCTAssertTrue(json[0].contains("{\"$mul\":6}"), json[0])
+        XCTAssertEqual(true, json.first?.contains("{\"$mul\":6}"), "\(json)")
     }
 
     /// max keeps the highest value.
@@ -1246,82 +1253,76 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
     }
 
     /// A different modifier for a key saves the pending one first, so both reach the server in call order.
-    func test_combine_differentModifierSavesPendingFirst() {
+    func test_combine_differentModifierSavesPendingFirst() throws {
         startForCombining()
         Countly.user().increment("k")
         Countly.user().multiply("k", value: 3)
         XCTAssertEqual(1, queuedCustomProperties().count, "the pending increment is saved when the multiply comes")
         Countly.user().save()
 
-        let custom = queuedCustomProperties()
-        XCTAssertEqual(2, custom.count)
-        XCTAssertEqual(1, modifierValue(custom[0], "k", "$inc") as? Int)
-        XCTAssertEqual(3, modifierValue(custom[1], "k", "$mul") as? Int)
+        let (first, second) = try twoQueuedCustomProperties()
+        XCTAssertEqual(1, modifierValue(first, "k", "$inc") as? Int)
+        XCTAssertEqual(3, modifierValue(second, "k", "$mul") as? Int)
     }
 
     /// A different modifier after a pending push saves the push first.
-    func test_combine_modifierAfterPushSavesPushFirst() {
+    func test_combine_modifierAfterPushSavesPushFirst() throws {
         startForCombining()
         Countly.user().push("k", value: "a")
         Countly.user().pull("k", value: "b")
         Countly.user().save()
 
-        let custom = queuedCustomProperties()
-        XCTAssertEqual(2, custom.count)
-        XCTAssertEqual("a", modifierValue(custom[0], "k", "$push") as? String)
-        XCTAssertEqual("b", modifierValue(custom[1], "k", "$pull") as? String)
+        let (first, second) = try twoQueuedCustomProperties()
+        XCTAssertEqual("a", modifierValue(first, "k", "$push") as? String)
+        XCTAssertEqual("b", modifierValue(second, "k", "$pull") as? String)
     }
 
     /// A plain value after a modifier saves the modifier first.
-    func test_combine_valueAfterModifierSavesModifierFirst() {
+    func test_combine_valueAfterModifierSavesModifierFirst() throws {
         startForCombining()
         Countly.user().increment("k")
         Countly.user().set("k", value: "plain")
         Countly.user().save()
 
-        let custom = queuedCustomProperties()
-        XCTAssertEqual(2, custom.count)
-        XCTAssertEqual(1, modifierValue(custom[0], "k", "$inc") as? Int)
-        XCTAssertEqual("plain", custom[1]["k"] as? String)
+        let (first, second) = try twoQueuedCustomProperties()
+        XCTAssertEqual(1, modifierValue(first, "k", "$inc") as? Int)
+        XCTAssertEqual("plain", second["k"] as? String)
     }
 
     /// A value set with setProperty after a modifier saves the modifier first.
-    func test_combine_setPropertyAfterModifierSavesModifierFirst() {
+    func test_combine_setPropertyAfterModifierSavesModifierFirst() throws {
         startForCombining()
         Countly.user().max("k", value: 5)
         Countly.user().setProperty("k", value: 7)
         Countly.user().save()
 
-        let custom = queuedCustomProperties()
-        XCTAssertEqual(2, custom.count)
-        XCTAssertEqual(5, modifierValue(custom[0], "k", "$max") as? Int)
-        XCTAssertEqual(7, custom[1]["k"] as? Int)
+        let (first, second) = try twoQueuedCustomProperties()
+        XCTAssertEqual(5, modifierValue(first, "k", "$max") as? Int)
+        XCTAssertEqual(7, second["k"] as? Int)
     }
 
     /// unSet after a modifier saves the modifier first.
-    func test_combine_unSetAfterModifierSavesModifierFirst() {
+    func test_combine_unSetAfterModifierSavesModifierFirst() throws {
         startForCombining()
         Countly.user().setOnce("k", value: "once")
         Countly.user().unSet("k")
         Countly.user().save()
 
-        let custom = queuedCustomProperties()
-        XCTAssertEqual(2, custom.count)
-        XCTAssertEqual("once", modifierValue(custom[0], "k", "$setOnce") as? String)
-        XCTAssertTrue(custom[1]["k"] is NSNull)
+        let (first, second) = try twoQueuedCustomProperties()
+        XCTAssertEqual("once", modifierValue(first, "k", "$setOnce") as? String)
+        XCTAssertTrue(second["k"] is NSNull)
     }
 
     /// A modifier after a plain value saves the value first.
-    func test_combine_modifierAfterValueSavesValueFirst() {
+    func test_combine_modifierAfterValueSavesValueFirst() throws {
         startForCombining()
         Countly.user().set("k", numberValue: 10)
         Countly.user().increment("k")
         Countly.user().save()
 
-        let custom = queuedCustomProperties()
-        XCTAssertEqual(2, custom.count)
-        XCTAssertEqual(10, custom[0]["k"] as? Int)
-        XCTAssertEqual(1, modifierValue(custom[1], "k", "$inc") as? Int)
+        let (first, second) = try twoQueuedCustomProperties()
+        XCTAssertEqual(10, first["k"] as? Int)
+        XCTAssertEqual(1, modifierValue(second, "k", "$inc") as? Int)
     }
 
     /// A new plain value for a key replaces the pending one without a save.
