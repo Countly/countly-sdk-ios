@@ -160,7 +160,6 @@ NS_ASSUME_NONNULL_BEGIN
 /**
  * Returns current device ID being used for tracking.
  * @discussion Device ID can be used for handling data export and/or removal requests as part of data privacy compliance.
- * @discussion For subscription revenue from RevenueCat webhooks, Countly matches RevenueCat's app user ID to this device ID, so pass it as the app user ID to RevenueCat's SDK (@c Purchases.configure(withAPIKey:appUserID:) or @c Purchases.shared.logIn), and log in to RevenueCat again with the new value after changing the device ID.
  */
 - (NSString *)deviceID;
 
