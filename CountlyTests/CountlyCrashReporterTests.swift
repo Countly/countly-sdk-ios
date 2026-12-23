@@ -828,6 +828,28 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         XCTAssertEqual(4, (crash["_ob"] as? NSNumber)?.intValue)
     }
 
+    /**
+     * <pre>
+     * A crash is sent with the architecture of the running executable, whatever images its stack trace names.
+     *
+     * 1- Record an exception with lines that name no image, and one with this thread's call stack
+     * 2- Verify both have the architecture the running executable was built for
+     * </pre>
+     */
+    func test_crashReport_architecture_isTheOneOfTheExecutable() throws {
+        startForStackTraceLimits()
+
+        recordException("no_images", stackTrace: stackTraceLines(3))
+        recordException("call_stack", stackTrace: Thread.callStackSymbols)
+
+        let header = try XCTUnwrap(_dyld_get_image_header(0)).pointee
+        let expected = CountlyDeviceInfo.architectureName(forCPUType: header.cputype, subtype: header.cpusubtype)
+        let withoutImages = try queuedCrash(named: "no_images")
+        XCTAssertEqual([:] as NSDictionary, withoutImages["_binary_images"] as? NSDictionary)
+        XCTAssertEqual(expected, withoutImages["_architecture"] as? String)
+        XCTAssertEqual(expected, try queuedCrash(named: "call_stack")["_architecture"] as? String)
+    }
+
     // MARK: - handing crashes on to the handlers the SDK replaced
 
     #if !os(watchOS)

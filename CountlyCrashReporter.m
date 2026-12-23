@@ -819,8 +819,6 @@ void CountlySignalHandler(int signalCode)
     NSMutableDictionary* binaryImages = NSMutableDictionary.new;
 
     uint32_t imageCount = _dyld_image_count();
-    cpu_type_t cpuType;
-    cpu_subtype_t cpuSubType;
     for (uint32_t i = 0; i < imageCount; i++)
     {
         const char* imageNameChar = _dyld_get_image_name(i);
@@ -850,12 +848,6 @@ void CountlySignalHandler(int signalCode)
         BOOL is64bit = imageHeader->magic == MH_MAGIC_64 || imageHeader->magic == MH_CIGAM_64;
         uintptr_t ptr = (uintptr_t)imageHeader + (is64bit ? sizeof(struct mach_header_64) : sizeof(struct mach_header));
         NSString* imageUUID = nil;
-        if(imageHeader->cputype){
-            cpuType = imageHeader->cputype;
-        }
-        if (imageHeader->cpusubtype && (cpuSubType == 0 || imageHeader->cpusubtype > cpuSubType)) {
-            cpuSubType = imageHeader->cpusubtype;
-        }
 
         for (uint32_t j = 0; j < imageHeader->ncmds; j++)
         {
@@ -887,8 +879,11 @@ void CountlySignalHandler(int signalCode)
 
         binaryImages[imageName] = @{kCountlyCRKeyImageLoadAddress: imageLoadAddress, kCountlyCRKeyImageBuildUUID: imageUUID};
     }
-    
-    CountlyCrashReporter.sharedInstance.architecture = [CountlyDeviceInfo architectureNameForCPUType:cpuType subtype:cpuSubType];
+
+    // the first image is the main executable, which the build UUID and the executable name belong to as well
+    const struct mach_header* executableHeader = _dyld_get_image_header(0);
+    if (executableHeader)
+        CountlyCrashReporter.sharedInstance.architecture = [CountlyDeviceInfo architectureNameForCPUType:executableHeader->cputype subtype:executableHeader->cpusubtype];
 
     CLY_LOG_D(@"%s binary images resolved for the stack trace, loadedImageCount: [%u], matchedImageCount: [%lu]", __FUNCTION__, imageCount, (unsigned long)binaryImages.count);
 
