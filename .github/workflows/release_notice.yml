@@ -112,10 +112,14 @@ jobs:
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE }}
       - name: Send custom JSON data to Discord
+        # Discord gets the notice also when Slack refused it.
+        if: ${{ !cancelled() && steps.notes.outcome == 'success' }}
         uses: sarisia/actions-status-discord@9904e3130b8905d5b973df25623f17672dcb3466 # v1.13.0
         with:
           webhook: ${{ secrets.DISCORD_WEBHOOK_URL }}
           nodetail: true
+          # By default the action hides a refused notice behind a green run.
+          nofail: false
           title: New ${{ github.repository }} version ${{ env.TAG }} published by ${{ github.actor }}
           description: |
             Release URL: ${{ env.RELEASE_URL }}
