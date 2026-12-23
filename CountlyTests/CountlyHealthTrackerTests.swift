@@ -563,6 +563,22 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
         XCTAssertEqual((healthCheck["lc"] as? [String: Int])?["e501"], 1, "got: \(healthCheck)")
     }
 
+    /// An error message is cut to 1000 characters. An emoji across that limit is left out, because half of it can not be sent,
+    /// and neither could the rest of the hc parameter.
+    func testHealthCheckRequestLeavesOutAnEmojiAcrossTheErrorMessageLimit() {
+        let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
+        startWithoutHealthCheck(createBaseConfig())
+        resetCounters(tracker)
+        let message = String(repeating: "a", count: 999)
+
+        tracker.logFailedNetworkRequest(withStatusCode: 502, errorResponse: message + "😀")
+        drainHealthCheckQueue(tracker)
+
+        let healthCheck = healthCheckParameter(of: tracker.healthCheckRequest())
+        XCTAssertEqual(healthCheck["sc"] as? Int, 502, "got: \(healthCheck)")
+        XCTAssertEqual(healthCheck["em"] as? String, message, "got: \(healthCheck)")
+    }
+
     /// An automatic session is counted when it really begins, here once session consent is given, not when start tries
     /// to begin
     /// it without consent.

@@ -773,6 +773,35 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual(4096, pic?.count, "picture should be truncated to 4096, not maxValueSize=2")
     }
 
+    /// An emoji counts as two characters, so a length limit can fall inside one. The emoji is left out then, because half of it
+    /// can not be sent, and neither could the other properties.
+    func test_internalLimit_leavesOutAnEmojiAcrossTheLimit() {
+        let config = createBaseConfig()
+        config.requiresConsent = false
+        config.manualSessionHandling = true
+        config.sdkInternalLimits().setMaxKeyLength(5)
+        config.sdkInternalLimits().setMaxValueSize(5)
+        config.sdkInternalLimits().setMaxValueSizePicture(5)
+        Countly.sharedInstance().start(with: config)
+
+        Countly.user().setProperties(["name": "Anna😀!", "picture": "pict😀ure", "mood😀s": "good😀!", "text": "abc😀def"])
+        Countly.user().push("tags😀s", value: "blue😀!")
+        Countly.user().save()
+
+        guard let rq = TestUtils.getCurrentRQ(),
+              let request = rq.first(where: { $0.contains("user_details=") }) else {
+            XCTFail("No user_details request"); return
+        }
+
+        let userDetails = TestUtils.parseQueryString(request)["user_details"] as? [String: Any]
+        XCTAssertEqual("Anna", userDetails?["name"] as? String)
+        XCTAssertEqual("pict", userDetails?["picture"] as? String)
+        let custom = userDetails?["custom"] as? [String: Any]
+        XCTAssertEqual("good", custom?["mood"] as? String)
+        XCTAssertEqual("abc😀", custom?["text"] as? String, "an emoji that just fits is kept")
+        XCTAssertEqual(["$push": "blue"], custom?["tags"] as? [String: String])
+    }
+
     /// Android parity: `setUserProperties_null` (line 695)
     /// NSNull values are skipped with a warning; nothing reaches the wire.
     func test_setProperties_nullValuesSkipped() {
