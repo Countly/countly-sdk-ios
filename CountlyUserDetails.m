@@ -228,7 +228,7 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
     self.customProperties[truncatedKey] = value;
     CLY_LOG_D(@"%s custom user property stored, key: [%@], totalCustomProperties: [%lu]", __FUNCTION__, truncatedKey, (unsigned long)self.customProperties.count);
     CLY_LOG_D(@"%s stored custom user property value detail, key: [%@], value: [%@]", __FUNCTION__, truncatedKey, value);
-    // No auto-flush — legacy `set:` preserves pre-existing event-flush timing.
+    // Legacy `set:` does not flush events on its own, only a save made above for a pending modifier sends them.
 }
 
 - (void)setOnce:(NSString *)key value:(NSString *)value
@@ -266,7 +266,7 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
     NSString *truncatedKey = [key cly_truncatedKey:@"unSet"];
     [self saveIfModifierPendingForAnyOf:@[truncatedKey]];
     self.customProperties[truncatedKey] = NSNull.null;
-    // No auto-flush — legacy `unSet:` preserves pre-existing event-flush timing.
+    // Legacy `unSet:` does not flush events on its own, only a save made above for a pending modifier sends them.
 }
 
 - (void)increment:(NSString *)key
@@ -460,10 +460,8 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
     self.customMods[truncatedKey] = @{mod: value};
     CLY_LOG_D(@"%s modification stored, modifier: [%@], key: [%@], totalModifications: [%lu]", __FUNCTION__, mod, truncatedKey, (unsigned long)self.customMods.count);
     CLY_LOG_D(@"%s stored modification value detail, modifier: [%@], key: [%@], value: [%@]", __FUNCTION__, mod, truncatedKey, value);
-    // Note: legacy modifier methods (setOnce/push/pull/etc.) deliberately do
-    // NOT auto-flush events — preserves pre-existing request-timing behavior
-    // for callers still on the legacy API. Auto-flush is opt-in via the new
-    // -setProperty:/setProperties: path.
+    // Legacy modifier methods (setOnce, push, pull and so on) deliberately do not flush events on their own, which keeps
+    // the request timing of apps on the legacy API. Only a save made above for a different change sends them.
 }
 
 /**
