@@ -14,6 +14,8 @@ jobs:
   build:
     name: Announce on ${{ matrix.channel }}
     runs-on: ubuntu-latest
+    # Without a limit, a connection that never answers holds the job for six hours.
+    timeout-minutes: 15
     strategy:
       # Each channel has its own job, so "Re-run failed jobs" repeats only the notice that was refused.
       fail-fast: false
@@ -72,8 +74,12 @@ jobs:
 
 
           def gh(*arguments):
-              """What GitHub's API answers, or an empty text when the call fails; its own error is in the log then."""
-              done = subprocess.run(["gh", "api", *arguments], stdout=subprocess.PIPE, encoding="utf-8")
+              """What GitHub's API answers, or an empty text when the call fails or takes over a minute; the reason is in the log then."""
+              try:
+                  done = subprocess.run(["gh", "api", *arguments], stdout=subprocess.PIPE, encoding="utf-8", timeout=60)
+              except subprocess.TimeoutExpired:
+                  print("GitHub gave no answer within a minute.")
+                  return ""
               return done.stdout.strip() if done.returncode == 0 else ""
 
 
@@ -135,7 +141,6 @@ jobs:
       - name: Send custom JSON data to Slack workflow
         id: slack
         if: matrix.channel == 'Slack'
-        # Without a limit, an address that never answers holds the run for six hours.
         timeout-minutes: 5
         uses: slackapi/slack-github-action@007b2c3c751a190b6f0f040e47ed024deaa72844 # v1.23.0
         with:
