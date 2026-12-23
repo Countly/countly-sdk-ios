@@ -66,10 +66,10 @@ final class CountlySessionReplayRecorderControlTests: CountlySessionReplayTestCa
         let white = (read.frame[4] as? [[Any]])?.filter { ($0[7] as? [String])?[0] == "rgb(255, 255, 255)" } ?? []
         XCTAssertEqual(white.count, 1)
         let knob = try XCTUnwrap(box(white.first))
-        XCTAssertEqual(Double(knob[2]), 28, accuracy: 4)
-        XCTAssertEqual(Double(knob[3]), 28, accuracy: 4)
-        let radius = Double(((white.first?[7] as? [String])?[3] ?? "").replacingOccurrences(of: "px", with: "")) ?? 0
-        XCTAssertGreaterThan(radius, 10)
+        // round, or a capsule from iOS 26 on
+        XCTAssertEqual(Double(knob[2]), knob[2] == knob[3] ? 28 : 37, accuracy: 4)
+        XCTAssertEqual(Double(knob[3]), 26, accuracy: 6)
+        XCTAssertEqual(pixels((white.first?[7] as? [String])?[3]), Double(knob[3]) / 2, accuracy: 1)
         XCTAssertEqual(nodes(read.frame, kind: 4).count, 0)
     }
 
@@ -84,7 +84,24 @@ final class CountlySessionReplayRecorderControlTests: CountlySessionReplayTestCa
         } ?? []
 
         XCTAssertEqual(shadowed.count, 1)
-        XCTAssertEqual(shadowed.first?[5] as? Int, shadowed.first?[6] as? Int, "the round knob")
+        XCTAssertEqual(try XCTUnwrap(box(shadowed.first))[3], 26, accuracy: 6, "the knob, and not the track")
+    }
+
+    func test_recorder_aCapsuleIsAsRoundAsItsHeightAllows() throws {
+        let slider = UISlider(frame: CGRect(x: 20, y: 100, width: 300, height: 30))
+        let knob = UIView(frame: CGRect(x: 100, y: 3, width: 37, height: 24))
+        let line = UIView(frame: CGRect(x: 0, y: 12, width: 300, height: 6))
+        for view in [knob, line] {
+            view.backgroundColor = .red
+            view.layer.cornerRadius = .nan
+            slider.addSubview(view)
+        }
+
+        let read = try read([slider])
+        let looks = [knob, line].map { node(of: $0, read)?[7] as? [String] }
+
+        XCTAssertEqual(looks.map { $0?[3] }, ["12px", "3px"])
+        XCTAssertEqual(looks.map { $0?[9] }, ["0px 1px 4px rgba(0, 0, 0, 0.25)", ""])
     }
 
     func test_recorder_aSearchFieldLooksLikeTheSystemsAndAnIconLeavesItsColorVisible() throws {
@@ -198,7 +215,9 @@ final class CountlySessionReplayRecorderControlTests: CountlySessionReplayTestCa
 
         let read = try read([vibrancy])
 
-        XCTAssertEqual((node(of: line, read)?[7] as? [String])?[0], "rgba(60, 60, 67, 0.29)")
+        var alpha: CGFloat = 0
+        UIColor.separator.resolvedColor(with: line.traitCollection).getRed(nil, green: nil, blue: nil, alpha: &alpha)
+        XCTAssertEqual((node(of: line, read)?[7] as? [String])?[0], String(format: "rgba(60, 60, 67, %.2f)", alpha))
     }
 
     func test_recorder_aBlurHasTheToneOfItsStyle() throws {

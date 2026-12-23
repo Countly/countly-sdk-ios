@@ -75,6 +75,9 @@ static const char kCountlySRParagraphKey;
 static const CGFloat kCountlySRThinnestLine = 0.2;
 // how much of its color such a line keeps at the least, as it is drawn thicker than it is
 static const CGFloat kCountlySRFaintestLine = 0.4;
+// a slider's knob is at least this high, unlike its track, in points
+static const CGFloat kCountlySRSmallestKnob = 16;
+static NSString* const kCountlySRKnobShadow = @"0px 1px 4px rgba(0, 0, 0, 0.25)";
 // an image up to this size, in points, is a color to stretch and not a picture
 static const CGFloat kCountlySRLargestFillImage = 4.0;
 // an image to stretch with a side longer than this, in pixels, is not looked through for its shape
@@ -142,6 +145,13 @@ static NSString* CountlySRColor(UIColor *color, UITraitCollection *traits, CGFlo
 static NSString* CountlySRPixels(CGFloat value)
 {
     return [NSString stringWithFormat:@"%gpx", round(value * 100) / 100];
+}
+
+/// How round the corners of a layer are. Corners as round as the layer allows, as of a capsule, have no number of their own.
+static CGFloat CountlySRCornerRadius(CALayer *layer)
+{
+    CGFloat radius = layer.cornerRadius;
+    return isfinite(radius) ? radius : MIN(layer.bounds.size.width, layer.bounds.size.height) / 2;
 }
 
 /// A radius as the player reads it, only for the corners of the layer that are round.
@@ -1567,8 +1577,9 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
             }
         }
 
-        if (!filling || filling.cornerRadius > 0)
-            return filling.cornerRadius;
+        CGFloat radius = filling ? CountlySRCornerRadius(filling) : 0;
+        if (!filling || radius > 0)
+            return radius;
 
         layer = filling;
     }
@@ -1835,7 +1846,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
 {
     if (mask.backgroundColor && CGColorGetAlpha(mask.backgroundColor) > 0.5)
     {
-        *radius = mask.cornerRadius;
+        *radius = CountlySRCornerRadius(mask);
         return mask.frame;
     }
 
@@ -2393,7 +2404,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     if ([view.layer animationForKey:@"backgroundColor"] && view.layer.presentationLayer.backgroundColor)
         background = [UIColor colorWithCGColor:view.layer.presentationLayer.backgroundColor];
 
-    CGFloat radius = view.layer.cornerRadius;
+    CGFloat radius = CountlySRCornerRadius(view.layer);
     BOOL leaf = NO;
     BOOL isPictureControl = NO;
     BOOL isVibrant = NO;
@@ -2672,7 +2683,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
             if (sublayer.backgroundColor)
                 background = [UIColor colorWithCGColor:sublayer.backgroundColor];
 
-            radius = MAX(radius, MAX(borderRadius, sublayer.cornerRadius));
+            radius = MAX(radius, MAX(borderRadius, CountlySRCornerRadius(sublayer)));
         }
 
         NSAttributedString* styled = [self textOfParagraph:view];
@@ -2897,6 +2908,12 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     if (shadow.length && !backgroundColor.length && radius <= 0)
         radius = [self radiusOfContentIn:view.layer];
 
+    // a knob that is a view and no image is as white, and its shadow is not one of its layer
+    CGFloat side = MIN(bounds.size.width, bounds.size.height);
+    BOOL isKnobView = _pictureKnobDepth && kind == CLYSRKindSurface && !pictureColor && backgroundColor.length && side >= kCountlySRSmallestKnob && radius >= side / 2 - 1;
+    if (isKnobView && !shadow.length)
+        shadow = kCountlySRKnobShadow;
+
     // the shadow of a picture is around what the picture covers, not around its margins
     if (kind == CLYSRKindImage && pictureRadius > 0 && !CGRectContainsRect(place, CGRectInset(bounds, 1, 1)) && !backgroundColor.length)
         shadow = @"";
@@ -2916,7 +2933,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
         box.size.width * ownScale.width, box.size.height * ownScale.height);
     // the shadow of a knob is a part of its image, and a white knob on white is seen by it alone
     BOOL isKnob = _pictureKnobDepth && pictureColor && fabs(place.size.width - place.size.height) < 2;
-    NSString* knobShadow = isKnob ? @"0px 1px 4px rgba(0, 0, 0, 0.25)" : @"";
+    NSString* knobShadow = isKnob ? kCountlySRKnobShadow : @"";
     if (hasContent)
     {
         kind = CLYSRKindSurface;
@@ -3174,7 +3191,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
 
     CLYSRKind kind = CLYSRKindSurface;
     UIColor* background = shown.backgroundColor ? [UIColor colorWithCGColor:shown.backgroundColor] : nil;
-    CGFloat radius = shown.cornerRadius;
+    CGFloat radius = CountlySRCornerRadius(shown);
     CLYSRDrawnContent content = [self drawnContentOfLayer:layer];
     // a layer of an animation can have the same name, and holds its picture in a layer inside it
     if (content == CLYSRDrawnContentImage && layer.sublayers.count)
