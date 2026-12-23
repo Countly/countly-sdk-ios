@@ -1377,6 +1377,39 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual(true, queuedUserDetailsJSON().first?.contains("\"name\":\"Jane\""))
     }
 
+    /// The custom dictionary follows the same rule: a pending modifier of one of its keys is saved first, a pending value is replaced.
+    func test_combine_customDictionaryAfterOtherChanges() throws {
+        startForCombining()
+        Countly.user().set("v", value: "old")
+        Countly.user().custom = ["v": "new"] as NSDictionary
+        Countly.user().increment("k")
+        Countly.user().custom = ["k": 10] as NSDictionary
+        Countly.user().save()
+
+        let (first, second) = try twoQueuedCustomProperties()
+        XCTAssertEqual("new", first["v"] as? String)
+        XCTAssertEqual(1, modifierValue(first, "k", "$inc") as? Int)
+        XCTAssertEqual(["k"], Array(second.keys))
+        XCTAssertEqual(10, second["k"] as? Int)
+    }
+
+    /// A key of the custom dictionary past the key length limit is recognized in its shortened form.
+    func test_combine_modifierAfterLongCustomDictionaryKey() throws {
+        let config = createBaseConfig()
+        config.requiresConsent = false
+        config.manualSessionHandling = true
+        config.sdkInternalLimits().setMaxKeyLength(10)
+        Countly.sharedInstance().start(with: config)
+
+        Countly.user().custom = ["abcdefghijklmno": 10] as NSDictionary
+        Countly.user().increment("abcdefghijklmno")
+        Countly.user().save()
+
+        let (first, second) = try twoQueuedCustomProperties()
+        XCTAssertEqual(10, first["abcdefghij"] as? Int)
+        XCTAssertEqual(1, modifierValue(second, "abcdefghij", "$inc") as? Int)
+    }
+
     /// A value that can not be sent is left out alone: a number that is not finite, or an unsupported element of a list.
     func test_unsupportedValue_keepsTheOtherChanges() {
         startForCombining()

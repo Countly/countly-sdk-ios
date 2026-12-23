@@ -542,7 +542,28 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
     if (self.customProperties[key])
         return YES;
 
-    return [self.custom isKindOfClass:NSDictionary.class] && ((NSDictionary *)self.custom)[key] != nil;
+    return [[self storedKeysOfCustom:self.custom] containsObject:key];
+}
+
+/**
+ * The keys of a value given for the custom property, in the length in which they are sent.
+ *
+ * @param custom The value, which is not a dictionary when the custom property is cleared
+ * @return The keys, empty when there are none
+ */
+- (NSArray<NSString *> *)storedKeysOfCustom:(id)custom
+{
+    if (![custom isKindOfClass:NSDictionary.class])
+        return @[];
+
+    NSUInteger limit = CountlyCommon.sharedInstance.maxKeyLength;
+    NSMutableArray<NSString *> *keys = NSMutableArray.new;
+    for (id key in (NSDictionary *)custom)
+    {
+        NSString *name = [key description];
+        [keys addObject:name.length > limit ? [name substringToIndex:limit] : name];
+    }
+    return keys;
 }
 
 /**
@@ -578,6 +599,20 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
 
     CLY_LOG_D(@"%s the pending change of the key can not be combined with the new one, the pending changes will be saved first, key: [%@]", __FUNCTION__, key);
     [self save];
+}
+
+/**
+ * Sets the custom dictionary. A pending change of one of its keys would win over the value given here, so a pending
+ * modifier is saved first and a pending value is replaced.
+ *
+ * @param custom The custom properties, or @c NSNull to clear them
+ */
+- (void)setCustom:(id<CountlyUserDetailsNullableDictionary>)custom
+{
+    NSArray<NSString *> *keys = [self storedKeysOfCustom:custom];
+    [self saveIfModifierPendingForAnyOf:keys];
+    [self.customProperties removeObjectsForKeys:keys];
+    _custom = [(id)custom copy];
 }
 
 /**
