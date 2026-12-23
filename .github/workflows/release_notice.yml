@@ -74,13 +74,16 @@ jobs:
 
 
           def gh(*arguments):
-              """What GitHub's API answers, or an empty text when the call fails or takes over a minute; the reason is in the log then."""
+              """What GitHub's API answers: an empty text when there is no such thing (404), None when the call fails otherwise or takes over a minute. The reason is in the log then."""
               try:
-                  done = subprocess.run(["gh", "api", *arguments], stdout=subprocess.PIPE, encoding="utf-8", timeout=60)
+                  done = subprocess.run(["gh", "api", *arguments], stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", timeout=60)
               except subprocess.TimeoutExpired:
                   print("GitHub gave no answer within a minute.")
-                  return ""
-              return done.stdout.strip() if done.returncode == 0 else ""
+                  return None
+              print(done.stderr, end="")
+              if done.returncode == 0:
+                  return done.stdout.strip()
+              return "" if "(HTTP 404)" in done.stderr else None
 
 
           def stop(message):
@@ -94,8 +97,9 @@ jobs:
           with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
               event = json.load(handle)
           # GitHub is asked first, as a release event still carries the old text when its run is started again.
-          # The event's own release is for the times when GitHub does not answer.
-          release = json.loads(gh(f"repos/{repository}/releases/tags/{tag}") or "null") or event.get("release")
+          # The event's own release is for the times when GitHub does not answer. A 404 is an answer: the release was deleted since.
+          answer = gh(f"repos/{repository}/releases/tags/{tag}")
+          release = event.get("release") if answer is None else json.loads(answer or "null")
           if not release:
               stop(f"GitHub gave no published release {tag}, its answer is above. Nothing is announced.")
           publisher = os.environ["PUBLISHER"] or release["author"]["login"]
