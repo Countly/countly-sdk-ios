@@ -636,7 +636,7 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         [crashData calculateChangedFields];
         crashData.stackTrace = [CountlyCrashReporter.sharedInstance limitedStackTrace:crashData.stackTrace wasCut:&isStackTraceCut];
 
-        NSMutableDictionary* crashReport = [crashData.crashMetrics mutableCopy];
+        NSMutableDictionary* crashReport = crashData.crashMetrics.cly_filterSupportedDataTypes;
         crashReport[kCountlyCRKeyError] = crashData.stackTrace;
         // from the whole stack trace, which still names the app's own image when its lines are cut or the crash filter rewrote them
         crashReport[kCountlyCRKeyBinaryImages] = [CountlyCrashReporter.sharedInstance binaryImagesForStackTrace:stackTrace];
@@ -653,7 +653,7 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         }
         
         if (crashData.crashSegmentation) {
-            NSDictionary* truncatedCrashSegmentation = [crashData.crashSegmentation cly_truncated:@"Crash segmentation"];
+            NSDictionary* truncatedCrashSegmentation = [crashData.crashSegmentation.cly_filterSupportedDataTypes cly_truncated:@"Crash segmentation"];
             NSDictionary* limitedCrashSegmentation = [truncatedCrashSegmentation cly_limited:@"Crash segmentation"];
             crashReport[kCountlyCRKeyCustom] = limitedCrashSegmentation;
         }
@@ -937,7 +937,8 @@ void CountlySignalHandler(int signalCode)
         CLY_LOG_D(@"%s crash data is being prepared with a nil stack trace, crashName: [%@], isFatal: [%@]", __FUNCTION__, name, isFatal ? @"YES" : @"NO");
     }
     
-    NSDictionary* truncatedSegmentation = [customSegmentation cly_truncated:@"Exception segmentation"];
+    // the user info of an exception can hold any object, and one that JSON can not represent would lose the whole report
+    NSDictionary* truncatedSegmentation = [customSegmentation.cly_filterSupportedDataTypes cly_truncated:@"Exception segmentation"];
     NSDictionary* limitedSegmentation = [truncatedSegmentation cly_limited:@"[CountlyCrashReporter] prepareCrashData"];
     
     return [[CountlyCrashData alloc] initWithStackTrace:error name:name description:description crashSegmentation:limitedSegmentation breadcrumbs:self.customCrashLogs crashMetrics:[self getCrashMetrics] fatal:isFatal];

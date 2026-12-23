@@ -637,6 +637,40 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         XCTAssertEqual("breadcrumb_during_start", crash["_logs"] as? String)
     }
 
+    /**
+     * <pre>
+     * A value that JSON can not represent is left out of a crash report instead of losing the report.
+     *
+     * 1- Start with a date in the global crash segmentation, and a crash filter that adds one to the segmentation and
+     *    to the crash metrics
+     * 2- Record an exception with a date in its user info
+     * 3- Verify the crash is queued with every other value and without the dates
+     * </pre>
+     */
+    func test_crashReport_valuesOfUnsupportedTypes_areLeftOut() throws {
+        startForStackTraceLimits { config in
+            // Objective-C takes any value here
+            config.setValue(["global": "kept", "global_date": Date()], forKey: "crashSegmentation")
+            config.crashes().crashFilterCallback = { crash in
+                crash?.crashSegmentation["filter"] = "kept"
+                crash?.crashSegmentation["filter_date"] = Date()
+                crash?.crashMetrics["filter_metric"] = "kept"
+                crash?.crashMetrics["filter_metric_date"] = Date()
+                return false
+            }
+        }
+
+        let userInfo: [String: Any] = ["info": 5, "info_date": Date()]
+        let exception = NSException(name: NSExceptionName("unsupported_values"), reason: "dates", userInfo: userInfo)
+        Countly.sharedInstance().record(exception, isFatal: false, stackTrace: stackTraceLines(3), segmentation: nil)
+
+        let crash = try queuedCrash(named: "unsupported_values")
+        let expected: NSDictionary = ["global": "kept", "filter": "kept", "info": 5]
+        XCTAssertEqual(expected, crash["_custom"] as? NSDictionary)
+        XCTAssertEqual("kept", crash["filter_metric"] as? String)
+        XCTAssertNil(crash["filter_metric_date"])
+    }
+
     // MARK: - handing crashes on to the handlers the SDK replaced
 
     #if !os(watchOS)
