@@ -452,7 +452,7 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
         NSMutableDictionary *result = row.mutableCopy;
         NSString *error = result[kCountlyCTKeyError];
         if (error.length > kCountlyCTMaxErrorLength)
-            result[kCountlyCTKeyError] = [error substringToIndex:kCountlyCTMaxErrorLength];
+            result[kCountlyCTKeyError] = [error cly_cutToLimit:kCountlyCTMaxErrorLength];
         [results addObject:result];
     }
 

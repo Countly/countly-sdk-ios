@@ -6,6 +6,7 @@
 
 #import "CountlyCommon.h"
 #include <CommonCrypto/CommonDigest.h>
+#include <pthread.h>
 #include <stdatomic.h>
 
 NSString* const kCountlyReservedEventOrientation = @"[CLY]_orientation";
@@ -55,9 +56,13 @@ static __thread BOOL s_isSdkLogsTransportWork = NO;
 static atomic_bool s_isSdkLogCaptureStoppedForCrash = false;
 // set by halt until the next start, so what the app logs between a logout and the next user's start is not gathered for that user
 static atomic_bool s_isSdkLogCapturePausedUntilStart = false;
+// the value of startedThread once the SDK counts as started on every thread, which no thread has as its own
+static const uintptr_t kCountlyEveryThread = UINTPTR_MAX;
 
 @interface CountlyCommon ()
 {
+    // the thread the SDK counts as started on: 0 before the start, the one that applies the settings while it does, then every thread
+    atomic_uintptr_t startedThread;
     NSCalendar* gregorianCalendar;
     NSTimeInterval startTime; // a monotonicTime reading, for timeSinceLaunch
     // lines dropped while undecided, per level: only the levels the adopted directive asks for become part of 'd'
@@ -168,7 +173,7 @@ static dispatch_once_t onceToken;
 #if (TARGET_OS_IOS)
     [NSNotificationCenter.defaultCenter removeObserver:self name:UIDeviceOrientationDidChangeNotification object:nil];
 #endif
-    _hasStarted = false;
+    atomic_store(&startedThread, 0);
     _hasFinishedInit       = false;
     // `startWithConfig:` only ever sets this flag to YES, so without clearing it here it
     // would survive a `halt:` and leak visibility segmentation into the next start.
@@ -201,18 +206,26 @@ static dispatch_once_t onceToken;
 }
 
 
-- (BOOL)hasStarted
+- (BOOL)beginStart
 {
-    if (!_hasStarted)
-        CountlyPrint(@"SDK should be started first!");
-
-    return _hasStarted;
+    uintptr_t none = 0;
+    return atomic_compare_exchange_strong(&startedThread, &none, (uintptr_t)pthread_self());
 }
 
-//NOTE: This is an equivalent of hasStarted, but without internal logging.
-- (BOOL)hasStarted_
+/// Counts the SDK as started on every thread, or as not started.
+- (void)setHasStarted:(BOOL)hasStarted
 {
-    return _hasStarted;
+    atomic_store(&startedThread, hasStarted ? kCountlyEveryThread : 0);
+}
+
+- (BOOL)hasStarted
+{
+    uintptr_t thread = atomic_load(&startedThread);
+    if (thread == kCountlyEveryThread || thread == (uintptr_t)pthread_self())
+        return YES;
+
+    CountlyPrint(@"SDK should be started first!");
+    return NO;
 }
 
 BOOL CountlyInternalLogIsEnabled(CLYInternalLogLevel level)
@@ -1790,37 +1803,91 @@ static BOOL CountlyIsSupportedNumber(id value)
     return [value isKindOfClass:NSNumber.class] && isfinite(((NSNumber *)value).doubleValue);
 }
 
+id CountlyObjectForJSON(id object)
+{
+    if ([object isKindOfClass:NSString.class])
+        return [object cly_wholeCharacters];
+
+    if (CountlyIsSupportedNumber(object) || [object isKindOfClass:NSNull.class])
+        return object;
+
+    if ([object isKindOfClass:NSArray.class])
+    {
+        NSMutableArray* values = NSMutableArray.new;
+        for (id item in object)
+        {
+            id value = CountlyObjectForJSON(item);
+            if (value)
+                [values addObject:value];
+        }
+
+        return values;
+    }
+
+    if ([object isKindOfClass:NSDictionary.class])
+    {
+        NSMutableDictionary* fields = NSMutableDictionary.new;
+        for (id key in object)
+            fields[[key description].cly_wholeCharacters] = CountlyObjectForJSON(object[key]);
+
+        return fields;
+    }
+
+    CLY_LOG_W(@"%s a value JSON can not hold is left out, type: [%@]", __FUNCTION__, [object class]);
+    [CountlyHealthTracker.sharedInstance recordLogCode:@"w206"];
+    return nil;
+}
+
+/// The object as JSON, or nil with the reason when JSON can not represent it.
+static NSData* CountlyJSONDataFromObject(id object, NSError** error)
+{
+    return [NSJSONSerialization isValidJSONObject:object] ? [NSJSONSerialization dataWithJSONObject:object options:0 error:error] : nil;
+}
+
 NSString* CountlyJSONFromObject(id object)
 {
     if (!object)
         return nil;
 
-    if (![NSJSONSerialization isValidJSONObject:object])
-    {
-        CLY_LOG_E(@"%s object can not be represented as JSON and will be dropped, objectType: [%@]", __FUNCTION__, [object class]);
-        return nil;
-    }
-
     NSError *error = nil;
-    NSData *data = [NSJSONSerialization dataWithJSONObject:object options:0 error:&error];
-    if (error)
+    NSData *data = CountlyJSONDataFromObject(object, nil) ?: CountlyJSONDataFromObject(CountlyObjectForJSON(object), &error);
+    if (!data)
     {
-        CLY_LOG_E(@"%s JSON serialization failed and the data will be lost, objectType: [%@], error: [%@]", __FUNCTION__, [object class], error.localizedDescription);
+        CLY_LOG_E(@"%s object can not be represented as JSON and will be dropped, objectType: [%@], error: [%@]", __FUNCTION__, [object class], error.localizedDescription);
     }
 
     return [data cly_stringUTF8];
 }
 
 @implementation NSString (Countly)
+- (NSString *)cly_wholeCharacters
+{
+    // it measures 0 bytes when UTF-8 can not hold the text
+    if (self.length == 0 || [self lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > 0)
+        return self;
+
+    NSMutableString* whole = self.mutableCopy;
+    for (NSUInteger i = 0; i < whole.length; i++)
+    {
+        unichar unit = [whole characterAtIndex:i];
+        if (CFStringIsSurrogateHighCharacter(unit) && i + 1 < whole.length && CFStringIsSurrogateLowCharacter([whole characterAtIndex:i + 1]))
+            i++;
+        else if (CFStringIsSurrogateHighCharacter(unit) || CFStringIsSurrogateLowCharacter(unit))
+            [whole replaceCharactersInRange:NSMakeRange(i, 1) withString:@"\uFFFD"];
+    }
+
+    return whole.copy;
+}
+
 - (NSString *)cly_URLEscaped
 {
     NSCharacterSet* charset = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"];
-    return [self stringByAddingPercentEncodingWithAllowedCharacters:charset];
+    return [self.cly_wholeCharacters stringByAddingPercentEncodingWithAllowedCharacters:charset];
 }
 
 - (NSString *)cly_SHA256
 {
-    const char* s = [self UTF8String];
+    const char* s = [self.cly_wholeCharacters UTF8String];
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];
     CC_SHA256(s, (CC_LONG)strlen(s), digest);
 
@@ -1833,7 +1900,7 @@ NSString* CountlyJSONFromObject(id object)
 
 - (NSData *)cly_dataUTF8
 {
-    return [self dataUsingEncoding:NSUTF8StringEncoding];
+    return [self.cly_wholeCharacters dataUsingEncoding:NSUTF8StringEncoding];
 }
 
 - (NSString *)cly_valueForQueryStringKey:(NSString *)key
@@ -1851,13 +1918,20 @@ NSString* CountlyJSONFromObject(id object)
     return nil;
 }
 
+- (NSString *)cly_cutToLimit:(NSUInteger)limit
+{
+    BOOL isSplit = limit > 0 && CFStringIsSurrogateHighCharacter([self characterAtIndex:limit - 1]) && CFStringIsSurrogateLowCharacter([self characterAtIndex:limit]);
+    return [self substringToIndex:isSplit ? limit - 1 : limit];
+}
+
 - (NSString *)cly_truncatedKey:(NSString *)explanation
 {
-    if (self.length > CountlyCommon.sharedInstance.maxKeyLength)
+    NSUInteger limit = CountlyCommon.sharedInstance.maxKeyLength;
+    if (self.length > limit)
     {
-        CLY_LOG_W(@"%s key exceeds the SDK key length limit and will be truncated, target: [%@], key: [%@], keyLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, self, (unsigned long)self.length, (unsigned long)CountlyCommon.sharedInstance.maxKeyLength);
+        CLY_LOG_W(@"%s key exceeds the SDK key length limit and will be truncated, target: [%@], key: [%@], keyLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, self, (unsigned long)self.length, (unsigned long)limit);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w201"];
-        return [self substringToIndex:CountlyCommon.sharedInstance.maxKeyLength];
+        return [self cly_cutToLimit:limit];
     }
 
     return self;
@@ -1871,19 +1945,20 @@ NSString* CountlyJSONFromObject(id object)
         CLY_LOG_W(@"%s value exceeds the SDK picture value limit and will be truncated, target: [%@], valueLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, (unsigned long)self.length, (unsigned long)limit);
         CLY_LOG_D(@"%s truncated picture value detail, target: [%@], fullValue: [%@]", __FUNCTION__, explanation, self);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w202"];
-        return [self substringToIndex:limit];
+        return [self cly_cutToLimit:limit];
     }
     return self;
 }
 
 - (NSString *)cly_truncatedValue:(NSString *)explanation
 {
-    if (self.length > CountlyCommon.sharedInstance.maxValueLength)
+    NSUInteger limit = CountlyCommon.sharedInstance.maxValueLength;
+    if (self.length > limit)
     {
-        CLY_LOG_W(@"%s value exceeds the SDK value length limit and will be truncated, target: [%@], valueLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, (unsigned long)self.length, (unsigned long)CountlyCommon.sharedInstance.maxValueLength);
+        CLY_LOG_W(@"%s value exceeds the SDK value length limit and will be truncated, target: [%@], valueLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, (unsigned long)self.length, (unsigned long)limit);
         CLY_LOG_D(@"%s truncated value detail, target: [%@], fullValue: [%@]", __FUNCTION__, explanation, self);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w202"];
-        return [self substringToIndex:CountlyCommon.sharedInstance.maxValueLength];
+        return [self cly_cutToLimit:limit];
     }
 
     return self;

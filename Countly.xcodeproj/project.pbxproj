@@ -7,6 +7,29 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		6EDCC531DC9F693993C051EF /* CountlyAI.h in Headers */ = {isa = PBXBuildFile; fileRef = 2AE29CDDB5A6A57B9EAC9AC5 /* CountlyAI.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		34057B74385E44F8AB4CD30C /* CountlyAI.m in Sources */ = {isa = PBXBuildFile; fileRef = C05E846D68935C6E8F736D22 /* CountlyAI.m */; };
+		EBF1A996B784B138ABF10BDA /* CountlyAIConfig.h in Headers */ = {isa = PBXBuildFile; fileRef = F6A71DB766EF1B838526B096 /* CountlyAIConfig.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		635AF982DFA5DA90003F8BD3 /* CountlyAIConfig.m in Sources */ = {isa = PBXBuildFile; fileRef = 3BF51E1A79311EE92AF3F9B6 /* CountlyAIConfig.m */; };
+		6DF05CC2EA01956F1047DA34 /* CountlyAIValues.h in Headers */ = {isa = PBXBuildFile; fileRef = 30D71C2CC0C05152F1FFE817 /* CountlyAIValues.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		95A21EED1AB76D8863A18175 /* CountlyAIValues.m in Sources */ = {isa = PBXBuildFile; fileRef = 86C4C91CC69185CF3239BA1C /* CountlyAIValues.m */; };
+		0F1A18F3ADCFDC29BE94EF29 /* CountlyAIInternal.h in Headers */ = {isa = PBXBuildFile; fileRef = 8CD16301EBC736C6BEDC5651 /* CountlyAIInternal.h */; };
+		416223681A77BFDCA62EF671 /* CountlyAIInternal.m in Sources */ = {isa = PBXBuildFile; fileRef = 857A0CB77E1970B8BB7AD1F4 /* CountlyAIInternal.m */; };
+		F9A27F69F40B9454EE0FE12B /* CountlyAIUtils.h in Headers */ = {isa = PBXBuildFile; fileRef = 9FA96FA41C0705EDAB08233D /* CountlyAIUtils.h */; };
+		5E02C4E03F244FCB2BC86F9F /* CountlyAIUtils.m in Sources */ = {isa = PBXBuildFile; fileRef = 1863B5FE57D20AB5E34678FB /* CountlyAIUtils.m */; };
+		5DA9583AD079BCE9BAEC3592 /* CountlyAICost.h in Headers */ = {isa = PBXBuildFile; fileRef = 9BCD45E38E432083F1A2885C /* CountlyAICost.h */; };
+		68A2620AD271327CC7D6E8B4 /* CountlyAICost.m in Sources */ = {isa = PBXBuildFile; fileRef = FB10C9D167249AA3A144410C /* CountlyAICost.m */; };
+		93C849170B68A22922328674 /* CountlyAITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41AEDA3972C600497E0B0F3 /* CountlyAITests.swift */; };
+		0D34D8277232A3C6CA42BBEB /* CountlyAIFeedbackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0626FB38CA95525645CFAC /* CountlyAIFeedbackTests.swift */; };
+		E464DB87C1B85E48F06A128E /* CountlyAIValuesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4528A68FD4666AD81FBA399E /* CountlyAIValuesTests.swift */; };
+		C04296FE25A90EDECACE9A22 /* CountlyAICostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A7FC5BA210C231232E89B36 /* CountlyAICostTests.swift */; };
+		6DD35D3E2A4467DD8D2197B3 /* CountlyAIToolCallTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B59709C98171D1A2CAB23F6 /* CountlyAIToolCallTests.swift */; };
+		608E389BF08E18CBD36DF17E /* CountlyAITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 238F277C4306AEEDE5DDB283 /* CountlyAITestCase.swift */; };
+		A3F62ADDE5FD7DD65EE2F13D /* CountlyAIEventPathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F2D043FD831493EC1A03652 /* CountlyAIEventPathTests.swift */; };
+		A7ADAF1BBF18D90A25891498 /* CountlyAITimerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85BB4E06B41F299D0CC433A8 /* CountlyAITimerTests.swift */; };
+		32391AEE3980C51B38C547E1 /* CountlyAIInvalidInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C6D9DBC2590C1A0CA9680F0 /* CountlyAIInvalidInputTests.swift */; };
+		A2A21491650041D38E0BB8DF /* CountlyAIPayloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1FDD17FAA349082A6514950 /* CountlyAIPayloadTests.swift */; };
+		07B0E5FB664DB5775C04A3E6 /* CountlyAIPriceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A32C844DA3C488D1A054B2FF /* CountlyAIPriceTests.swift */; };
 		62868085F6E0E2F98BD3804A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 395683372BB2988300C7A06B /* PrivacyInfo.xcprivacy */; };
 		A31CCC713ECED72FE32187C5 /* requests in Resources */ = {isa = PBXBuildFile; fileRef = 74543D3B203A69F94E0E226B /* requests */; };
 		1A3110632A7128CD001CB507 /* CountlyViewData.m in Sources */ = {isa = PBXBuildFile; fileRef = 1A3110622A7128CD001CB507 /* CountlyViewData.m */; };
@@ -140,6 +163,29 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		2AE29CDDB5A6A57B9EAC9AC5 /* CountlyAI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyAI.h; sourceTree = "<group>"; };
+		C05E846D68935C6E8F736D22 /* CountlyAI.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyAI.m; sourceTree = "<group>"; };
+		F6A71DB766EF1B838526B096 /* CountlyAIConfig.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyAIConfig.h; sourceTree = "<group>"; };
+		3BF51E1A79311EE92AF3F9B6 /* CountlyAIConfig.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyAIConfig.m; sourceTree = "<group>"; };
+		30D71C2CC0C05152F1FFE817 /* CountlyAIValues.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyAIValues.h; sourceTree = "<group>"; };
+		86C4C91CC69185CF3239BA1C /* CountlyAIValues.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyAIValues.m; sourceTree = "<group>"; };
+		8CD16301EBC736C6BEDC5651 /* CountlyAIInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyAIInternal.h; sourceTree = "<group>"; };
+		857A0CB77E1970B8BB7AD1F4 /* CountlyAIInternal.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyAIInternal.m; sourceTree = "<group>"; };
+		9FA96FA41C0705EDAB08233D /* CountlyAIUtils.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyAIUtils.h; sourceTree = "<group>"; };
+		1863B5FE57D20AB5E34678FB /* CountlyAIUtils.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyAIUtils.m; sourceTree = "<group>"; };
+		9BCD45E38E432083F1A2885C /* CountlyAICost.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyAICost.h; sourceTree = "<group>"; };
+		FB10C9D167249AA3A144410C /* CountlyAICost.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyAICost.m; sourceTree = "<group>"; };
+		D41AEDA3972C600497E0B0F3 /* CountlyAITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAITests.swift; sourceTree = "<group>"; };
+		6A0626FB38CA95525645CFAC /* CountlyAIFeedbackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAIFeedbackTests.swift; sourceTree = "<group>"; };
+		4528A68FD4666AD81FBA399E /* CountlyAIValuesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAIValuesTests.swift; sourceTree = "<group>"; };
+		3A7FC5BA210C231232E89B36 /* CountlyAICostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAICostTests.swift; sourceTree = "<group>"; };
+		0B59709C98171D1A2CAB23F6 /* CountlyAIToolCallTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAIToolCallTests.swift; sourceTree = "<group>"; };
+		238F277C4306AEEDE5DDB283 /* CountlyAITestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAITestCase.swift; sourceTree = "<group>"; };
+		7F2D043FD831493EC1A03652 /* CountlyAIEventPathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAIEventPathTests.swift; sourceTree = "<group>"; };
+		85BB4E06B41F299D0CC433A8 /* CountlyAITimerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAITimerTests.swift; sourceTree = "<group>"; };
+		0C6D9DBC2590C1A0CA9680F0 /* CountlyAIInvalidInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAIInvalidInputTests.swift; sourceTree = "<group>"; };
+		F1FDD17FAA349082A6514950 /* CountlyAIPayloadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAIPayloadTests.swift; sourceTree = "<group>"; };
+		A32C844DA3C488D1A054B2FF /* CountlyAIPriceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAIPriceTests.swift; sourceTree = "<group>"; };
 		1A0A9216F7158834687B2631 /* CountlyCallbackBaseTestCase.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CountlyCallbackBaseTestCase.swift; sourceTree = "<group>"; };
 		1A3110622A7128CD001CB507 /* CountlyViewData.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyViewData.m; sourceTree = "<group>"; };
 		1A3110642A7128DC001CB507 /* CountlyViewData.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyViewData.h; sourceTree = "<group>"; };
@@ -285,6 +331,22 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		F999025AC3D2E81A7C30BDE8 /* AI */ = {
+			isa = PBXGroup;
+			children = (
+				C05E846D68935C6E8F736D22 /* CountlyAI.m */,
+				3BF51E1A79311EE92AF3F9B6 /* CountlyAIConfig.m */,
+				86C4C91CC69185CF3239BA1C /* CountlyAIValues.m */,
+				8CD16301EBC736C6BEDC5651 /* CountlyAIInternal.h */,
+				857A0CB77E1970B8BB7AD1F4 /* CountlyAIInternal.m */,
+				9FA96FA41C0705EDAB08233D /* CountlyAIUtils.h */,
+				1863B5FE57D20AB5E34678FB /* CountlyAIUtils.m */,
+				9BCD45E38E432083F1A2885C /* CountlyAICost.h */,
+				FB10C9D167249AA3A144410C /* CountlyAICost.m */,
+			);
+			path = AI;
+			sourceTree = "<group>";
+		};
 		1A5C4C952B35B0850032EE1F /* CountlyTests */ = {
 			isa = PBXGroup;
 			children = (
@@ -322,6 +384,17 @@
 				399B464F2C52813700AD384E /* CountlyLocationTests.swift */,
 				3969D0222CB80848000F8A32 /* CountlyViewTests.swift */,
 				FBBA9346A020D9BF7DC8C224 /* CountlyRequestScenarioTests.swift */,
+				D41AEDA3972C600497E0B0F3 /* CountlyAITests.swift */,
+				6A0626FB38CA95525645CFAC /* CountlyAIFeedbackTests.swift */,
+				4528A68FD4666AD81FBA399E /* CountlyAIValuesTests.swift */,
+				3A7FC5BA210C231232E89B36 /* CountlyAICostTests.swift */,
+				0B59709C98171D1A2CAB23F6 /* CountlyAIToolCallTests.swift */,
+				238F277C4306AEEDE5DDB283 /* CountlyAITestCase.swift */,
+				7F2D043FD831493EC1A03652 /* CountlyAIEventPathTests.swift */,
+				85BB4E06B41F299D0CC433A8 /* CountlyAITimerTests.swift */,
+				0C6D9DBC2590C1A0CA9680F0 /* CountlyAIInvalidInputTests.swift */,
+				F1FDD17FAA349082A6514950 /* CountlyAIPayloadTests.swift */,
+				A32C844DA3C488D1A054B2FF /* CountlyAIPriceTests.swift */,
 				6B81507954AACF61B41133AA /* CountlyQueueFlushRunnablesTests.swift */,
 				7C1C3803ECB0A386136072D6 /* CountlyRequestCallbackTests.swift */,
 				1A0A9216F7158834687B2631 /* CountlyCallbackBaseTestCase.swift */,
@@ -333,6 +406,7 @@
 		3B20A9782245225A00E3D7AE = {
 			isa = PBXGroup;
 			children = (
+				F999025AC3D2E81A7C30BDE8 /* AI */,
 				96AAC9092F20B7790021CA5A /* TouchDelegatingView.m */,
 				96095A5E2F20105600FDE933 /* TouchDelegatingView.h */,
 				9691B7662F1FA35C00A6ADCB /* CountlyOverlayWindow.m */,
@@ -381,6 +455,9 @@
 				3B20A9972245228400E3D7AE /* CountlyCommon.h */,
 				3B20A9902245228300E3D7AE /* CountlyCommon.m */,
 				3B20A9A52245228500E3D7AE /* CountlyConfig.h */,
+				2AE29CDDB5A6A57B9EAC9AC5 /* CountlyAI.h */,
+				F6A71DB766EF1B838526B096 /* CountlyAIConfig.h */,
+				30D71C2CC0C05152F1FFE817 /* CountlyAIValues.h */,
 				3B20A9AC2245228600E3D7AE /* CountlyConfig.m */,
 				3B20A98D2245228300E3D7AE /* CountlyConnectionManager.h */,
 				3B20A9982245228400E3D7AE /* CountlyConnectionManager.m */,
@@ -446,6 +523,12 @@
 			isa = PBXHeadersBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6EDCC531DC9F693993C051EF /* CountlyAI.h in Headers */,
+				EBF1A996B784B138ABF10BDA /* CountlyAIConfig.h in Headers */,
+				6DF05CC2EA01956F1047DA34 /* CountlyAIValues.h in Headers */,
+				0F1A18F3ADCFDC29BE94EF29 /* CountlyAIInternal.h in Headers */,
+				F9A27F69F40B9454EE0FE12B /* CountlyAIUtils.h in Headers */,
+				5DA9583AD079BCE9BAEC3592 /* CountlyAICost.h in Headers */,
 				39924ECE2BEBD0B700139F91 /* CountlyCrashesConfig.h in Headers */,
 				1A478D032AB314750056A5E7 /* CountlyExperimentInformation.h in Headers */,
 				39BDF7572CC7CA870066DE7C /* CountlyFeedbacks.h in Headers */,
@@ -592,6 +675,17 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				93C849170B68A22922328674 /* CountlyAITests.swift in Sources */,
+				0D34D8277232A3C6CA42BBEB /* CountlyAIFeedbackTests.swift in Sources */,
+				E464DB87C1B85E48F06A128E /* CountlyAIValuesTests.swift in Sources */,
+				C04296FE25A90EDECACE9A22 /* CountlyAICostTests.swift in Sources */,
+				6DD35D3E2A4467DD8D2197B3 /* CountlyAIToolCallTests.swift in Sources */,
+				608E389BF08E18CBD36DF17E /* CountlyAITestCase.swift in Sources */,
+				A3F62ADDE5FD7DD65EE2F13D /* CountlyAIEventPathTests.swift in Sources */,
+				A7ADAF1BBF18D90A25891498 /* CountlyAITimerTests.swift in Sources */,
+				32391AEE3980C51B38C547E1 /* CountlyAIInvalidInputTests.swift in Sources */,
+				A2A21491650041D38E0BB8DF /* CountlyAIPayloadTests.swift in Sources */,
+				07B0E5FB664DB5775C04A3E6 /* CountlyAIPriceTests.swift in Sources */,
 				969E5BCE2ECC4D3200AB406A /* CountlyConsentManagerTests.swift in Sources */,
 				96329DE22D94299D00BFD641 /* ServerConfigBuilder.swift in Sources */,
 				1A5C4C972B35B0850032EE1F /* CountlyTests.swift in Sources */,
@@ -634,6 +728,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				34057B74385E44F8AB4CD30C /* CountlyAI.m in Sources */,
+				635AF982DFA5DA90003F8BD3 /* CountlyAIConfig.m in Sources */,
+				95A21EED1AB76D8863A18175 /* CountlyAIValues.m in Sources */,
+				416223681A77BFDCA62EF671 /* CountlyAIInternal.m in Sources */,
+				5E02C4E03F244FCB2BC86F9F /* CountlyAIUtils.m in Sources */,
+				68A2620AD271327CC7D6E8B4 /* CountlyAICost.m in Sources */,
 				96AAC90A2F20B7790021CA5A /* TouchDelegatingView.m in Sources */,
 				3B20A9B92245228700E3D7AE /* Countly.m in Sources */,
 				3961C6B92C6633C000DD38BA /* PassThroughBackgroundView.m in Sources */,

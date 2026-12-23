@@ -50,6 +50,13 @@ let package = Package(
                 .copy("PrivacyInfo.xcprivacy")
             ],
 
+            // the sources in the AI folder and the ones at the top level import each other's internal headers
+            cSettings:
+            [
+                .headerSearchPath("."),
+                .headerSearchPath("AI")
+            ],
+
             linkerSettings: 
             [
                 .linkedFramework("Foundation"),

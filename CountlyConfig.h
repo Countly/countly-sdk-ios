@@ -12,6 +12,7 @@
 #import "CountlySDKLimitsConfig.h"
 #import "CountlyExperimentalConfig.h"
 #import "CountlyContentConfig.h"
+#import "CountlyAIConfig.h"
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION || TARGET_OS_TV )
 #import <UIKit/UIKit.h>
@@ -651,6 +652,12 @@ typedef enum : NSUInteger
  */
 - (CountlyContentConfig *) content;
 #endif
+
+/**
+ * Variable to access AI observability configurations.
+ * @discussion AI observability configurations for developer to interact with SDK.
+ */
+- (CountlyAIConfig *) ai;
 
 /**
  * This is an experimental feature and it can have breaking changes

@@ -2,7 +2,15 @@
 * ! Minor breaking change ! SDK behavior settings can now lift a consent requirement set with "requiresConsent", also while the SDK is running. Previously they could only turn the requirement on. The value given at start applies whenever the settings do not say whether consent is required, so leave the consent setting out of them when the app's own requirement has to hold.
 * ! Minor breaking change ! User properties saved while consent is required and not given for "users" are now discarded. Previously they were kept until the consent was given. The SDK also saves them on its own, such as before it records an event and when the app goes to the background, so set them after the consent is given. Properties given in the configuration are still sent when the configuration also gives the consent.
 
+* Added AI observability, reached through "ai" on "Countly.sharedInstance". It records the model calls, tool calls and answer ratings of the app as the events the server's AI analytics shows, under the events consent:
+  * "recordInteraction:" records a model call with its token counts, cost, latency, tools and status, and returns the IDs of the call
+  * "startInteractionWithModel:provider:" returns a timer that measures the latency and the time to first token of a call
+  * "recordToolCalls:" records the tool calls of a run that called no model
+  * "recordFeedback:", "recordFeedbackForPromptInfo:rating:" and "recordFeedbackWithPromptID:runID:rating:" record a thumbs up or down, or a score, for the answer of a call recorded in the app or by a backend
+  * the new "ai" config group sets what leaves the app (observability level, text preview and argument lengths), the environment, source and tags of the events, and model prices
+
 * Mitigated an issue where events sent by content were recorded without their duration, which left the average visible time of in-app messages and the average completion time of surveys empty.
+* Mitigated an issue where an event was dropped when a key or a value of it was cut to the internal limits in the middle of a character such as an emoji.
 * Mitigated an issue where the orientation was recorded once, when the SDK started, instead of at every session begin. With manual sessions or after a device ID change, later sessions had no orientation event.
 * Mitigated an issue where content and feedback widgets were drawn with an extra shadow under them, which also darkened the backdrop of legacy modal content.
 * Mitigated an issue where, on an iPhone held sideways, content and feedback widgets kept clear of the camera side of the screen only, so a close button at their top right could sit in the rounded corner of the screen, where it could not be tapped. They now keep clear of both sides.
@@ -17,6 +25,9 @@
 * Mitigated an issue where user properties set without the consent for "users" were sent for the next user after a device ID change without merge, once that user gave the consent.
 * Mitigated an issue where user properties set without the consent for "users" held back the recorded events, which were then sent for the next user after a device ID change without merge.
 * Mitigated an issue where events and user properties recorded while the app was in the background were sent for the next user when the device ID changed without merge before the app came back to the foreground.
+* Mitigated an issue where an event recorded on another thread while the SDK was starting could crash the app.
+* Mitigated an issue where half of a character, such as half of an emoji in a text the app cut, dropped events and user details, crashed the app in a recorded exception and blocked the request queue in a direct request. It is now sent as the replacement character.
+* Mitigated an issue where one value that JSON can not hold, such as NaN or an object in the user info of an exception, lost the whole crash report, custom trace or user details it was in. Only that value is left out now.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.

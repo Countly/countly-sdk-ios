@@ -122,6 +122,9 @@ void CountlySDKLogsStopCaptureForCrash(void);
 void CountlySDKLogsResumeCaptureAfterCrash(void);
 void CountlyPrint(NSString *stringToPrint);
 NSString* CountlyJSONFromObject(id object);
+/// The object as JSON can hold it: each half of a character in its texts and keys is replaced, see cly_wholeCharacters, and
+/// each value JSON has no form for, such as NaN or a date, is left out with a warning.
+id _Nullable CountlyObjectForJSON(id object);
 /// Runs the block right away when called on the main thread, so the state it reads is the state at the call, and queues it there otherwise.
 void CountlyRunOnMainThread(dispatch_block_t block);
 
@@ -168,7 +171,8 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 /** Records the current orientation also when it is the last recorded one, as every session begin reports it. */
 - (void)recordOrientationOnSessionBegin;
 
-- (BOOL)hasStarted_;
+/// Counts the SDK as started on the calling thread only, until hasStarted is set, so a call of another thread meets either the settings of the config or an SDK that has not started. Returns NO when the SDK has been started before.
+- (BOOL)beginStart;
 
 - (NSURLSession *)URLSession;
 
@@ -243,10 +247,14 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 @end
 
 @interface NSString (Countly)
+/// The text with U+FFFD in place of each half of a character, such as half an emoji: UTF-8 can not hold one, so neither can JSON nor a request. A text without any is returned as it is.
+- (NSString *)cly_wholeCharacters;
 - (NSString *)cly_URLEscaped;
 - (NSString *)cly_SHA256;
 - (NSData *)cly_dataUTF8;
 - (NSString *)cly_valueForQueryStringKey:(NSString *)key;
+/// The text up to the limit, which is below its length, without a character, such as an emoji, that the limit would split.
+- (NSString *)cly_cutToLimit:(NSUInteger)limit;
 - (NSString *)cly_truncatedKey:(NSString *)explanation;
 - (NSString *)cly_truncatedValue:(NSString *)explanation;
 - (NSString *)cly_truncatedPictureValue:(NSString *)explanation;
@@ -278,6 +286,9 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp;
 /// Records an event as the public recordEvent does, without counting it as a recordEvent call of the app for the health check.
 - (void)recordEventInternal:(NSString *)key segmentation:(NSDictionary<NSString *, id> * _Nullable)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration;
+/// Records an event of the AI module, which has checked the consent and the tracking switch and applied its own caps: the custom
+/// event settings, the event filters and the internal limits do not apply, and it does not move the chain of previous event IDs.
+- (void)recordAIEvent:(NSString *)key segmentation:(NSDictionary<NSString *, id> *)segmentation timestampMs:(long long)timestampMs;
 @end
 
 @interface Countly (AutomaticSessionTracking)

@@ -21,6 +21,7 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
     private static let maskedParams: Set<String> = ["timestamp", "hour", "dow", "tz", "sdk_version", "av", "rr", "checksum", "checksum256", "session_duration"]
     private static let jsonParams: Set<String> = ["events", "metrics", "user_details", "crash", "consent", "hc"]
     private static let maskedEventFields: Set<String> = ["timestamp", "hour", "dow", "id", "pvid", "cvid", "peid"]
+    private static let maskedAISegmentation: Set<String> = ["event_id", "sdk_version", "sdk_core_version"]
     private static let maskedCrashFields: Set<String> = ["_error", "_run", "_os", "_os_version", "_resolution", "_density", "_locale", "_device", "_device_type", "_manufacturer", "_cpu", "_opengl", "_ram_current", "_ram_total", "_disk_current", "_disk_total", "_bat", "_orientation", "_root", "_online", "_muted", "_background", "_app_version", "_app_build", "_build_uuid", "_binary_images", "_executable_name"]
     private static let maxInt = 2147483647
 
@@ -92,6 +93,45 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
             countly.changeDeviceIDWithoutMerge("parity-device-003")
             countly.recordEvent("after_new_id")
             countly.endSession()
+        }
+    }
+
+    func testAI() throws {
+        let level2: (CountlyConfig) -> Void = { $0.ai().setObservabilityLevel(2) }
+        try assertRequests("ai", adjust: level2) { countly, _ in
+            let search = CountlyAIToolCall(name: "search_orders")
+            search.callID = "call-1"
+            search.arguments = ["customer_id": "C-1042"]
+            search.status = .success
+            search.latencyMs = 95
+            let refund = CountlyAIToolCall(name: "refund")
+            refund.type = .mcpToolCall
+            let interaction = CountlyAIInteraction()
+            interaction.model = "gemini-2.5-flash"
+            interaction.provider = "google"
+            interaction.apiBaseURL = "https://generativelanguage.googleapis.com/v1beta"
+            interaction.status = .success
+            interaction.finishReason = "STOP"
+            let usage = CountlyAIUsage(input: 1200, output: 310)
+            usage.cacheRead = 200
+            usage.reasoning = 60
+            interaction.usage = usage
+            interaction.latencyMs = 1840
+            interaction.timeToFirstTokenMs = 420
+            interaction.runID = "run-1"
+            interaction.threadID = "thread-1"
+            interaction.textInput = "Where is my order?"
+            interaction.textOutput = "It ships today."
+            interaction.tools = [search, refund]
+            let info = countly.ai().recordInteraction(interaction)
+            let fetch = CountlyAIToolCall(name: "fetch")
+            fetch.status = .error
+            fetch.error = "timeout"
+            countly.ai().recordToolCalls(CountlyAIToolRun(runID: "run-2", tools: [fetch]))
+            if let info = info {
+                countly.ai().recordFeedback(info, rating: .thumbsUp)
+            }
+            countly.ai().recordFeedback(promptID: "evt-1", runID: "run-3", rating: .thumbsDown)
         }
     }
 
@@ -306,13 +346,29 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
         if key == "events", let events = parsed as? [[String: Any]] {
             return events.map { event -> [String: Any] in
                 let fields = (event["key"] as? String) == "[CLY]_view" ? maskedEventFields.union(["dur"]) : maskedEventFields
-                return masked(event, fields)
+                var copy = masked(event, fields)
+                let isAI = (event["key"] as? String)?.hasPrefix("[CLY]_llm_") == true
+                if isAI, let segmentation = event["segmentation"] as? [String: Any] {
+                    copy["segmentation"] = maskedAI(segmentation)
+                }
+                return copy
             }
         }
         if key == "crash", let object = parsed as? [String: Any] {
             return masked(object, maskedCrashFields)
         }
         return parsed
+    }
+
+    /// The segmentation of an AI event with the values that change from run to run masked: the generated event IDs, a
+    /// prompt ID that is one of them, and the SDK versions.
+    private static func maskedAI(_ segmentation: [String: Any]) -> [String: Any] {
+        var copy = masked(segmentation, maskedAISegmentation)
+        let uuid = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        if (segmentation["prompt_id"] as? String)?.range(of: uuid, options: .regularExpression) != nil {
+            copy["prompt_id"] = mask
+        }
+        return copy
     }
 
     /// A copy of an object with the values of the given keys masked.
