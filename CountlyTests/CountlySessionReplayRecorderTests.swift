@@ -896,6 +896,275 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         XCTAssertEqual(box(knobs[1])?[0], 2)
     }
 
+    func test_recorder_aBlurHasTheToneOfItsStyle() throws {
+        let views = [UIBlurEffect.Style.systemUltraThinMaterial, .systemThinMaterialDark, .dark, .systemMaterial].map { style -> UIVisualEffectView in
+            let view = UIVisualEffectView(effect: UIBlurEffect(style: style))
+            view.frame = CGRect(x: 0, y: 0, width: 300, height: 80)
+            return view
+        }
+
+        let read = try read(views)
+
+        XCTAssertEqual(views.map { (node(of: $0, read)?[7] as? [String])?[0] },
+                       ["rgba(247, 247, 247, 0.40)", "rgba(28, 28, 28, 0.60)", "rgba(28, 28, 28, 0.94)", "rgba(247, 247, 247, 0.94)"])
+    }
+
+    func test_recorder_theFaintLineOfABarIsRead() throws {
+        final class TestBackgroundShadowImageView: UIImageView {}
+        func dot(_ color: UIColor) -> UIImage {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1), format: format).image { _ in color.setFill(); UIRectFill(CGRect(x: 0, y: 0, width: 1, height: 1)) }
+        }
+        func line(_ color: UIColor, y: CGFloat) -> UIImageView {
+            let view = TestBackgroundShadowImageView(image: dot(color))
+            view.frame = CGRect(x: 0, y: y, width: 390, height: 1)
+            return view
+        }
+        let system = line(UIColor(white: 1, alpha: 0.04), y: 10)
+        let own = line(UIColor(red: 1, green: 0, blue: 0, alpha: 1), y: 20)
+        let hidden = line(.clear, y: 30)
+
+        let read = try read([system, own, hidden])
+
+        XCTAssertEqual((node(of: system, read)?[7] as? [String])?[0], "rgba(0, 0, 0, 0.04)")
+        XCTAssertEqual((node(of: own, read)?[7] as? [String])?[0], "rgb(255, 0, 0)")
+        XCTAssertEqual(read.recorder.nodeID(for: hidden), read.recorder.nodeID(for: try XCTUnwrap(hidden.superview)), "not a node of its own")
+    }
+
+    func test_recorder_aDiagonalGradientRunsAsTheLayerStretchesIt() throws {
+        let view = UIView(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+        let diagonal = CAGradientLayer()
+        diagonal.frame = view.bounds
+        diagonal.colors = [UIColor(red: 1, green: 0, blue: 0, alpha: 1).cgColor, UIColor(red: 0, green: 0, blue: 1, alpha: 1).cgColor]
+        diagonal.startPoint = .zero
+        diagonal.endPoint = CGPoint(x: 1, y: 1)
+        let radial = CAGradientLayer()
+        radial.type = .radial
+        radial.frame = view.bounds
+        radial.colors = diagonal.colors
+        radial.startPoint = CGPoint(x: 0.5, y: 0.5)
+        radial.endPoint = CGPoint(x: 1, y: 1)
+        view.layer.addSublayer(diagonal)
+        view.layer.addSublayer(radial)
+
+        let read = try read([view])
+        func fill(_ layer: CALayer) -> String? { (node(read.frame, id: read.recorder.nodeID(forObject: layer).intValue)?[7] as? [String])?[0] }
+
+        XCTAssertEqual(fill(diagonal), "linear-gradient(153deg, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)")
+        XCTAssertEqual(fill(radial), "radial-gradient(50% 50% at 50% 50%, rgb(255, 0, 0) 0%, rgb(0, 0, 255) 100%)")
+    }
+
+    func test_recorder_linesAndOutlinesTheAppAddsAsLayersAreRead() throws {
+        let view = UIView(frame: CGRect(x: 10, y: 10, width: 200, height: 100))
+        let line = CAShapeLayer()
+        let straight = UIBezierPath()
+        straight.move(to: CGPoint(x: 20, y: 0))
+        straight.addLine(to: CGPoint(x: 20, y: 100))
+        line.path = straight.cgPath
+        line.strokeColor = UIColor(red: 0, green: 0, blue: 1, alpha: 1).cgColor
+        line.lineWidth = 2
+        let ring = CAShapeLayer()
+        ring.path = UIBezierPath(ovalIn: CGRect(x: 50, y: 10, width: 40, height: 40)).cgPath
+        ring.fillColor = nil
+        ring.strokeColor = line.strokeColor
+        ring.lineWidth = 2
+        let edge = CALayer()
+        edge.frame = CGRect(x: 0, y: 99.5, width: 200, height: 0.5)
+        edge.backgroundColor = UIColor(red: 0, green: 0, blue: 0, alpha: 1).cgColor
+        [line, ring, edge].forEach(view.layer.addSublayer)
+        for shape in [line, ring] { shape.frame = view.bounds }
+
+        let read = try read([view])
+        func read_(_ layer: CALayer) -> [Any]? { node(read.frame, id: read.recorder.nodeID(forObject: layer).intValue) }
+
+        XCTAssertEqual(Array(read_(line)?[3...6] ?? []) as? [Int], [29, 10, 2, 100])
+        XCTAssertEqual((read_(line)?[7] as? [String])?[0], "rgb(0, 0, 255)")
+        XCTAssertEqual(Array(read_(ring)?[3...6] ?? []) as? [Int], [59, 19, 42, 42])
+        XCTAssertEqual((read_(ring)?[7] as? [String])?[2], "2px solid rgb(0, 0, 255)")
+        XCTAssertEqual((read_(ring)?[7] as? [String])?[3], "21px")
+        XCTAssertEqual((read_(edge)?[7] as? [String])?[0], "rgba(0, 0, 0, 0.50)", "a line thinner than a pixel is fainter, not thicker")
+    }
+
+    func test_recorder_aLineInVibrancyIsASeparator() throws {
+        let vibrancy = UIVisualEffectView(effect: UIVibrancyEffect(blurEffect: UIBlurEffect(style: .regular)))
+        vibrancy.frame = CGRect(x: 0, y: 0, width: 300, height: 1)
+        let line = UIView(frame: vibrancy.bounds)
+        line.backgroundColor = .white
+        vibrancy.contentView.addSubview(line)
+
+        let read = try read([vibrancy])
+
+        XCTAssertEqual((node(of: line, read)?[7] as? [String])?[0], "rgba(60, 60, 67, 0.29)")
+    }
+
+    func test_recorder_aSpinnerIsARingOfDotsInItsColor() throws {
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.color = UIColor(red: 1, green: 0, blue: 0, alpha: 1)
+        spinner.startAnimating()
+
+        spinner.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        spinner.backgroundColor = UIColor(red: 1, green: 1, blue: 1, alpha: 0.5)
+
+        let read = try read([spinner])
+        let id = read.recorder.nodeID(for: spinner)
+        let ring = (read.frame[4] as? [[Any]])?.first { $0[1] as? Int == id }
+
+        XCTAssertEqual((node(of: spinner, read)?[7] as? [String])?[0], "rgba(255, 255, 255, 0.50)")
+        XCTAssertEqual((node(of: spinner, read)?[7] as? [String])?[2], "")
+        XCTAssertEqual(Array(ring?[3...6] ?? []) as? [Int], [185, 390, 20, 20], "in the middle, whatever the size of its view")
+        XCTAssertEqual((ring?[7] as? [String])?[2], "3px dotted rgb(255, 0, 0)")
+        XCTAssertEqual((ring?[7] as? [String])?[3], "10px")
+        XCTAssertEqual(nodes(read.frame, kind: 4).count, 0)
+    }
+
+    func test_recorder_anImageWithNoSizeIsNoPicture() throws {
+        let empty = UIImageView(image: UIImage())
+        empty.frame = CGRect(x: 0, y: 0, width: 300, height: 50)
+
+        XCTAssertEqual(nodes(try read([empty]).frame, kind: 4).count, 0)
+    }
+
+    func test_recorder_aPictureThatIsOnlyAFrameDoesNotCoverWhatIsUnderIt() throws {
+        func picture(_ draw: @escaping (UIBezierPath) -> Void) -> UIImageView {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let view = UIImageView(image: UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100), format: format).image { _ in
+                UIColor.red.set()
+                draw(UIBezierPath(ovalIn: CGRect(x: 16, y: 16, width: 68, height: 68)))
+            })
+            view.frame = CGRect(x: 10, y: 10, width: 100, height: 100)
+            return view
+        }
+        let ring = picture { $0.lineWidth = 4; $0.stroke() }
+        let disc = picture { $0.fill() }
+
+        let read = try read([ring, disc])
+
+        XCTAssertEqual(node(of: ring, read)?[2] as? Int, 0)
+        XCTAssertEqual((node(of: ring, read)?[7] as? [String])?[2], "1px solid rgba(128, 128, 128, 0.40)")
+        XCTAssertEqual(node(of: disc, read)?[2] as? Int, 4)
+    }
+
+    func test_recorder_aWindowThatTurnsIsKnownWhileItTurns() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        window.isHidden = false
+        CATransaction.flush()
+        XCTAssertFalse(CountlySessionReplayRecorder.isTurningAny(of: [window]))
+
+        UIView.animate(withDuration: 5) { window.bounds.size = CGSize(width: 600, height: 300) }
+        TestUtils.waitUntil("the turn has started", timeout: 3) {
+            CATransaction.flush()
+            return CountlySessionReplayRecorder.isTurningAny(of: [window])
+        }
+        XCTAssertTrue(CountlySessionReplayRecorder.isTurningAny(of: [window]))
+
+        window.layer.removeAllAnimations()
+        XCTAssertFalse(CountlySessionReplayRecorder.isTurningAny(of: [window]))
+    }
+
+    func test_recorder_aDrawingAroundAnotherViewDoesNotCoverIt() throws {
+        final class Drawing: UIView {
+            override func draw(_ rect: CGRect) { UIColor.red.setFill(); UIRectFill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+        }
+        func drawing(_ frame: CGRect) -> UIView {
+            let view = Drawing(frame: frame)
+            view.backgroundColor = .clear
+            return view
+        }
+        let photo = UIView(frame: CGRect(x: 20, y: 20, width: 70, height: 70))
+        photo.backgroundColor = .green
+        let around = drawing(CGRect(x: 10, y: 10, width: 90, height: 90))
+        let alone = drawing(CGRect(x: 10, y: 200, width: 90, height: 90))
+        [around, alone].forEach { $0.layer.displayIfNeeded() }
+
+        let holder = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 120))
+        holder.addSubview(photo)
+
+        let read = try read([holder, around, alone])
+
+        XCTAssertNotNil(node(of: photo, read))
+        XCTAssertEqual(nodes(read.frame, kind: 4).count, 1)
+        XCTAssertEqual(node(of: alone, read)?[2] as? Int, 4)
+    }
+
+    func test_recorder_theKnobOfASliderHasAShadowAndItsTrackNone() throws {
+        let slider = UISlider(frame: CGRect(x: 20, y: 100, width: 300, height: 30))
+        slider.value = 0.5
+        slider.layoutIfNeeded()
+
+        let read = try read([slider])
+        let shadowed = (read.frame[4] as? [[Any]])?.filter { ($0[7] as? [String])?[9] == "0px 1px 4px rgba(0, 0, 0, 0.25)" } ?? []
+
+        XCTAssertEqual(shadowed.count, 1)
+        XCTAssertEqual(shadowed.first?[5] as? Int, shadowed.first?[6] as? Int, "the round knob")
+    }
+
+    func test_recorder_aLabelLowerThanItsLineKeepsItsLettersInTheMiddle() throws {
+        let low = UILabel(frame: CGRect(x: 10, y: 10, width: 300, height: 21))
+        low.font = .systemFont(ofSize: 27)
+        low.text = "3 hours ago"
+
+        XCTAssertEqual((node(of: low, try read([low]))?[7] as? [String])?[10], "21px")
+    }
+
+    func test_recorder_aShapeInALayerWithNoSizeIsRead() throws {
+        let view = UIView(frame: CGRect(x: 10, y: 10, width: 200, height: 100))
+        let dot = CAShapeLayer()
+        dot.path = UIBezierPath(ovalIn: CGRect(x: 20, y: 30, width: 14, height: 14)).cgPath
+        dot.fillColor = UIColor(red: 0, green: 0, blue: 1, alpha: 1).cgColor
+        view.layer.addSublayer(dot)
+
+        let read = try read([view])
+        let dotNode = node(read.frame, id: read.recorder.nodeID(forObject: dot).intValue)
+
+        XCTAssertEqual(Array(dotNode?[3...6] ?? []) as? [Int], [30, 40, 14, 14])
+        XCTAssertEqual((dotNode?[7] as? [String])?[0], "rgb(0, 0, 255)")
+        XCTAssertEqual((dotNode?[7] as? [String])?[3], "7px")
+    }
+
+    func test_recorder_theImageOfABarIsAColorAndNoPicture() throws {
+        final class TestBarBackground: UIView {}
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let bar = TestBarBackground(frame: CGRect(x: 0, y: 0, width: 390, height: 44))
+        let image = UIImageView(image: UIGraphicsImageRenderer(size: CGSize(width: 390, height: 44), format: format).image { _ in
+            UIColor(red: 1, green: 0, blue: 0, alpha: 1).setFill()
+            UIRectFill(CGRect(x: 0, y: 0, width: 390, height: 44))
+        })
+        bar.addSubview(image)
+
+        let read = try read([bar])
+
+        XCTAssertEqual(nodes(read.frame, kind: 4).count, 0)
+        XCTAssertEqual((node(of: image, read)?[7] as? [String])?[0], "rgb(255, 0, 0)")
+    }
+
+    func test_recorder_aPlaceholderHasTheLookTheAppGaveIt() throws {
+        let field = UITextField(frame: CGRect(x: 10, y: 10, width: 200, height: 40))
+        field.attributedPlaceholder = NSAttributedString(string: "Email", attributes: [.foregroundColor: UIColor(red: 1, green: 0, blue: 0, alpha: 1), .font: UIFont.systemFont(ofSize: 12)])
+
+        let read = try read([field])
+
+        XCTAssertEqual((node(of: field, read)?[7] as? [String])?[1], "rgb(255, 0, 0)")
+        XCTAssertEqual((node(of: field, read)?[7] as? [String])?[4], "12px")
+    }
+
+    func test_recorder_theShadowBesideASlidingScreenIsNoPicture() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 9, height: 20), format: format).image { _ in UIColor.gray.setFill(); UIRectFill(CGRect(x: 0, y: 0, width: 5, height: 20)) }
+        let shadow = UIImageView(image: image)
+        shadow.frame = CGRect(x: 100, y: 0, width: 9, height: 800)
+        let picture = UIImageView(image: image)
+        picture.frame = CGRect(x: 200, y: 0, width: 9, height: 20)
+
+        let read = try read([shadow, picture])
+
+        XCTAssertEqual(nodes(read.frame, kind: 4).count, 1)
+        XCTAssertEqual(node(of: picture, read)?[2] as? Int, 4)
+    }
+
     func test_recorder_aSmallFreeShapeIsAnIconAndOnlyTheRoundCornersAreRound() throws {
         final class Shape: UIView {
             override class var layerClass: AnyClass { CAShapeLayer.self }
@@ -950,23 +1219,6 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         card.clipsToBounds = true
         let clipped = try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000))
         XCTAssertEqual((node(of: card, (read.recorder, clipped))?[7] as? [String])?[9], "")
-    }
-
-    func test_recorder_aWindowThatTurnsIsKnownWhileItTurns() {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
-        window.isHidden = false
-        CATransaction.flush()
-        XCTAssertFalse(CountlySessionReplayRecorder.isTurningAny(of: [window]))
-
-        UIView.animate(withDuration: 5) { window.bounds.size = CGSize(width: 600, height: 300) }
-        TestUtils.waitUntil("the turn has started", timeout: 3) {
-            CATransaction.flush()
-            return CountlySessionReplayRecorder.isTurningAny(of: [window])
-        }
-        XCTAssertTrue(CountlySessionReplayRecorder.isTurningAny(of: [window]))
-
-        window.layer.removeAllAnimations()
-        XCTAssertFalse(CountlySessionReplayRecorder.isTurningAny(of: [window]))
     }
 }
 #endif
