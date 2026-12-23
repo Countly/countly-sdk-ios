@@ -867,6 +867,24 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         XCTAssertEqual(0, loggedCount("w205"))
     }
 
+    /**
+     * <pre>
+     * Empty lines at the end of a stack trace are left out and do not count as cut lines.
+     *
+     * 1- Record an exception with 30 lines, followed by two empty ones
+     * 2- Verify the 30 lines are sent and w205 is not counted
+     * </pre>
+     */
+    func test_stackTraceLimits_emptyLinesAtTheEnd_areNotCounted() throws {
+        startForStackTraceLimits()
+        let lines = stackTraceLines(30)
+
+        recordException("empty_last_lines", stackTrace: lines + ["", ""])
+
+        XCTAssertEqual(lines.joined(separator: "\n"), try queuedCrash(named: "empty_last_lines")["_error"] as? String)
+        XCTAssertEqual(0, loggedCount("w205"))
+    }
+
     // MARK: - handing crashes on to the handlers the SDK replaced
 
     #if !os(watchOS)

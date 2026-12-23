@@ -906,6 +906,10 @@ void CountlySignalHandler(int signalCode)
 /// maxStackTraceLineLength characters, and all of it cut to 20,000 characters. Sets wasCut to YES when anything was cut.
 - (NSString *)limitedStackTrace:(NSString *)stackTrace wasCut:(BOOL *)wasCut
 {
+    // an empty line at the end, which a joined stack trace often has, is no line the limits would cut
+    while ([stackTrace hasSuffix:@"\n"])
+        stackTrace = [stackTrace substringToIndex:stackTrace.length - 1];
+
     if (stackTrace.length == 0)
         return stackTrace;
 
