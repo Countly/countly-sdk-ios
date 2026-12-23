@@ -280,9 +280,13 @@ static dispatch_once_t onceToken;
 
     NSString* firstItemInQueue = [CountlyPersistency.sharedInstance firstItemInQueue];
     BOOL hasDroppedOldRequests = NO;
-    while (firstItemInQueue && [CountlyPersistency.sharedInstance isOldRequest:firstItemInQueue])
+    while (firstItemInQueue)
     {
+        // marked before the age is checked, which logs a line about the request
         [CountlyCommon.sharedInstance setSdkLogsTransportWork:callerTransportWork || [CountlyPersistency isSdkLogRequest:firstItemInQueue]];
+        if (![CountlyPersistency.sharedInstance isOldRequest:firstItemInQueue])
+            break;
+
         CLY_LOG_W(@"%s dropping the request at the head of the queue, reason: request age exceeded the configured drop age, request size: [%lu] bytes", __FUNCTION__, (unsigned long)firstItemInQueue.length);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w330"];
         [CountlyPersistency.sharedInstance removeFromQueue:firstItemInQueue];
