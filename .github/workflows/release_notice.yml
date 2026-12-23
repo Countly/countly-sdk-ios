@@ -13,6 +13,8 @@ permissions:
 jobs:
   build:
     name: Announce on ${{ matrix.channel }}
+    # A fork has no address to send to.
+    if: github.repository_owner == 'Countly'
     runs-on: ubuntu-latest
     # Without a limit, a connection that never answers holds the job for six hours.
     timeout-minutes: 15
