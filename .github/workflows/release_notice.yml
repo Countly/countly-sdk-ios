@@ -124,4 +124,5 @@ jobs:
           description: |
             Release URL: ${{ env.RELEASE_URL }}
             Click [here](${{ steps.notes.outputs.link }}) to view the change log.
-            `${{ steps.notes.outputs.discord_body }}`
+
+            ${{ steps.notes.outputs.discord_body }}
