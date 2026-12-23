@@ -1686,4 +1686,22 @@ class CountlyHealthCheckAnswerTests: CountlyBaseTestCase {
         XCTAssertEqual(snapshot()["wl"] as? Int, 0, "got: \(snapshot())")
         XCTAssertNil((snapshot()["lc"] as? [String: Int])?["w760"], "got: \(snapshot())")
     }
+
+    /// While behavior settings turn session tracking off, a manual session end without a running session is still
+    /// ignored with a warning and reported as w760, since a running one would end. An update needs session tracking, so
+    /// it is not reported.
+    func test_manualSessionCallsWhileSessionTrackingIsOff_reportOnlyTheEndWithoutASession() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let config = createBaseConfig()
+        config.sdkBehaviorSettings = ServerConfigBuilder().sessionTracking(false).build()
+        startWithoutHealthCheck(config)
+        resetCounters()
+
+        Countly.sharedInstance().updateSession()
+        XCTAssertEqual(snapshot()["wl"] as? Int, 0, "got: \(snapshot())")
+
+        Countly.sharedInstance().endSession()
+        XCTAssertEqual(snapshot()["wl"] as? Int, 1, "got: \(snapshot())")
+        XCTAssertEqual((snapshot()["lc"] as? [String: Int])?["w760"], 1, "got: \(snapshot())")
+    }
 }

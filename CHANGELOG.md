@@ -1,4 +1,7 @@
 ## XX.XX.XX
+* ! Minor breaking change ! SDK behavior settings can now lift a consent requirement set with "requiresConsent", also while the SDK is running. Previously they could only turn the requirement on. The value given at start applies whenever the settings do not say whether consent is required, so leave the consent setting out of them when the app's own requirement has to hold.
+* ! Minor breaking change ! User properties saved while consent is required and not given for "users" are now discarded. Previously they were kept until the consent was given. The SDK also saves them on its own, such as before it records an event and when the app goes to the background, so set them after the consent is given. Properties given in the configuration are still sent when the configuration also gives the consent.
+
 * Added AI observability, reached through "ai" on "Countly.sharedInstance". It records the model calls, tool calls and answer ratings of the app as the events the server's AI analytics shows, under the events consent:
   * "recordInteraction:" records a model call with its token counts, cost, latency, tools and status, and returns the IDs of the call
   * "startInteractionWithModel:provider:" returns a timer that measures the latency and the time to first token of a call
@@ -15,6 +18,13 @@
 * Mitigated an issue where, on an iPhone with a camera cutout, the screen size sent with the content request for the orientation the device was not in was one cutout too wide or too short, so content placed for that orientation, such as after turning the device, could be laid out for the wrong size.
 * Mitigated an issue where a content zone interval of 15 seconds, set with "setZoneTimerInterval:" or in SDK behavior settings, was ignored. 15 seconds is the smallest valid interval.
 * Mitigated an issue where "presentNPS", "presentSurvey" and "presentRating" with a name, ID or tag showed the first widget of the type when no widget matched, and could take a name or tag match before the ID match. They now show the widget with that ID, else that name, else the first one with that tag, and no widget when nothing matches.
+* Mitigated an issue where a consent requirement turned on or off in SDK behavior settings took effect only in part while the SDK was running. Turning it on now also ends the running session and views and drops running timed events that have no consent. Lifting it now also sends the location and downloads remote config values.
+* Mitigated an issue where a running session did not end after session tracking was turned off in SDK behavior settings, so its last duration was not sent.
+* Mitigated an issue where a view could end twice, with its time counted again, when all views were stopped while the app was in the background, such as when the app was terminated there.
+* Mitigated an issue where a device ID change without merge kept the consents of the previous user while consent was not required. They applied to the new user once SDK behavior settings required consent again.
+* Mitigated an issue where user properties set without the consent for "users" were sent for the next user after a device ID change without merge, once that user gave the consent.
+* Mitigated an issue where user properties set without the consent for "users" held back the recorded events, which were then sent for the next user after a device ID change without merge.
+* Mitigated an issue where events and user properties recorded while the app was in the background were sent for the next user when the device ID changed without merge before the app came back to the foreground.
 * Mitigated an issue where an event recorded on another thread while the SDK was starting could crash the app.
 * Mitigated an issue where half of a character, such as half of an emoji in a text the app cut, dropped events and user details, crashed the app in a recorded exception and blocked the request queue in a direct request. It is now sent as the replacement character.
 * Mitigated an issue where one value that JSON can not hold, such as NaN or an object in the user info of an exception, lost the whole crash report, custom trace or user details it was in. Only that value is left out now.

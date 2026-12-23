@@ -377,7 +377,8 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
 
     if (!CountlyConsentManager.sharedInstance.consentForUserDetails)
     {
-        CLY_LOG_D(@"%s no consent for user details, save will be skipped", __FUNCTION__);
+        CLY_LOG_D(@"%s no consent for user details, any unsaved change will be discarded", __FUNCTION__);
+        [self clearUserDetails];
         return;
     }
 
