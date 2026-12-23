@@ -39,6 +39,8 @@ static NSString* const kCountlySRTriggerAPI = @"api";
 // how often the screen is read for changes, and how long a chunk is before the next one starts with a full scene
 static const NSTimeInterval kCountlySRCaptureInterval = 0.25;
 static const NSTimeInterval kCountlySRKeyframeInterval = 8.0;
+// a turn of the device takes less than this, in seconds
+static const NSTimeInterval kCountlySRTurnTime = 0.6;
 static const long long kCountlySRPointerIntervalMs = 50;
 // a study recording that reached its maximum duration starts again when the user was active this recently
 static const long long kCountlySRRecentActivityMs = 60000;
@@ -612,6 +614,7 @@ static NSString* CountlySRToday(void)
     _captureTimer = nil;
     [_sealTimer invalidate];
     _sealTimer = nil;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(seal) object:nil];
     _recorder = nil;
     _currentChunk = nil;
     _studyRecording = nil;
@@ -649,6 +652,7 @@ static NSString* CountlySRToday(void)
     _captureTimer = nil;
     [_sealTimer invalidate];
     _sealTimer = nil;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(seal) object:nil];
     _isCapturing = NO;
     _currentChunk = nil;
     _recorder = nil;
@@ -712,7 +716,8 @@ static NSString* CountlySRToday(void)
 /// Reads what changed on the screen since the last read, and the screen size and view name when they change.
 - (void)onCaptureTimer:(NSTimer *)timer
 {
-    if (!_isCapturing || !_currentChunk)
+    // half way through a turn the views are placed for a screen of the other size
+    if (!_isCapturing || !_currentChunk || [CountlySessionReplayRecorder isScreenTurning])
         return;
 
     long long now = CountlySRNow();
@@ -738,7 +743,11 @@ static NSString* CountlySRToday(void)
 /// Closes the current chunk at every keyframe interval.
 - (void)onSealTimer:(NSTimer *)timer
 {
-    [self seal];
+    // the next chunk starts with the whole screen, which has to be one the user got to see
+    if ([CountlySessionReplayRecorder isScreenTurning])
+        [self performSelector:@selector(seal) withObject:nil afterDelay:kCountlySRTurnTime inModes:@[NSRunLoopCommonModes]];
+    else
+        [self seal];
 }
 
 /// Closes the current chunk and starts the next one.

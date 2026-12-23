@@ -357,6 +357,25 @@ static NSString* CountlySRShadow(CALayer *layer)
     return [self isLayoutPendingInViews:[self appWindows]];
 }
 
++ (BOOL)isScreenTurning
+{
+    return [self isTurningAnyOf:[self appWindows]];
+}
+
++ (BOOL)isTurningAnyOf:(NSArray<UIWindow *> *)windows
+{
+    for (UIWindow* window in windows)
+    {
+        CALayer* shown = window.layer.animationKeys.count ? window.layer.presentationLayer : nil;
+        CGSize now = shown.bounds.size, end = window.layer.bounds.size;
+        // a turn makes the window wider and lower, or the other way around
+        if (shown && !window.isHidden && (now.width - end.width) * (now.height - end.height) < -1)
+            return YES;
+    }
+
+    return NO;
+}
+
 /// Whether one of the views, or a view inside them, waits for its layout. Hidden ones do not count.
 + (BOOL)isLayoutPendingInViews:(NSArray<UIView *> *)views
 {

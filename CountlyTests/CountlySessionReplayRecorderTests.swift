@@ -951,5 +951,22 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         let clipped = try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000))
         XCTAssertEqual((node(of: card, (read.recorder, clipped))?[7] as? [String])?[9], "")
     }
+
+    func test_recorder_aWindowThatTurnsIsKnownWhileItTurns() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        window.isHidden = false
+        CATransaction.flush()
+        XCTAssertFalse(CountlySessionReplayRecorder.isTurningAny(of: [window]))
+
+        UIView.animate(withDuration: 5) { window.bounds.size = CGSize(width: 600, height: 300) }
+        TestUtils.waitUntil("the turn has started", timeout: 3) {
+            CATransaction.flush()
+            return CountlySessionReplayRecorder.isTurningAny(of: [window])
+        }
+        XCTAssertTrue(CountlySessionReplayRecorder.isTurningAny(of: [window]))
+
+        window.layer.removeAllAnimations()
+        XCTAssertFalse(CountlySessionReplayRecorder.isTurningAny(of: [window]))
+    }
 }
 #endif

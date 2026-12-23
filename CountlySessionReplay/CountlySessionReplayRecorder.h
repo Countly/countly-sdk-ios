@@ -42,6 +42,12 @@ extern NSString* const kCountlySRRecorderVersion;
 /// yet. Main thread only.
 + (BOOL)isScreenWaitingForLayout;
 
+/// Whether one of the windows is turning with the device, half way between the two sizes of the screen. Main thread only.
++ (BOOL)isTurningAnyOf:(NSArray<UIWindow *> *)windows;
+
+/// The same for the app's windows.
++ (BOOL)isScreenTurning;
+
 /// The size of the screen the windows are placed on, in points.
 + (CGSize)screenSize;
 
