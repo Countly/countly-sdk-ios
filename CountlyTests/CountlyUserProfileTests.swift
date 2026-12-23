@@ -1070,6 +1070,265 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertNil(upload, "a queued request with a null path builds no picture upload")
     }
     #endif
+
+    // MARK: - Combining changes for the same key before a save
+
+    /// Starts the SDK with manual sessions, so the request queue holds only user details requests.
+    func startForCombining() {
+        let config = createBaseConfig()
+        config.requiresConsent = false
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
+    }
+
+    /// The decoded user details JSON of every queued user details request, in queue order.
+    func queuedUserDetailsJSON() -> [String] {
+        return (TestUtils.getCurrentRQ() ?? []).compactMap { request in
+            guard let range = request.range(of: "user_details=") else { return nil }
+            let encoded = request[range.upperBound...].prefix { $0 != "&" }
+            return String(encoded).removingPercentEncoding
+        }
+    }
+
+    /// The custom properties of every queued user details request, in queue order.
+    func queuedCustomProperties() -> [[String: Any]] {
+        return (TestUtils.getCurrentRQ() ?? []).compactMap {
+            (TestUtils.parseQueryString($0)["user_details"] as? [String: Any])?["custom"] as? [String: Any]
+        }
+    }
+
+    /// The value a modifier carries for a key in the custom properties of a request.
+    func modifierValue(_ custom: [String: Any]?, _ key: String, _ mod: String) -> Any? {
+        return (custom?[key] as? [String: Any])?[mod]
+    }
+
+    /// Increments of a key add up, and whole numbers stay whole in the request.
+    func test_combine_incrementAddsUp() {
+        startForCombining()
+        Countly.user().increment("k")
+        Countly.user().increment(by: "k", value: 2)
+        Countly.user().save()
+
+        let json = queuedUserDetailsJSON()
+        XCTAssertEqual(1, json.count)
+        XCTAssertTrue(json[0].contains("{\"$inc\":3}"), "whole numbers stay whole: \(json[0])")
+    }
+
+    /// An increment with a fraction makes the sum a fraction.
+    func test_combine_incrementWithFraction() {
+        startForCombining()
+        Countly.user().increment(by: "k", value: 1)
+        Countly.user().increment(by: "k", value: 0.5)
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(1, custom.count)
+        XCTAssertEqual(1.5, modifierValue(custom.first, "k", "$inc") as? Double)
+    }
+
+    /// Increments given as decimal numbers add up as fractions.
+    func test_combine_incrementWithDecimalNumbers() {
+        startForCombining()
+        Countly.user().increment(by: "k", value: NSDecimalNumber(string: "1.25"))
+        Countly.user().increment(by: "k", value: NSDecimalNumber(string: "0.5"))
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(1, custom.count)
+        XCTAssertEqual(1.75, modifierValue(custom.first, "k", "$inc") as? Double)
+    }
+
+    /// Multiplications whose product does not fit a whole number are combined as a fraction.
+    func test_combine_multiplyBeyondWholeNumberRange() {
+        startForCombining()
+        Countly.user().multiply("k", value: NSNumber(value: Int64.max))
+        Countly.user().multiply("k", value: 2)
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(1, custom.count)
+        XCTAssertEqual(Double(Int64.max) * 2, modifierValue(custom.first, "k", "$mul") as? Double)
+    }
+
+    /// Multiplications of a key multiply.
+    func test_combine_multiplyMultiplies() {
+        startForCombining()
+        Countly.user().multiply("k", value: 2)
+        Countly.user().multiply("k", value: 3)
+        Countly.user().save()
+
+        let json = queuedUserDetailsJSON()
+        XCTAssertEqual(1, json.count)
+        XCTAssertTrue(json[0].contains("{\"$mul\":6}"), json[0])
+    }
+
+    /// max keeps the highest value.
+    func test_combine_maxKeepsHighest() {
+        startForCombining()
+        Countly.user().max("k", value: 5)
+        Countly.user().max("k", value: 3)
+        Countly.user().max("k", value: 4)
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(1, custom.count)
+        XCTAssertEqual(5, modifierValue(custom.first, "k", "$max") as? Int)
+    }
+
+    /// min keeps the lowest value.
+    func test_combine_minKeepsLowest() {
+        startForCombining()
+        Countly.user().min("k", value: 5)
+        Countly.user().min("k", value: 3)
+        Countly.user().min("k", value: 4)
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(1, custom.count)
+        XCTAssertEqual(3, modifierValue(custom.first, "k", "$min") as? Int)
+    }
+
+    /// setOnce keeps the first value.
+    func test_combine_setOnceKeepsFirst() {
+        startForCombining()
+        Countly.user().setOnce("k", value: "first")
+        Countly.user().setOnce("k", value: "second")
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(1, custom.count)
+        XCTAssertEqual("first", modifierValue(custom.first, "k", "$setOnce") as? String)
+    }
+
+    /// push, pushUnique and pull collect all values in call order.
+    func test_combine_pushPushUniquePullCollectInOrder() {
+        startForCombining()
+        Countly.user().push("p", value: "a")
+        Countly.user().push("p", values: ["b", "c"])
+        Countly.user().pushUnique("u", value: "a")
+        Countly.user().pushUnique("u", numberValue: 2)
+        Countly.user().pull("l", value: "a")
+        Countly.user().pull("l", value: "b")
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(1, custom.count)
+        XCTAssertEqual(["a", "b", "c"], modifierValue(custom.first, "p", "$push") as? [String])
+        let unique = modifierValue(custom.first, "u", "$addToSet") as? [Any]
+        XCTAssertEqual(2, unique?.count)
+        XCTAssertEqual("a", unique?.first as? String)
+        XCTAssertEqual(2, unique?.last as? Int)
+        XCTAssertEqual(["a", "b"], modifierValue(custom.first, "l", "$pull") as? [String])
+    }
+
+    /// A different modifier for a key saves the pending one first, so both reach the server in call order.
+    func test_combine_differentModifierSavesPendingFirst() {
+        startForCombining()
+        Countly.user().increment("k")
+        Countly.user().multiply("k", value: 3)
+        XCTAssertEqual(1, queuedCustomProperties().count, "the pending increment is saved when the multiply comes")
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(2, custom.count)
+        XCTAssertEqual(1, modifierValue(custom[0], "k", "$inc") as? Int)
+        XCTAssertEqual(3, modifierValue(custom[1], "k", "$mul") as? Int)
+    }
+
+    /// A different modifier after a pending push saves the push first.
+    func test_combine_modifierAfterPushSavesPushFirst() {
+        startForCombining()
+        Countly.user().push("k", value: "a")
+        Countly.user().pull("k", value: "b")
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(2, custom.count)
+        XCTAssertEqual("a", modifierValue(custom[0], "k", "$push") as? String)
+        XCTAssertEqual("b", modifierValue(custom[1], "k", "$pull") as? String)
+    }
+
+    /// A plain value after a modifier saves the modifier first.
+    func test_combine_valueAfterModifierSavesModifierFirst() {
+        startForCombining()
+        Countly.user().increment("k")
+        Countly.user().set("k", value: "plain")
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(2, custom.count)
+        XCTAssertEqual(1, modifierValue(custom[0], "k", "$inc") as? Int)
+        XCTAssertEqual("plain", custom[1]["k"] as? String)
+    }
+
+    /// A value set with setProperty after a modifier saves the modifier first.
+    func test_combine_setPropertyAfterModifierSavesModifierFirst() {
+        startForCombining()
+        Countly.user().max("k", value: 5)
+        Countly.user().setProperty("k", value: 7)
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(2, custom.count)
+        XCTAssertEqual(5, modifierValue(custom[0], "k", "$max") as? Int)
+        XCTAssertEqual(7, custom[1]["k"] as? Int)
+    }
+
+    /// unSet after a modifier saves the modifier first.
+    func test_combine_unSetAfterModifierSavesModifierFirst() {
+        startForCombining()
+        Countly.user().setOnce("k", value: "once")
+        Countly.user().unSet("k")
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(2, custom.count)
+        XCTAssertEqual("once", modifierValue(custom[0], "k", "$setOnce") as? String)
+        XCTAssertTrue(custom[1]["k"] is NSNull)
+    }
+
+    /// A modifier after a plain value saves the value first.
+    func test_combine_modifierAfterValueSavesValueFirst() {
+        startForCombining()
+        Countly.user().set("k", numberValue: 10)
+        Countly.user().increment("k")
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(2, custom.count)
+        XCTAssertEqual(10, custom[0]["k"] as? Int)
+        XCTAssertEqual(1, modifierValue(custom[1], "k", "$inc") as? Int)
+    }
+
+    /// A new plain value for a key replaces the pending one without a save.
+    func test_combine_valueAfterValueReplaces() {
+        startForCombining()
+        Countly.user().set("k", value: "1")
+        Countly.user().set("k", value: "2")
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(1, custom.count)
+        XCTAssertEqual("2", custom.first?["k"] as? String)
+    }
+
+    /// Changes for different keys still go out in one request.
+    func test_combine_differentKeysGoInOneRequest() {
+        startForCombining()
+        Countly.user().increment("a")
+        Countly.user().multiply("b", value: 2)
+        Countly.user().push("c", value: "x")
+        Countly.user().set("d", value: "y")
+        Countly.user().increment("a")
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(1, custom.count)
+        XCTAssertEqual(2, modifierValue(custom.first, "a", "$inc") as? Int)
+        XCTAssertEqual(2, modifierValue(custom.first, "b", "$mul") as? Int)
+        XCTAssertEqual("x", modifierValue(custom.first, "c", "$push") as? String)
+        XCTAssertEqual("y", custom.first?["d"] as? String)
+    }
 }
 
 
