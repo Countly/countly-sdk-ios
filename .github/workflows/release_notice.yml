@@ -122,6 +122,16 @@ jobs:
               for key, value in values.items():
                   delimiter = f"EOF_{secrets.token_hex(16)}"
                   handle.write(f"{key}<<{delimiter}\n{value}\n{delimiter}\n")
+      # Without an address the Slack action sends nothing and still passes.
+      - name: Check the Slack address
+        if: matrix.channel == 'Slack'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "::error::The secret SLACK_RELEASE is missing, so Slack gets no notice."
+            exit 1
+          fi
       - name: Send custom JSON data to Slack workflow
         id: slack
         if: matrix.channel == 'Slack'
