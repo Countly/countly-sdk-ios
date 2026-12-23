@@ -850,6 +850,23 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         XCTAssertEqual(expected, try queuedCrash(named: "call_stack")["_architecture"] as? String)
     }
 
+    /**
+     * <pre>
+     * A crash the crash filter drops is not counted as a cut one, since nothing of it is sent.
+     *
+     * 1- Start with a crash filter that drops every crash and record an exception with 40 lines
+     * 2- Verify nothing is queued and w205 is not counted
+     * </pre>
+     */
+    func test_stackTraceLimits_droppedCrash_isNotCountedAsCut() throws {
+        startForStackTraceLimits { $0.crashes().crashFilterCallback = { _ in true } }
+
+        recordException("dropped_crash", stackTrace: stackTraceLines(40))
+
+        XCTAssertFalse(TestUtils.getCurrentRQ()?.contains { $0.contains("dropped_crash") } ?? true)
+        XCTAssertEqual(0, loggedCount("w205"))
+    }
+
     // MARK: - handing crashes on to the handlers the SDK replaced
 
     #if !os(watchOS)
