@@ -13,10 +13,11 @@ import XCTest
 /// An object that can not be copied, as an app can pass by mistake.
 private final class UncopyableArguments {}
 
-/// AI observability: arguments, metadata, texts and sums that are hard to copy, to cut or to write as JSON never lose the call.
+/// AI observability: arguments, metadata, texts and sums that are hard to copy, to cut or to write as JSON never lose
+/// the call.
 class CountlyAIPayloadTests: CountlyAITestCase {
-    /// Provider metadata is taken as it is when the call is recorded: a later change of a nested value by the app does not
-    /// reach the event, and does not make the queue drop it.
+    /// Provider metadata is taken as it is when the call is recorded: a later change of a nested value by the app does
+    /// not reach the event, and does not make the queue drop it.
     func test_providerMetadata_isNotSharedWithTheApp() throws {
         startSDK()
         let parts = NSMutableArray(array: ["a"])
@@ -24,7 +25,7 @@ class CountlyAIPayloadTests: CountlyAITestCase {
         interaction.model = "gpt-4o"
         interaction.providerMetadata = ["usage": ["parts": parts] as NSDictionary]
 
-        XCTAssertNotNil(ai.recordInteraction(interaction))
+        XCTAssertNotNil(ai().recordInteraction(interaction))
         parts.add("later")
         parts.add(NSObject())
 
@@ -40,13 +41,13 @@ class CountlyAIPayloadTests: CountlyAITestCase {
         let swift = CountlyAIToolCall(name: "swift")
         swift.arguments = UncopyableArguments()
 
-        ai.recordToolCalls(CountlyAIToolRun(runID: "run-1", tools: [object, swift]))
+        ai().recordToolCalls(CountlyAIToolRun(runID: "run-1", tools: [object, swift]))
 
         XCTAssertEqual([Self.toolUsed, Self.toolUsed], keys(try aiEvents()))
     }
 
-    /// The null of parsed JSON in place of the arguments says that there are none, as an empty text does. As the value of an
-    /// argument it is sent.
+    /// The null of parsed JSON in place of the arguments says that there are none, as an empty text does. As the value
+    /// of an argument it is sent.
     func test_nullInPlaceOfTheArguments_isNoArgument() throws {
         startSDK(level: 2)
         let given: [Any] = [NSNull(), "", ["q": NSNull()]]
@@ -57,7 +58,7 @@ class CountlyAIPayloadTests: CountlyAITestCase {
             return tool
         }
 
-        ai.recordInteraction(interaction)
+        ai().recordInteraction(interaction)
 
         let events = try sentEvents()
         XCTAssertEqual([Self.interaction, Self.toolUsed, Self.toolUsed, Self.toolUsed, Self.parameter], keys(events))
@@ -65,8 +66,9 @@ class CountlyAIPayloadTests: CountlyAITestCase {
         XCTAssertEqual(["null"], byKey(events, Self.parameter).map { $0["param_value"] as? String })
     }
 
-    /// A tool call sends at most as many arguments as a segmentation has values, the first ones by name, with one log code for
-    /// each tool call that had more: the model picks the arguments, so it would pick the number of events otherwise.
+    /// A tool call sends at most as many arguments as a segmentation has values, the first ones by name, with one log
+    /// code for each tool call that had more: the model picks the arguments, so it would pick the number of events
+    /// otherwise.
     func test_aToolCall_sendsNoMoreArgumentsThanASegmentationHolds() throws {
         startSDK(level: 2)
         let w203 = code("w203")
@@ -76,14 +78,16 @@ class CountlyAIPayloadTests: CountlyAITestCase {
         let next = CountlyAIToolCall(name: "next")
         next.arguments = ["q": "x"]
 
-        ai.recordToolCalls(CountlyAIToolRun(runID: "run-1", tools: [wide, wide, next]))
+        ai().recordToolCalls(CountlyAIToolRun(runID: "run-1", tools: [wide, wide, next]))
 
-        XCTAssertEqual(names.prefix(100) + names.prefix(100) + ["q"], byKey(try aiEvents(), Self.parameter).map { $0["param_name"] as? String ?? "" })
+        XCTAssertEqual(
+            names.prefix(100) + names.prefix(100) + ["q"],
+            byKey(try aiEvents(), Self.parameter).map { $0["param_name"] as? String ?? "" })
         XCTAssertEqual(w203 + 2, code("w203"))
     }
 
-    /// Half of a character, which JSON can not hold, is replaced in every text of a call and a rating, also inside argument
-    /// values and metadata, and loses nothing.
+    /// Half of a character, which JSON can not hold, is replaced in every text of a call and a rating, also inside
+    /// argument values and metadata, and loses nothing.
     func test_halfACharacter_isReplacedInEveryTextOfACall() throws {
         startSDK(level: 2)
         let half = TestUtils.halfCharacter
@@ -102,21 +106,25 @@ class CountlyAIPayloadTests: CountlyAITestCase {
         interaction.providerMetadata = [half: [half]]
         interaction.tools = [tool]
 
-        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+        let info = try XCTUnwrap(ai().recordInteraction(interaction))
         let rating = CountlyAIFeedback(promptID: half, rating: .thumbsUp)
         rating.comment = half
-        ai.recordFeedback(rating)
+        ai().recordFeedback(rating)
 
         let events = try sentEvents()
         XCTAssertEqual([Self.interaction, Self.toolUsed, Self.parameter, Self.parameter, Self.feedback], keys(events))
         let call = try at(byKey(events, Self.interaction), 0)
-        XCTAssertEqual([whole, whole, whole, whole, whole], ["model", "run_id", "thread_id", "error", "text_input_preview"].map { call[$0] as? String })
+        XCTAssertEqual(
+            [whole, whole, whole, whole, whole],
+            ["model", "run_id", "thread_id", "error", "text_input_preview"].map { call[$0] as? String })
         XCTAssertEqual("{\"text\": \"a\u{FFFD}b\"}", call["text_output_preview"] as? String)
         XCTAssertEqual([whole: [whole]] as NSDictionary, call["provider_metadata"] as? NSDictionary)
         XCTAssertEqual(info.eventID, call["event_id"] as? String)
         let used = try at(byKey(events, Self.toolUsed), 0)
         XCTAssertEqual([whole, whole], ["tool_name", "call_id"].map { used[$0] as? String })
-        XCTAssertEqual(["{\"a\u{FFFD}b\":[\"a\u{FFFD}b\"]}", whole], byKey(events, Self.parameter).map { $0["param_value"] as? String })
+        XCTAssertEqual(
+            ["{\"a\u{FFFD}b\":[\"a\u{FFFD}b\"]}", whole],
+            byKey(events, Self.parameter).map { $0["param_value"] as? String })
         let rated = try at(byKey(events, Self.feedback), 0)
         XCTAssertEqual([whole, whole], ["prompt_id", "comment"].map { rated[$0] as? String })
     }
@@ -128,7 +136,7 @@ class CountlyAIPayloadTests: CountlyAITestCase {
             String(repeating: "[", count: 100_000),
             String(repeating: "[", count: 5000) + String(repeating: "]", count: 5000),
             "[" + String(repeating: "7", count: 300_000) + "]",
-            "{\"a\": \"[[[\"" + String(repeating: ", \"b\": {", count: 50_000),
+            "{\"a\": \"[[[\"" + String(repeating: ", \"b\": {", count: 50_000)
         ]
         for text in texts {
             let interaction = CountlyAIInteraction()
@@ -138,7 +146,7 @@ class CountlyAIPayloadTests: CountlyAITestCase {
             let tool = CountlyAIToolCall(name: "search")
             tool.arguments = ["q": text]
             interaction.tools = [tool]
-            XCTAssertNotNil(ai.recordInteraction(interaction))
+            XCTAssertNotNil(ai().recordInteraction(interaction))
         }
 
         let events = try sentEvents()
@@ -149,8 +157,8 @@ class CountlyAIPayloadTests: CountlyAITestCase {
         XCTAssertEqual(texts.map { $0.count }, byKey(events, Self.parameter).map { $0["param_value_length"] as? Int })
     }
 
-    /// Two counts can each be a number while their sum or their cost is none: the call is recorded with the counts, without that
-    /// sum and without a price.
+    /// Two counts can each be a number while their sum or their cost is none: the call is recorded with the counts,
+    /// without that sum and without a price.
     func test_aSumOrACostThatNoNumberCanHold_isLeftOut() throws {
         startSDK()
         let interaction = CountlyAIInteraction()
@@ -160,7 +168,7 @@ class CountlyAIPayloadTests: CountlyAITestCase {
         usage.output = 1.7e308
         interaction.usage = usage
 
-        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+        let info = try XCTUnwrap(ai().recordInteraction(interaction))
 
         let events = try sentEvents()
         XCTAssertEqual([Self.interaction], keys(events))
@@ -177,11 +185,12 @@ class CountlyAIPayloadTests: CountlyAITestCase {
             "usage_input": 1.7e308,
             "usage_input_fresh": 1.7e308,
             "usage_output": 1.7e308,
-            "cost_priced": "unpriced_model",
+            "cost_priced": "unpriced_model"
         ], withoutEnvelope(try at(byKey(events, Self.interaction), 0)))
     }
 
-    /// Metadata and arguments nested deeper than 100 levels and an index no integer holds are left out, and the call is still sent.
+    /// Metadata and arguments nested deeper than 100 levels and an index no integer holds are left out, and the call is
+    /// still sent.
     func test_valuesTooDeepOrTooLargeForJSON_doNotLoseTheCall() throws {
         startSDK(level: 2)
         let w206 = code("w206")
@@ -195,7 +204,7 @@ class CountlyAIPayloadTests: CountlyAITestCase {
         tool.arguments = ["deep": nested(3000), "q": "x"]
         interaction.tools = [tool]
 
-        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+        let info = try XCTUnwrap(ai().recordInteraction(interaction))
 
         let events = try sentEvents()
         let row = try at(byKey(events, Self.interaction), 0)

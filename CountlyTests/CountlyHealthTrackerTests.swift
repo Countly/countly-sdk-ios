@@ -563,7 +563,8 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
         XCTAssertEqual((healthCheck["lc"] as? [String: Int])?["e501"], 1, "got: \(healthCheck)")
     }
 
-    /// A long error message is cut in front of a character that its limit would split, so the health check can carry it.
+    /// A long error message is cut in front of a character that its limit would split, so the health check can carry
+    /// it.
     func testLongErrorMessageIsNotCutInsideACharacter() {
         let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
         startWithoutHealthCheck(createBaseConfig())

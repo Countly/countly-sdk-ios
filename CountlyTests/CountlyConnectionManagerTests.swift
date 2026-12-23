@@ -427,46 +427,6 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         CountlyPersistency.sharedInstance().saveToFileSync()
     }
 
-    /// A trace metric that is not a number is left out of its trace.
-    func test_aTraceMetricThatIsNotANumber_costsNoTrace() throws {
-        try TestPlatform.skipUnlessHTTPInterceptable()
-        MockURLProtocol.replyEmptyToEveryRequest()
-        Countly.sharedInstance().start(with: mockedConfig())
-        Countly.sharedInstance().startCustomTrace("render")
-
-        Countly.sharedInstance().endCustomTrace("render", metrics: ["ratio": NSNumber(value: Double.nan), "frames": 60])
-
-        let trace = try XCTUnwrap(TestUtils.parseQueryString(try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&apm=") }))["apm"] as? [String: Any])
-        XCTAssertEqual("render", trace["name"] as? String)
-        XCTAssertEqual(["duration", "frames"], (trace["apm_metrics"] as? [String: Any])?.keys.sorted())
-    }
-
-    /// A direct request with half of a character in it is sent, by GET and by POST, so it does not hold up the ones behind it.
-    func test_halfACharacter_inADirectRequest_doesNotBlockTheQueue() throws {
-        try TestPlatform.skipUnlessHTTPInterceptable()
-        for alwaysUsePOST in [false, true] {
-            cleanupState()
-            let lock = NSLock()
-            var paths: [String] = []
-            MockURLProtocol.requestHandler = { request in
-                lock.lock()
-                paths.append(request.url?.query ?? "")
-                lock.unlock()
-                guard let url = request.url else { return (nil, nil, URLError(.badURL)) }
-                return (Data("{\"result\":\"Success\"}".utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
-            }
-            let config = mockedConfig()
-            config.alwaysUsePOST = alwaysUsePOST
-            Countly.sharedInstance().start(with: config)
-
-            Countly.sharedInstance().addDirectRequest(["note": TestUtils.halfCharacter])
-            Countly.sharedInstance().addDirectRequest(["note": "behind it"])
-
-            XCTAssertTrue(TestUtils.waitUntil("the queue to be sent") { TestUtils.getCurrentRQ()?.isEmpty == true }, "POST: \(alwaysUsePOST)")
-        }
-        MockURLProtocol.replyEmptyToEveryRequest()
-    }
-
     /// A configuration whose requests go to MockURLProtocol, with manual sessions and no behavior settings fetch.
     private func mockedConfig() -> CountlyConfig {
         let sessionConfig = URLSessionConfiguration.ephemeral
@@ -613,5 +573,56 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         XCTAssertLessThanOrEqual(duration, Int64((3 + elapsed) * 1000), "the duration does not follow the system clock")
         XCTAssertEqual(Date().timeIntervalSince1970 * 1000, Double(end), accuracy: 5000, "the end does")
         XCTAssertEqual(end - duration, start, "the start is the end minus the duration")
+    }
+}
+
+/// A value that a request can not hold does not stop the requests behind it.
+extension CountlyConnectionManagerTests {
+    /// A trace metric that is not a number is left out of its trace.
+    func test_aTraceMetricThatIsNotANumber_costsNoTrace() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        MockURLProtocol.replyEmptyToEveryRequest()
+        Countly.sharedInstance().start(with: mockedConfig())
+        Countly.sharedInstance().startCustomTrace("render")
+
+        Countly.sharedInstance().endCustomTrace("render", metrics: ["ratio": NSNumber(value: Double.nan), "frames": 60])
+
+        let trace = try XCTUnwrap(
+            TestUtils.parseQueryString(try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&apm=") }))["apm"]
+                as? [String: Any])
+        XCTAssertEqual("render", trace["name"] as? String)
+        XCTAssertEqual(["duration", "frames"], (trace["apm_metrics"] as? [String: Any])?.keys.sorted())
+    }
+
+    /// A direct request with half of a character in it is sent, by GET and by POST, so it does not hold up the ones
+    /// behind it.
+    func test_halfACharacter_inADirectRequest_doesNotBlockTheQueue() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        for alwaysUsePOST in [false, true] {
+            cleanupState()
+            let lock = NSLock()
+            var paths: [String] = []
+            MockURLProtocol.requestHandler = { request in
+                lock.lock()
+                paths.append(request.url?.query ?? "")
+                lock.unlock()
+                guard let url = request.url else { return (nil, nil, URLError(.badURL)) }
+                return (
+                    Data("{\"result\":\"Success\"}".utf8),
+                    HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil), nil
+                )
+            }
+            let config = mockedConfig()
+            config.alwaysUsePOST = alwaysUsePOST
+            Countly.sharedInstance().start(with: config)
+
+            Countly.sharedInstance().addDirectRequest(["note": TestUtils.halfCharacter])
+            Countly.sharedInstance().addDirectRequest(["note": "behind it"])
+
+            XCTAssertTrue(
+                TestUtils.waitUntil("the queue to be sent") { TestUtils.getCurrentRQ()?.isEmpty == true },
+                "POST: \(alwaysUsePOST)")
+        }
+        MockURLProtocol.replyEmptyToEveryRequest()
     }
 }

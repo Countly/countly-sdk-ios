@@ -13,8 +13,8 @@ import XCTest
 
 class CountlySegmentationTests: CountlyBaseTestCase {
     
-    /// A character that the limits would cut in half, such as an emoji, is left out whole: half of it is text JSON can not
-    /// hold, and the queue would drop the event.
+    /// A character that the limits would cut in half, such as an emoji, is left out whole: half of it is text JSON can
+    /// not hold, and the queue would drop the event.
     func test_limits_doNotSplitACharacter() throws {
         cleanupState()
         let config = createBaseConfig()
@@ -27,9 +27,11 @@ class CountlySegmentationTests: CountlyBaseTestCase {
         let split = String(repeating: "a", count: 9) + "\u{1F600}b"
 
         Countly.sharedInstance().recordEvent("k" + split, segmentation: [split: split])
-        Countly.sharedInstance().recordEvent("whole", segmentation: ["key": String(repeating: "a", count: 8) + "\u{1F600}b"])
+        Countly.sharedInstance().recordEvent(
+            "whole", segmentation: ["key": String(repeating: "a", count: 8) + "\u{1F600}b"])
 
-        let recorded = try XCTUnwrap(CountlyPersistency.sharedInstance().value(forKey: "recordedEvents") as? [CountlyEvent])
+        let recorded = try XCTUnwrap(
+            CountlyPersistency.sharedInstance().value(forKey: "recordedEvents") as? [CountlyEvent])
         XCTAssertEqual(["kaaaaaaaaa", "whole"], recorded.map { $0.key })
         XCTAssertEqual("aaaaaaaaa", recorded[0].segmentation["aaaaaaaaa"] as? String)
         XCTAssertEqual("aaaaaaaa\u{1F600}", recorded[1].segmentation["key"] as? String)
@@ -43,21 +45,31 @@ class CountlySegmentationTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
 
         Countly.sharedInstance().recordEvent("before")
-        Countly.sharedInstance().recordEvent("infinite", segmentation: ["ratio": Double.infinity, "list": [-Double.infinity, 1]], count: 1, sum: .infinity, duration: .infinity)
-        Countly.sharedInstance().recordEvent("huge", segmentation: ["ratio": Double.greatestFiniteMagnitude], count: 1, sum: .greatestFiniteMagnitude, duration: .greatestFiniteMagnitude)
+        Countly.sharedInstance().recordEvent(
+            "infinite", segmentation: ["ratio": Double.infinity, "list": [-Double.infinity, 1]], count: 1,
+            sum: .infinity, duration: .infinity)
+        Countly.sharedInstance().recordEvent(
+            "huge", segmentation: ["ratio": Double.greatestFiniteMagnitude], count: 1, sum: .greatestFiniteMagnitude,
+            duration: .greatestFiniteMagnitude)
         CountlyConnectionManager.sharedInstance().sendEvents()
 
         let queued = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&events=") })
-        let events = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(XCTUnwrap(TestUtils.parseQueryString(queued)["events"] as? String).utf8)) as? [[String: Any]])
+        let events = try XCTUnwrap(
+            JSONSerialization.jsonObject(
+                with: Data(XCTUnwrap(TestUtils.parseQueryString(queued)["events"] as? String).utf8)) as? [[String: Any]]
+        )
         XCTAssertEqual(["before", "infinite", "huge"], events.map { $0["key"] as? String })
         XCTAssertEqual(["list": [1]] as NSDictionary, events[1]["segmentation"] as? NSDictionary)
         XCTAssertFalse(events[1].keys.contains("sum") || events[1].keys.contains("dur"))
-        XCTAssertEqual([Double.greatestFiniteMagnitude, Double.greatestFiniteMagnitude], ["sum", "dur"].map { events[2][$0] as? Double })
-        XCTAssertEqual(["ratio": Double.greatestFiniteMagnitude] as NSDictionary, events[2]["segmentation"] as? NSDictionary)
+        XCTAssertEqual(
+            [Double.greatestFiniteMagnitude, Double.greatestFiniteMagnitude],
+            ["sum", "dur"].map { events[2][$0] as? Double })
+        XCTAssertEqual(
+            ["ratio": Double.greatestFiniteMagnitude] as NSDictionary, events[2]["segmentation"] as? NSDictionary)
     }
 
-    /// Half of a character, which JSON can not hold, goes out as the replacement character in every text of an event. It
-    /// costs neither its event nor the others of the batch, and the stored queue holds what is sent.
+    /// Half of a character, which JSON can not hold, goes out as the replacement character in every text of an event.
+    /// It costs neither its event nor the others of the batch, and the stored queue holds what is sent.
     func test_halfACharacter_costsNoEvent() throws {
         let half = TestUtils.halfCharacter
         let config = createBaseConfig()
@@ -70,9 +82,14 @@ class CountlySegmentationTests: CountlyBaseTestCase {
         CountlyConnectionManager.sharedInstance().sendEvents()
 
         let queued = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&events=") })
-        let events = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(XCTUnwrap(TestUtils.parseQueryString(queued)["events"] as? String).utf8)) as? [[String: Any]])
+        let events = try XCTUnwrap(
+            JSONSerialization.jsonObject(
+                with: Data(XCTUnwrap(TestUtils.parseQueryString(queued)["events"] as? String).utf8)) as? [[String: Any]]
+        )
         XCTAssertEqual(["before", "a\u{FFFD}b", "key"], events.map { $0["key"] as? String })
-        XCTAssertEqual(["value": "a\u{FFFD}b", "list": ["a\u{FFFD}b", "whole \u{1F600}"]] as NSDictionary, events[1]["segmentation"] as? NSDictionary)
+        XCTAssertEqual(
+            ["value": "a\u{FFFD}b", "list": ["a\u{FFFD}b", "whole \u{1F600}"]] as NSDictionary,
+            events[1]["segmentation"] as? NSDictionary)
         XCTAssertEqual(["a\u{FFFD}b": 1] as NSDictionary, events[2]["segmentation"] as? NSDictionary)
 
         CountlyPersistency.sharedInstance().saveToFileSync()
@@ -93,8 +110,11 @@ class CountlySegmentationTests: CountlyBaseTestCase {
         Countly.user().set(half, value: half)
         Countly.user().save()
 
-        let request = TestUtils.parseQueryString(try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&user_details=") }))
-        XCTAssertEqual(["name": "a\u{FFFD}b", "custom": ["a\u{FFFD}b": "a\u{FFFD}b"]] as NSDictionary, request["user_details"] as? NSDictionary)
+        let request = TestUtils.parseQueryString(
+            try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&user_details=") }))
+        XCTAssertEqual(
+            ["name": "a\u{FFFD}b", "custom": ["a\u{FFFD}b": "a\u{FFFD}b"]] as NSDictionary,
+            request["user_details"] as? NSDictionary)
         XCTAssertEqual("a\u{FFFD}b", request["device_id"] as? String)
     }
 
@@ -103,7 +123,8 @@ class CountlySegmentationTests: CountlyBaseTestCase {
         let cases: [([unichar], [unichar])] = [
             ([], []), ([0x61, 0x20AC], [0x61, 0x20AC]), ([0xD83D, 0xDE00], [0xD83D, 0xDE00]),
             ([0xD83D], [0xFFFD]), ([0xDE00], [0xFFFD]), ([0xDE00, 0xD83D], [0xFFFD, 0xFFFD]),
-            ([0xD83D, 0xD83D, 0xDE00, 0xDE00], [0xFFFD, 0xD83D, 0xDE00, 0xFFFD]), ([0x61, 0xD83D, 0x62], [0x61, 0xFFFD, 0x62]),
+            ([0xD83D, 0xD83D, 0xDE00, 0xDE00], [0xFFFD, 0xD83D, 0xDE00, 0xFFFD]),
+            ([0x61, 0xD83D, 0x62], [0x61, 0xFFFD, 0x62])
         ]
         for (given, expected) in cases {
             let text = NSString(characters: given, length: given.count)
@@ -122,7 +143,9 @@ class CountlySegmentationTests: CountlyBaseTestCase {
         config.sdkInternalLimits().setMaxValueSizePicture(10)
         Countly.sharedInstance().start(with: config)
 
-        XCTAssertEqual("aaaaaaaaa", (String(repeating: "a", count: 9) + "\u{1F600}b" as NSString).cly_truncatedPictureValue("test"))
+        XCTAssertEqual(
+            "aaaaaaaaa", (String(repeating: "a", count: 9) + "\u{1F600}b" as NSString).cly_truncatedPictureValue("test")
+        )
     }
 
     func test_Event_Segmentation() {

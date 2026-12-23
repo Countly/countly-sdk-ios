@@ -10,10 +10,14 @@ import XCTest
 @testable import Countly
 
 final class EventRaceReproTests: CountlyBaseTestCase {
-    /// What another thread does while the start still applies its settings is ignored, like every call before the start: at
-    /// each of these moments some of the queue limits, the consent requirement and the app key of the config are missing.
+    /// What another thread does while the start still applies its settings is ignored, like every call before the
+    /// start: at each of these moments some of the queue limits, the consent requirement and the app key of the config
+    /// are missing.
     func test_callsOfAnotherThread_countOnceTheStartHasAppliedItsSettings() {
-        let moments = ["automatic tracking flags seeded", "initializing, appKey", "device ID will be initialized", "custom URL session configuration is set"]
+        let moments = [
+            "automatic tracking flags seeded", "initializing, appKey", "device ID will be initialized",
+            "custom URL session configuration is set"
+        ]
         for (moment, requiresConsent) in moments.flatMap({ [($0, false), ($0, true)] }) {
             let label = "\(moment), consent required: \(requiresConsent)"
             cleanupState()

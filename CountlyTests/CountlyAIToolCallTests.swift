@@ -10,8 +10,8 @@
 import XCTest
 @testable import Countly
 
-/// AI observability: the events of the tool calls of a model call or of a run, and the arguments and texts that the observability
-/// level adds to them. Ports of the AI tests of the other Countly SDKs.
+/// AI observability: the events of the tool calls of a model call or of a run, and the arguments and texts that the
+/// observability level adds to them. Ports of the AI tests of the other Countly SDKs.
 class CountlyAIToolCallTests: CountlyAITestCase {
     /// Observability level 1 adds one tool event for each tool call, under the interaction.
     func test_level1_addsOneEventForEachToolCall() throws {
@@ -28,7 +28,7 @@ class CountlyAIToolCallTests: CountlyAITestCase {
         let interaction = sampleInteraction()
         interaction.tools = [first, second, third]
 
-        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+        let info = try XCTUnwrap(ai().recordInteraction(interaction))
 
         let events = try aiEvents()
         XCTAssertEqual([Self.interaction, Self.toolUsed, Self.toolUsed, Self.toolUsed], keys(events))
@@ -42,9 +42,21 @@ class CountlyAIToolCallTests: CountlyAITestCase {
             XCTAssertNotEqual(info.eventID, row["event_id"] as? String)
             XCTAssertTrue(isLowercaseUUID(row["event_id"] as? String))
         }
-        assertSegmentation(["prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders", "call_id": "call_7Qx2", "type": "function_call", "status": "success", "latency": 95], withoutEnvelope(try at(rows, 0)))
-        assertSegmentation(["prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "refund", "type": "mcp_tool_call", "status": "unknown"], withoutEnvelope(try at(rows, 1)))
-        assertSegmentation(["prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders", "call_id": "call_8", "type": "function_call", "status": "unknown"], withoutEnvelope(try at(rows, 2)))
+        assertSegmentation(
+            [
+                "prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders",
+                "call_id": "call_7Qx2", "type": "function_call", "status": "success", "latency": 95
+            ], withoutEnvelope(try at(rows, 0)))
+        assertSegmentation(
+            [
+                "prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "refund",
+                "type": "mcp_tool_call", "status": "unknown"
+            ], withoutEnvelope(try at(rows, 1)))
+        assertSegmentation(
+            [
+                "prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders",
+                "call_id": "call_8", "type": "function_call", "status": "unknown"
+            ], withoutEnvelope(try at(rows, 2)))
     }
 
     /// Calls of one tool that ran side by side keep their own ID, outcome, error and arguments, in one tool event each.
@@ -62,7 +74,7 @@ class CountlyAIToolCallTests: CountlyAITestCase {
         let interaction = CountlyAIInteraction()
         interaction.tools = [first, second]
 
-        XCTAssertNotNil(ai.recordInteraction(interaction))
+        XCTAssertNotNil(ai().recordInteraction(interaction))
 
         let events = try aiEvents()
         let rows = byKey(events, Self.toolUsed)
@@ -74,8 +86,8 @@ class CountlyAIToolCallTests: CountlyAITestCase {
         XCTAssertEqual(["A", "B"], params.map { $0["param_value"] as? String })
     }
 
-    /// Observability level 2 adds one event for each argument value, and the text previews, each cut to its cap with the
-    /// marker inside it.
+    /// Observability level 2 adds one event for each argument value, and the text previews, each cut to its cap with
+    /// the marker inside it.
     func test_level2_addsArgumentValuesAndTextPreviews() throws {
         startSDK(level: 2) { config in
             config.ai().setTextPreviewLength(12)
@@ -92,25 +104,37 @@ class CountlyAIToolCallTests: CountlyAITestCase {
         interaction.textOutput = "It ships today."
         interaction.textReasoning = "Look it up"
 
-        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+        let info = try XCTUnwrap(ai().recordInteraction(interaction))
 
         let events = try aiEvents()
-        XCTAssertEqual([Self.interaction, Self.toolUsed, Self.toolUsed, Self.parameter, Self.parameter, Self.parameter], keys(events))
+        XCTAssertEqual(
+            [Self.interaction, Self.toolUsed, Self.toolUsed, Self.parameter, Self.parameter, Self.parameter],
+            keys(events))
         assertSegmentation([
             "text_input_preview": "Where is my" + Self.marker,
             "text_input_preview_state": "truncated",
             "text_output_preview": "It ships to" + Self.marker,
             "text_output_preview_state": "truncated",
             "text_reasoning_preview": "Look it up",
-            "text_reasoning_preview_state": "complete",
+            "text_reasoning_preview_state": "complete"
         ], only(try at(byKey(events, Self.interaction), 0), "text_"))
         let params = byKey(events, Self.parameter)
-        assertSegmentation(["prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders", "call_id": "c1", "param_name": "customer_id", "param_value": "C-1042", "param_value_state": "complete"], withoutEnvelope(try at(params, 0)))
+        assertSegmentation(
+            [
+                "prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders",
+                "call_id": "c1", "param_name": "customer_id", "param_value": "C-1042", "param_value_state": "complete"
+            ], withoutEnvelope(try at(params, 0)))
         assertSegmentation([
-            "prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders", "call_id": "c1",
-            "param_name": "filters", "param_value": "{\"open\"" + Self.marker, "param_value_state": "truncated", "param_value_length": 13,
+            "prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "search_orders",
+            "call_id": "c1", "param_name": "filters", "param_value": "{\"open\"" + Self.marker,
+            "param_value_state": "truncated", "param_value_length": 13
         ], withoutEnvelope(try at(params, 1)))
-        assertSegmentation(["prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "lookup", "param_name": "input", "param_value": "plain-i" + Self.marker, "param_value_state": "truncated", "param_value_length": 11], withoutEnvelope(try at(params, 2)))
+        assertSegmentation(
+            [
+                "prompt_id": info.eventID, "parent_event_key": Self.interaction, "tool_name": "lookup",
+                "param_name": "input", "param_value": "plain-i" + Self.marker, "param_value_state": "truncated",
+                "param_value_length": 11
+            ], withoutEnvelope(try at(params, 2)))
     }
 
     /// Levels 0 and 1 send no prompt or answer text and no argument values.
@@ -120,7 +144,7 @@ class CountlyAIToolCallTests: CountlyAITestCase {
             let interaction = sampleInteraction()
             interaction.textInput = "secret prompt"
             interaction.textOutput = "secret answer"
-            XCTAssertNotNil(ai.recordInteraction(interaction))
+            XCTAssertNotNil(ai().recordInteraction(interaction))
 
             let events = try aiEvents()
             XCTAssertFalse(keys(events).contains(Self.parameter))
@@ -133,7 +157,7 @@ class CountlyAIToolCallTests: CountlyAITestCase {
     /// The tool calls of a run without a model call point at the run; observability level 0 records none.
     func test_toolCallsOfARunWithoutAModelCall_pointAtTheRun() throws {
         startSDK()
-        ai.recordToolCalls(CountlyAIToolRun(runID: "run-9", tools: [CountlyAIToolCall(name: "fetch")]))
+        ai().recordToolCalls(CountlyAIToolRun(runID: "run-9", tools: [CountlyAIToolCall(name: "fetch")]))
         XCTAssertEqual(0, try aiEvents().count)
         Countly.sharedInstance().halt(true)
 
@@ -146,7 +170,7 @@ class CountlyAIToolCallTests: CountlyAITestCase {
         run.agentName = "router"
         run.workflowName = "wf"
         run.traceID = "tr"
-        ai.recordToolCalls(run)
+        ai().recordToolCalls(run)
 
         let events = try aiEvents()
         XCTAssertEqual([Self.toolUsed], keys(events))
@@ -161,12 +185,12 @@ class CountlyAIToolCallTests: CountlyAITestCase {
             "latency": 30,
             "agent_name": "router",
             "workflow_name": "wf",
-            "trace_id": "tr",
+            "trace_id": "tr"
         ], withoutEnvelope(row))
     }
 
-    /// The error text of a tool can quote its arguments, so it is sent only at level 2, like them; the error of a model call is
-    /// sent at every level.
+    /// The error text of a tool can quote its arguments, so it is sent only at level 2, like them; the error of a model
+    /// call is sent at every level.
     func test_theErrorTextOfATool_isSentOnlyAtLevel2() throws {
         let failed = CountlyAIToolCall(name: "search_orders")
         failed.status = .error
@@ -179,8 +203,8 @@ class CountlyAIToolCallTests: CountlyAITestCase {
             interaction.status = .error
             interaction.error = "model overloaded"
 
-            XCTAssertNotNil(ai.recordInteraction(interaction))
-            ai.recordToolCalls(CountlyAIToolRun(runID: "run-9", tools: [failed]))
+            XCTAssertNotNil(ai().recordInteraction(interaction))
+            ai().recordToolCalls(CountlyAIToolRun(runID: "run-9", tools: [failed]))
 
             let events = try aiEvents()
             XCTAssertEqual("model overloaded", try at(byKey(events, Self.interaction), 0)["error"] as? String)

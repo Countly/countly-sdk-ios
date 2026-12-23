@@ -10,17 +10,23 @@
 import XCTest
 @testable import Countly
 
-/// Starts the SDK so that no request leaves the device and every event stays in the event queue, and reads the AI events
-/// from the queue as the SDK sends them.
+/// Starts the SDK so that no request leaves the device and every event stays in the event queue, and reads the AI
+/// events from the queue as the SDK sends them.
 class CountlyAITestCase: CountlyBaseTestCase {
     static let interaction = "[CLY]_llm_interaction"
     static let toolUsed = "[CLY]_llm_tool_used"
     static let parameter = "[CLY]_llm_tool_usage_parameter"
     static let feedback = "[CLY]_llm_interaction_feedback"
     static let aiKeys: Set<String> = [interaction, toolUsed, parameter, feedback]
-    static let envelope: Set<String> = ["event_id", "run_id", "schema_version", "sdk_version", "sdk_core_version", "sdk_adapter", "environment", "source", "thread_id", "tags"]
+    static let envelope: Set<String> = [
+        "event_id", "run_id", "schema_version", "sdk_version", "sdk_core_version", "sdk_adapter", "environment",
+        "source", "thread_id", "tags"
+    ]
     static let marker = "\u{2026}"
-    static let sampleCosts: [String: Any] = ["cost_input": 0.0000264, "cost_cache_read": 0.0000768, "cost_output": 0.000186, "cost_total": 0.0002892, "cost_cache_saved": 0.0000768]
+    static let sampleCosts: [String: Any] = [
+        "cost_input": 0.0000264, "cost_cache_read": 0.0000768, "cost_output": 0.000186, "cost_total": 0.0002892,
+        "cost_cache_saved": 0.0000768
+    ]
 
     override func tearDownWithError() throws {
         Countly.sharedInstance().halt(true)
@@ -28,12 +34,12 @@ class CountlyAITestCase: CountlyBaseTestCase {
     }
 
     /// The AI interface of the SDK.
-    var ai: CountlyAI {
+    func ai() -> CountlyAI {
         return Countly.sharedInstance().ai()
     }
 
-    /// Starts the SDK with manual sessions, no health check and no behavior settings request, so nothing moves the events
-    /// out of the queue and no answer changes the counters.
+    /// Starts the SDK with manual sessions, no health check and no behavior settings request, so nothing moves the
+    /// events out of the queue and no answer changes the counters.
     func startSDK(_ adjust: (CountlyConfig) -> Void = { _ in }) {
         let config = createBaseConfig()
         config.manualSessionHandling = true
@@ -100,8 +106,12 @@ class CountlyAITestCase: CountlyBaseTestCase {
     }
 
     /// The element at the index, failing the test instead of stopping the test process when there is none.
-    func at(_ rows: [[String: Any]], _ index: Int, file: StaticString = #filePath, line: UInt = #line) throws -> [String: Any] {
-        return try XCTUnwrap(rows.indices.contains(index) ? rows[index] : nil, "no element \(index) in \(rows.count)", file: file, line: line)
+    func at(
+        _ rows: [[String: Any]], _ index: Int, file: StaticString = #filePath, line: UInt = #line
+    ) throws -> [String: Any] {
+        return try XCTUnwrap(
+            rows.indices.contains(index) ? rows[index] : nil, "no element \(index) in \(rows.count)", file: file,
+            line: line)
     }
 
     /// The keys of the events, in their order.
@@ -143,7 +153,9 @@ class CountlyAITestCase: CountlyBaseTestCase {
 
     /// Asserts that the segmentation holds exactly the expected keys and values: numbers within a relative billionth,
     /// booleans as JSON booleans, dictionaries field by field.
-    func assertSegmentation(_ expected: [String: Any], _ actual: [String: Any], file: StaticString = #filePath, line: UInt = #line) {
+    func assertSegmentation(
+        _ expected: [String: Any], _ actual: [String: Any], file: StaticString = #filePath, line: UInt = #line
+    ) {
         XCTAssertEqual(expected.keys.sorted(), actual.keys.sorted(), "keys of \(actual)", file: file, line: line)
         for (key, want) in expected {
             assertValue(key, want, actual[key], file: file, line: line)
@@ -180,7 +192,9 @@ class CountlyAITestCase: CountlyBaseTestCase {
 
 extension XCTestCase {
     /// Asserts the cost fields, each within a relative billionth.
-    func assertCosts(_ expected: [String: Double], _ actual: [String: NSNumber], file: StaticString = #filePath, line: UInt = #line) {
+    func assertCosts(
+        _ expected: [String: Double], _ actual: [String: NSNumber], file: StaticString = #filePath, line: UInt = #line
+    ) {
         XCTAssertEqual(expected.keys.sorted(), actual.keys.sorted(), file: file, line: line)
         for (key, value) in expected {
             XCTAssertEqual(value, actual[key]?.doubleValue ?? -1, accuracy: value * 1e-9, key, file: file, line: line)

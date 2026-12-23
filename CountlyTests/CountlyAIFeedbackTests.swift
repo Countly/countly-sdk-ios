@@ -10,8 +10,8 @@
 import XCTest
 @testable import Countly
 
-/// AI observability: the rating event of an answer, by a feedback, by the IDs of a recorded call or by raw IDs, and what
-/// makes the SDK leave a rating out.
+/// AI observability: the rating event of an answer, by a feedback, by the IDs of a recorded call or by raw IDs, and
+/// what makes the SDK leave a rating out.
 class CountlyAIFeedbackTests: CountlyAITestCase {
 
     /// A rating names what it rates (a run, or one call of a run) and its kind: binary, score, category or other.
@@ -33,31 +33,26 @@ class CountlyAIFeedbackTests: CountlyAITestCase {
         let categorized = CountlyAIFeedback(promptID: "run-1", ratingLabel: "flagged")
         categorized.category = "harmful"
 
-        ai.recordFeedback(first)
-        ai.recordFeedback(scored)
-        ai.recordFeedback(categorized)
-        ai.recordFeedback(CountlyAIFeedback(promptID: "run-1", ratingLabel: "flagged"))
+        ai().recordFeedback(first)
+        ai().recordFeedback(scored)
+        ai().recordFeedback(categorized)
+        ai().recordFeedback(CountlyAIFeedback(promptID: "run-1", ratingLabel: "flagged"))
 
         let rows = byKey(try aiEvents(), Self.feedback)
         XCTAssertEqual(4, rows.count)
-        let links = rows.map { [$0["prompt_id"] as? String ?? "", $0["run_id"] as? String ?? "", $0["parent_event_key"] as? String ?? "", $0["rating_kind"] as? String ?? ""] }
+        let linkFields = ["prompt_id", "run_id", "parent_event_key", "rating_kind"]
+        let links = rows.map { row in linkFields.map { row[$0] as? String ?? "" } }
         XCTAssertEqual([
             ["run-1", "run-1", "run", "binary"],
             ["gen-2", "run-1", Self.interaction, "score"],
             ["run-1", "run-1", "run", "category"],
-            ["run-1", "run-1", "run", "other"],
+            ["run-1", "run-1", "run", "other"]
         ], links)
         let envelope = try at(rows, 0).filter { Self.envelope.contains($0.key) && $0.key != "event_id" }
         assertSegmentation([
-            "run_id": "run-1",
-            "schema_version": 2,
-            "sdk_version": TestUtils.SDK_VERSION,
-            "sdk_core_version": TestUtils.SDK_VERSION,
-            "sdk_adapter": "manual",
-            "environment": "staging",
-            "source": "api",
-            "thread_id": "th-1",
-            "tags": "team\u{ff0c}support,beta",
+            "run_id": "run-1", "schema_version": 2, "sdk_version": TestUtils.SDK_VERSION,
+            "sdk_core_version": TestUtils.SDK_VERSION, "sdk_adapter": "manual", "environment": "staging",
+            "source": "api", "thread_id": "th-1", "tags": "team\u{ff0c}support,beta"
         ], envelope)
         XCTAssertTrue(isLowercaseUUID(try at(rows, 0)["event_id"] as? String))
         assertSegmentation([
@@ -69,20 +64,20 @@ class CountlyAIFeedbackTests: CountlyAITestCase {
             "comment": "Wrong order",
             "model": "gpt-4o",
             "provider": "openai",
-            "agent_name": "support-agent",
+            "agent_name": "support-agent"
         ], withoutEnvelope(try at(rows, 0)))
         XCTAssertEqual(0.8, try at(rows, 1)["score"] as? Double)
     }
 
-    /// Rating by the IDs of a recorded call rates its run and names the model, provider and conversation of the call; a model
-    /// or provider that was not known is left out.
+    /// Rating by the IDs of a recorded call rates its run and names the model, provider and conversation of the call; a
+    /// model or provider that was not known is left out.
     func test_feedbackByPromptInfo_ratesTheRunOfTheCall() throws {
         startSDK()
-        let info = try XCTUnwrap(ai.recordInteraction(sampleInteraction()))
-        let unknown = try XCTUnwrap(ai.recordInteraction(CountlyAIInteraction()))
+        let info = try XCTUnwrap(ai().recordInteraction(sampleInteraction()))
+        let unknown = try XCTUnwrap(ai().recordInteraction(CountlyAIInteraction()))
 
-        ai.recordFeedback(info, rating: .thumbsUp)
-        ai.recordFeedback(unknown, rating: .thumbsDown)
+        ai().recordFeedback(info, rating: .thumbsUp)
+        ai().recordFeedback(unknown, rating: .thumbsDown)
 
         let rows = byKey(try aiEvents(), Self.feedback)
         XCTAssertEqual(2, rows.count)
@@ -94,24 +89,32 @@ class CountlyAIFeedbackTests: CountlyAITestCase {
             "rating": "thumbs_up",
             "rating_kind": "binary",
             "model": "gpt-4o-mini-2024-07-18",
-            "provider": "openai",
+            "provider": "openai"
         ], withoutEnvelope(try at(rows, 0)))
         XCTAssertNil(try at(rows, 1)["thread_id"])
-        assertSegmentation(["prompt_id": unknown.runID, "parent_event_key": "run", "rating": "thumbs_down", "rating_kind": "binary"], withoutEnvelope(try at(rows, 1)))
+        assertSegmentation(
+            ["prompt_id": unknown.runID, "parent_event_key": "run", "rating": "thumbs_down", "rating_kind": "binary"],
+            withoutEnvelope(try at(rows, 1)))
     }
 
     /// Rating by the IDs a backend returned: an event ID with its run rates one call, a run ID alone rates the run.
     func test_feedbackByRawIDs_ratesACallOrARun() throws {
         startSDK()
 
-        ai.recordFeedback(promptID: "evt-1", runID: "run-1", rating: .thumbsDown)
-        ai.recordFeedback(promptID: "run-2", runID: nil, rating: .thumbsUp)
+        ai().recordFeedback(promptID: "evt-1", runID: "run-1", rating: .thumbsDown)
+        ai().recordFeedback(promptID: "run-2", runID: nil, rating: .thumbsUp)
 
         let rows = byKey(try aiEvents(), Self.feedback)
         XCTAssertEqual(2, rows.count)
-        assertSegmentation(["prompt_id": "evt-1", "parent_event_key": Self.interaction, "rating": "thumbs_down", "rating_kind": "binary"], withoutEnvelope(try at(rows, 0)))
+        assertSegmentation(
+            [
+                "prompt_id": "evt-1", "parent_event_key": Self.interaction, "rating": "thumbs_down",
+                "rating_kind": "binary"
+            ], withoutEnvelope(try at(rows, 0)))
         XCTAssertEqual("run-1", try at(rows, 0)["run_id"] as? String)
-        assertSegmentation(["prompt_id": "run-2", "parent_event_key": "run", "rating": "thumbs_up", "rating_kind": "binary"], withoutEnvelope(try at(rows, 1)))
+        assertSegmentation(
+            ["prompt_id": "run-2", "parent_event_key": "run", "rating": "thumbs_up", "rating_kind": "binary"],
+            withoutEnvelope(try at(rows, 1)))
         XCTAssertEqual("run-2", try at(rows, 1)["run_id"] as? String)
     }
 
@@ -122,12 +125,12 @@ class CountlyAIFeedbackTests: CountlyAITestCase {
             config.consents = [.viewTracking, .crashReporting]
         }
 
-        ai.recordFeedback(CountlyAIFeedback(promptID: "run-1", rating: .thumbsUp))
-        ai.recordFeedback(promptID: "run-1", runID: nil, rating: .thumbsUp)
+        ai().recordFeedback(CountlyAIFeedback(promptID: "run-1", rating: .thumbsUp))
+        ai().recordFeedback(promptID: "run-1", runID: nil, rating: .thumbsUp)
         XCTAssertEqual(0, try aiEvents().count)
 
         Countly.sharedInstance().giveConsent(forFeatures: [.events])
-        ai.recordFeedback(promptID: "run-1", runID: nil, rating: .thumbsUp)
+        ai().recordFeedback(promptID: "run-1", runID: nil, rating: .thumbsUp)
         XCTAssertEqual([Self.feedback], keys(try aiEvents()))
     }
 
@@ -139,11 +142,11 @@ class CountlyAIFeedbackTests: CountlyAITestCase {
 
         module.recordFeedback(nil as CountlyAIFeedback?, method: "recordFeedback")
         module.recordFeedback(nil as CountlyAIPromptInfo?, rating: .thumbsUp, method: "recordFeedback")
-        ai.recordFeedback(CountlyAIFeedback(promptID: "", rating: .thumbsUp))
-        ai.recordFeedback(CountlyAIFeedback(promptID: "run-1", rating: CLYAIRating(rawValue: 7)!))
-        ai.recordFeedback(CountlyAIFeedback(promptID: "run-1", ratingLabel: " "))
-        ai.recordFeedback(promptID: " ", runID: nil, rating: .thumbsUp)
-        ai.recordFeedback(promptID: "run-1", runID: nil, rating: CLYAIRating(rawValue: -1)!)
+        ai().recordFeedback(CountlyAIFeedback(promptID: "", rating: .thumbsUp))
+        ai().recordFeedback(CountlyAIFeedback(promptID: "run-1", rating: CLYAIRating(rawValue: 7)!))
+        ai().recordFeedback(CountlyAIFeedback(promptID: "run-1", ratingLabel: " "))
+        ai().recordFeedback(promptID: " ", runID: nil, rating: .thumbsUp)
+        ai().recordFeedback(promptID: "run-1", runID: nil, rating: CLYAIRating(rawValue: -1)!)
 
         XCTAssertEqual(0, try aiEvents().count)
         XCTAssertEqual(w700 + 7, code("w700"))
@@ -156,7 +159,7 @@ class CountlyAIFeedbackTests: CountlyAITestCase {
         let feedback = CountlyAIFeedback(promptID: "run-1", rating: .thumbsUp)
         feedback.score = NSNumber(value: Double.nan)
 
-        ai.recordFeedback(feedback)
+        ai().recordFeedback(feedback)
 
         let row = try at(byKey(try aiEvents(), Self.feedback), 0)
         XCTAssertEqual("binary", row["rating_kind"] as? String)
@@ -171,8 +174,8 @@ class CountlyAIFeedbackTests: CountlyAITestCase {
         }
         let w505 = code("w505")
 
-        ai.recordFeedback(promptID: "run-1", runID: nil, rating: .thumbsUp)
-        ai.recordFeedback(CountlyAIFeedback(promptID: "run-1", ratingLabel: "flagged"))
+        ai().recordFeedback(promptID: "run-1", runID: nil, rating: .thumbsUp)
+        ai().recordFeedback(CountlyAIFeedback(promptID: "run-1", ratingLabel: "flagged"))
 
         XCTAssertEqual(0, try queuedEvents().count)
         XCTAssertEqual(w505 + 2, code("w505"))

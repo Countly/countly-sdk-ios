@@ -8,9 +8,9 @@ import Countly
 //
 import XCTest
 
-/// Runs a call on another thread when the start of the SDK logs a line with the text for the first time, and holds the start
-/// until the call is back, so the call lands at that moment in every run. Start the SDK on the main thread, with the debug
-/// log on and this as the logger delegate.
+/// Runs a call on another thread when the start of the SDK logs a line with the text for the first time, and holds the
+/// start until the call is back, so the call lands at that moment in every run. Start the SDK on the main thread, with
+/// the debug log on and this as the logger delegate.
 final class CallWhileStarting: NSObject, CountlyLoggerDelegate {
     private let text: String
     private let call: () -> Void

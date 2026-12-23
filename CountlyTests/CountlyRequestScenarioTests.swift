@@ -97,7 +97,8 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
     }
 
     func testAI() throws {
-        try assertRequests("ai", adjust: { $0.ai().setObservabilityLevel(2) }) { countly, _ in
+        let level2: (CountlyConfig) -> Void = { $0.ai().setObservabilityLevel(2) }
+        try assertRequests("ai", adjust: level2) { countly, _ in
             let search = CountlyAIToolCall(name: "search_orders")
             search.callID = "call-1"
             search.arguments = ["customer_id": "C-1042"]
@@ -346,7 +347,8 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
             return events.map { event -> [String: Any] in
                 let fields = (event["key"] as? String) == "[CLY]_view" ? maskedEventFields.union(["dur"]) : maskedEventFields
                 var copy = masked(event, fields)
-                if (event["key"] as? String)?.hasPrefix("[CLY]_llm_") == true, let segmentation = event["segmentation"] as? [String: Any] {
+                let isAI = (event["key"] as? String)?.hasPrefix("[CLY]_llm_") == true
+                if isAI, let segmentation = event["segmentation"] as? [String: Any] {
                     copy["segmentation"] = maskedAI(segmentation)
                 }
                 return copy
@@ -358,11 +360,12 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
         return parsed
     }
 
-    /// The segmentation of an AI event with the values that change from run to run masked: the generated event IDs, a prompt
-    /// ID that is one of them, and the SDK versions.
+    /// The segmentation of an AI event with the values that change from run to run masked: the generated event IDs, a
+    /// prompt ID that is one of them, and the SDK versions.
     private static func maskedAI(_ segmentation: [String: Any]) -> [String: Any] {
         var copy = masked(segmentation, maskedAISegmentation)
-        if let promptID = segmentation["prompt_id"] as? String, promptID.range(of: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", options: .regularExpression) != nil {
+        let uuid = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        if (segmentation["prompt_id"] as? String)?.range(of: uuid, options: .regularExpression) != nil {
             copy["prompt_id"] = mask
         }
         return copy

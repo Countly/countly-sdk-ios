@@ -10,15 +10,15 @@
 import XCTest
 @testable import Countly
 
-/// AI observability: the AI events of a model call, field for field: the names, the usage, the cost and the settings of the
-/// request. Ports of the AI tests of the other Countly SDKs.
+/// AI observability: the AI events of a model call, field for field: the names, the usage, the cost and the settings of
+/// the request. Ports of the AI tests of the other Countly SDKs.
 class CountlyAITests: CountlyAITestCase {
-    /// A model call becomes one interaction event that carries the contract fields: the envelope, the normalized names, the
-    /// split usage and the disjoint cost parts, and nothing that was not measured.
+    /// A model call becomes one interaction event that carries the contract fields: the envelope, the normalized names,
+    /// the split usage and the disjoint cost parts, and nothing that was not measured.
     func test_modelCall_becomesOneInteractionEventWithTheContractFields() throws {
         startSDK { $0.ai().setSource("chat") }
 
-        let info = try XCTUnwrap(ai.recordInteraction(sampleInteraction()))
+        let info = try XCTUnwrap(ai().recordInteraction(sampleInteraction()))
 
         let events = try aiEvents()
         XCTAssertEqual([Self.interaction], keys(events))
@@ -36,15 +36,9 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual("support-chat-91c2", info.threadID)
 
         var expected: [String: Any] = [
-            "event_id": info.eventID,
-            "run_id": info.runID,
-            "schema_version": 2,
-            "sdk_version": TestUtils.SDK_VERSION,
-            "sdk_core_version": TestUtils.SDK_VERSION,
-            "sdk_adapter": "manual",
-            "environment": "production",
-            "source": "chat",
-            "thread_id": "support-chat-91c2",
+            "event_id": info.eventID, "run_id": info.runID, "schema_version": 2,
+            "sdk_version": TestUtils.SDK_VERSION, "sdk_core_version": TestUtils.SDK_VERSION, "sdk_adapter": "manual",
+            "environment": "production", "source": "chat", "thread_id": "support-chat-91c2",
             "prompt_id": info.eventID,
             "parent_event_key": Self.interaction,
             "generation_index": 0,
@@ -65,7 +59,7 @@ class CountlyAITests: CountlyAITestCase {
             "usage_output": 310,
             "usage_total": 1510,
             "tools_requested": "search_orders",
-            "tool_request_count": 1,
+            "tool_request_count": 1
         ]
         expected.merge(Self.sampleCosts) { $1 }
         assertSegmentation(expected, segmentation)
@@ -73,8 +67,8 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertNil(event["peid"])
     }
 
-    /// Each attempt is a call of its own, so recording the same values again adds a second event. An attempt the app stopped
-    /// is incomplete, without an error.
+    /// Each attempt is a call of its own, so recording the same values again adds a second event. An attempt the app
+    /// stopped is incomplete, without an error.
     func test_eachAttempt_isACallOfItsOwn() throws {
         startSDK()
         let attempt = CountlyAIInteraction()
@@ -82,7 +76,7 @@ class CountlyAITests: CountlyAITestCase {
         attempt.runID = "run-1"
         attempt.status = .incomplete
 
-        let infos = try (0..<2).map { _ in try XCTUnwrap(ai.recordInteraction(attempt)) }
+        let infos = try (0..<2).map { _ in try XCTUnwrap(ai().recordInteraction(attempt)) }
 
         let rows = byKey(try aiEvents(), Self.interaction)
         XCTAssertEqual(infos.map { $0.eventID }, rows.map { $0["event_id"] as? String })
@@ -97,7 +91,7 @@ class CountlyAITests: CountlyAITestCase {
         let interaction = CountlyAIInteraction()
         interaction.model = "gpt-4o"
 
-        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+        let info = try XCTUnwrap(ai().recordInteraction(interaction))
 
         assertSegmentation([
             "prompt_id": info.eventID,
@@ -109,13 +103,14 @@ class CountlyAITests: CountlyAITestCase {
             "status": "unknown",
             "finish_reason": "not_reported",
             "usage_state": "not_reported",
-            "cost_priced": "no_usage",
+            "cost_priced": "no_usage"
         ], withoutEnvelope(try at(byKey(try aiEvents(), Self.interaction), 0)))
         XCTAssertEqual(CLYAIStatus.unknown, info.status)
         XCTAssertNil(info.threadID)
     }
 
-    /// A model without a price sends no cost; a price of the developer fills it in, for its own model and over the table.
+    /// A model without a price sends no cost; a price of the developer fills it in, for its own model and over the
+    /// table.
     func test_modelWithoutPrice_sendsNoCost_andADeveloperPriceFillsIt() throws {
         startSDK { config in
             let acme = CountlyAIModelPrice()
@@ -131,7 +126,7 @@ class CountlyAITests: CountlyAITestCase {
             let interaction = CountlyAIInteraction()
             interaction.model = model
             interaction.usage = CountlyAIUsage(input: 1000, output: 500)
-            XCTAssertNotNil(ai.recordInteraction(interaction))
+            XCTAssertNotNil(ai().recordInteraction(interaction))
         }
 
         let rows = byKey(try aiEvents(), Self.interaction)
@@ -143,8 +138,8 @@ class CountlyAITests: CountlyAITestCase {
         assertSegmentation(["cost_input": 0.002, "cost_output": 0.005, "cost_total": 0.007], costs(try at(rows, 2)))
     }
 
-    /// Provider IDs, finish reasons, endpoint kinds and request settings are normalized; a provider name that was reduced is
-    /// kept in the provider metadata, and a metadata value that is not JSON is left out with a log code.
+    /// Provider IDs, finish reasons, endpoint kinds and request settings are normalized; a provider name that was
+    /// reduced is kept in the provider metadata, and a metadata value that is not JSON is left out with a log code.
     func test_providerIDsReasonsHostsAndRequestSettings_areNormalized() throws {
         startSDK()
         let w206 = code("w206")
@@ -178,40 +173,22 @@ class CountlyAITests: CountlyAITestCase {
         interaction.requestConfig = request
         interaction.providerMetadata = ["system_fingerprint": "fp_1", "bad": NSObject()]
 
-        let info = try XCTUnwrap(ai.recordInteraction(interaction))
+        let info = try XCTUnwrap(ai().recordInteraction(interaction))
 
         assertSegmentation([
-            "prompt_id": info.eventID,
-            "parent_event_key": Self.interaction,
-            "generation_index": 2,
-            "parent_prompt_id": "run-0",
-            "model": "llama-3.1-8b",
-            "provider": "meta",
-            "api_host_type": "local_infra",
-            "status": "incomplete",
-            "finish_reason": "other",
-            "finish_reason_raw": "pause_turn",
-            "usage_state": "not_reported",
-            "cost_priced": "no_usage",
+            "prompt_id": info.eventID, "parent_event_key": Self.interaction,
+            "generation_index": 2, "parent_prompt_id": "run-0",
+            "model": "llama-3.1-8b", "provider": "meta", "api_host_type": "local_infra",
+            "status": "incomplete", "finish_reason": "other", "finish_reason_raw": "pause_turn",
+            "usage_state": "not_reported", "cost_priced": "no_usage",
             "provider_metadata": ["system_fingerprint": "fp_1", "provider_id": "Meta.Local"],
-            "latency_total": 1200,
-            "run_latency_total": 5000,
-            "agent_name": "support-agent",
-            "workflow_name": "refunds",
-            "step_count": 3,
-            "trace_id": "t-1",
-            "span_id": "s-1",
-            "parent_span_id": "p-1",
-            "response_id": "resp-1",
-            "response_model": "llama-3.1-8b-q4",
-            "model_requested": "llama3",
-            "config_temperature": 0.2,
-            "config_top_p": 0.9,
-            "config_max_tokens": 256,
-            "config_frequency_penalty": -0.5,
-            "config_presence_penalty": 0,
-            "config_stream": true,
-            "error": "stream stopped",
+            "latency_total": 1200, "run_latency_total": 5000,
+            "agent_name": "support-agent", "workflow_name": "refunds", "step_count": 3,
+            "trace_id": "t-1", "span_id": "s-1", "parent_span_id": "p-1",
+            "response_id": "resp-1", "response_model": "llama-3.1-8b-q4", "model_requested": "llama3",
+            "config_temperature": 0.2, "config_top_p": 0.9, "config_max_tokens": 256,
+            "config_frequency_penalty": -0.5, "config_presence_penalty": 0, "config_stream": true,
+            "error": "stream stopped"
         ], withoutEnvelope(try at(byKey(try aiEvents(), Self.interaction), 0)))
         XCTAssertEqual(w206 + 1, code("w206"))
         XCTAssertEqual(CLYAIStatus.incomplete, info.status)
@@ -228,7 +205,7 @@ class CountlyAITests: CountlyAITestCase {
         usage.cacheRead = 150
         interaction.usage = usage
 
-        XCTAssertNotNil(ai.recordInteraction(interaction))
+        XCTAssertNotNil(ai().recordInteraction(interaction))
 
         let segmentation = try at(byKey(try aiEvents(), Self.interaction), 0)
         XCTAssertEqual(100, segmentation["usage_cache_read"] as? Int)
@@ -236,8 +213,8 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual(w700 + 1, code("w700"))
     }
 
-    /// The run ID provider names the run of a call without one, an empty answer gives a generated ID, and the prompt callback
-    /// gets the IDs of each recorded call.
+    /// The run ID provider names the run of a call without one, an empty answer gives a generated ID, and the prompt
+    /// callback gets the IDs of each recorded call.
     func test_runIDProviderAndPromptCallback() throws {
         var answers: [String?] = ["turn-7", nil, "  "]
         var seen: [CountlyAIPromptInfo] = []
@@ -248,11 +225,11 @@ class CountlyAITests: CountlyAITestCase {
 
         var infos: [CountlyAIPromptInfo] = []
         for _ in 0..<3 {
-            infos.append(try XCTUnwrap(ai.recordInteraction(sampleInteraction())))
+            infos.append(try XCTUnwrap(ai().recordInteraction(sampleInteraction())))
         }
         let given = sampleInteraction()
         given.runID = "given-run"
-        infos.append(try XCTUnwrap(ai.recordInteraction(given)))
+        infos.append(try XCTUnwrap(ai().recordInteraction(given)))
 
         XCTAssertEqual("turn-7", infos[0].runID)
         XCTAssertTrue(isLowercaseUUID(infos[1].runID))
@@ -261,6 +238,7 @@ class CountlyAITests: CountlyAITestCase {
         XCTAssertEqual("given-run", infos[3].runID)
         XCTAssertTrue(answers.isEmpty)
         XCTAssertEqual(infos, seen)
-        XCTAssertEqual(infos.map { $0.runID }, byKey(try aiEvents(), Self.interaction).map { $0["run_id"] as? String ?? "" })
+        XCTAssertEqual(
+            infos.map { $0.runID }, byKey(try aiEvents(), Self.interaction).map { $0["run_id"] as? String ?? "" })
     }
 }

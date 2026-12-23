@@ -590,14 +590,17 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
         let nan = NSNumber(value: Double.nan)
 
-        Countly.user().custom = ["plain": "1", "ratio": nan, "when": Date(), "nested": ["a": 1, "b": nan]] as NSDictionary
+        Countly.user().custom =
+            ["plain": "1", "ratio": nan, "when": Date(), "nested": ["a": 1, "b": nan]] as NSDictionary
         Countly.user().setProperties(["key": "2", "nan": nan, "list": [nan, "x"]])
         Countly.user().max("top", value: NSNumber(value: Double.infinity))
         Countly.user().push("tags", values: ["vip", nan])
         Countly.user().save()
 
         let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&user_details=") })
-        XCTAssertEqual(["custom": ["plain": "1", "nested": ["a": 1], "key": "2", "list": ["x"], "tags": ["$push": ["vip"]]]] as NSDictionary,
+        XCTAssertEqual(
+            ["custom": ["plain": "1", "nested": ["a": 1], "key": "2", "list": ["x"], "tags": ["$push": ["vip"]]]]
+                as NSDictionary,
                        TestUtils.parseQueryString(request)["user_details"] as? NSDictionary)
     }
 
