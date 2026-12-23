@@ -267,6 +267,313 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         return exception.callStackSymbols.joined(separator: "\n")
     }
 
+    // MARK: - stack trace limits
+
+    /// Lines named after their position, each `length` characters long, such as "line_7xxx".
+    private func stackTraceLines(_ count: Int, length: Int = 10) -> [String] {
+        (0..<count).map { index in
+            let name = "line_\(index)"
+            return name + String(repeating: "x", count: max(0, length - name.count))
+        }
+    }
+
+    /// Starts the SDK as startWithEveryRequestFailing does, after the given change to the configuration, with the health
+    /// check marked as sent. Clears the log codes counted before the start, and unless told otherwise, those of the start too.
+    @discardableResult
+    private func startForStackTraceLimits(clearingLogCodes: Bool = true, _ configure: (CountlyConfig) -> Void = { _ in }) -> CountlyConfig {
+        let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
+        tracker.setValue(true, forKey: "healthCheckSent")
+        tracker.clearAndSave()
+        tracker.hcQueue.sync {}
+        let config = startWithEveryRequestFailing(configure)
+        if clearingLogCodes {
+            tracker.clearAndSave()
+            tracker.hcQueue.sync {}
+        }
+        return config
+    }
+
+    /// The crash report queued for the exception with the given name.
+    private func queuedCrash(named name: String) throws -> [String: Any] {
+        let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains(name) }, "the crash report is queued")
+        return try XCTUnwrap(TestUtils.parseQueryString(request)["crash"] as? [String: Any])
+    }
+
+    /// How many times the health tracker counted the given log code.
+    private func loggedCount(_ code: String) -> Int {
+        let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
+        return tracker.hcQueue.sync { (tracker.logCodes[code] as? NSNumber)?.intValue ?? 0 }
+    }
+
+    /// Records a handled exception with the given stack trace.
+    private func recordException(_ name: String, stackTrace: [String]) {
+        let exception = NSException(name: NSExceptionName(rawValue: name), reason: "\(name) reason")
+        Countly.sharedInstance().record(exception, isFatal: false, stackTrace: stackTrace, segmentation: nil)
+    }
+
+    /**
+     * <pre>
+     * A stack trace with more lines than the default limit of 30 keeps its first 30.
+     *
+     * 1- Start with the default limits and record an exception with 40 short lines
+     * 2- Verify the sent stack trace is exactly the first 30 lines, and w205 is counted once
+     * </pre>
+     */
+    func test_stackTraceLimits_tooManyLines_keepsTheFirstThirty() throws {
+        startForStackTraceLimits()
+        let lines = stackTraceLines(40)
+
+        recordException("too_many_lines", stackTrace: lines)
+
+        let crash = try queuedCrash(named: "too_many_lines")
+        XCTAssertEqual(lines.prefix(30).joined(separator: "\n"), crash["_error"] as? String)
+        XCTAssertEqual(1, loggedCount("w205"))
+    }
+
+    /**
+     * <pre>
+     * A line longer than the default limit of 200 characters is cut to 200.
+     *
+     * 1- Start with the default limits and record an exception whose second line is 250 characters long
+     * 2- Verify that line is sent cut to its first 200 characters, the others as they were, and w205 is counted once
+     * </pre>
+     */
+    func test_stackTraceLimits_tooLongLine_isCutToTwoHundred() throws {
+        startForStackTraceLimits()
+        let longLine = String(repeating: "a", count: 250)
+
+        recordException("too_long_line", stackTrace: ["first", longLine, "third"])
+
+        let crash = try queuedCrash(named: "too_long_line")
+        XCTAssertEqual("first\n" + String(repeating: "a", count: 200) + "\nthird", crash["_error"] as? String)
+        XCTAssertEqual(1, loggedCount("w205"))
+    }
+
+    /**
+     * <pre>
+     * A line is never cut inside a character made of two UTF-16 units, so the report stays valid JSON.
+     *
+     * 1- Start with a line length limit of 5 and record a line whose fifth and sixth units are one emoji
+     * 2- Verify the line is sent as its first four characters
+     * </pre>
+     */
+    func test_stackTraceLimits_lineCut_keepsWholeCharacters() throws {
+        startForStackTraceLimits { $0.sdkInternalLimits().setMaxStackTraceLineLength(5) }
+
+        recordException("whole_characters", stackTrace: ["abcd😀ef"])
+
+        let crash = try queuedCrash(named: "whole_characters")
+        XCTAssertEqual("abcd", crash["_error"] as? String)
+    }
+
+    /**
+     * <pre>
+     * A stack trace longer than 20,000 characters in total is cut to 20,000, also within raised line limits.
+     *
+     * 1- Start with limits of 1000 lines and 1000 characters, record 50 lines of 500 characters (25,049 in total)
+     * 2- Verify the sent stack trace is the first 20,000 characters of the joined lines
+     * </pre>
+     */
+    func test_stackTraceLimits_overTwentyThousandCharacters_isCutTo20000() throws {
+        startForStackTraceLimits { config in
+            config.sdkInternalLimits().setMaxStackTraceLinesPerThread(1000)
+            config.sdkInternalLimits().setMaxStackTraceLineLength(1000)
+        }
+        let lines = stackTraceLines(50, length: 500)
+
+        recordException("over_total", stackTrace: lines)
+
+        let crash = try queuedCrash(named: "over_total")
+        XCTAssertEqual(String(lines.joined(separator: "\n").prefix(20000)), crash["_error"] as? String)
+        XCTAssertEqual(1, loggedCount("w205"))
+    }
+
+    /**
+     * <pre>
+     * recordError applies the limits given in the configuration to its own stack trace.
+     *
+     * 1- Start with limits of 3 lines and 4 characters, record an error with 5 lines of 10 characters
+     * 2- Verify the sent stack trace is the first 3 lines, each cut to 4 characters
+     * </pre>
+     */
+    func test_stackTraceLimits_recordError_appliesTheConfiguredLimits() throws {
+        startForStackTraceLimits { config in
+            config.sdkInternalLimits().setMaxStackTraceLinesPerThread(3)
+            config.sdkInternalLimits().setMaxStackTraceLineLength(4)
+        }
+
+        Countly.sharedInstance().recordError("error_with_trace", isFatal: false, stackTrace: stackTraceLines(5), segmentation: nil)
+
+        let crash = try queuedCrash(named: "error_with_trace")
+        XCTAssertEqual("line\nline\nline", crash["_error"] as? String)
+        XCTAssertEqual(1, loggedCount("w205"))
+    }
+
+    /**
+     * <pre>
+     * A stack trace within the limits is sent as it is, and nothing is counted.
+     *
+     * 1- Start with the default limits and record an exception with 30 lines of 200 characters
+     * 2- Verify the stack trace is sent unchanged, without _ob, and w205 is not counted
+     * </pre>
+     */
+    func test_stackTraceLimits_withinTheLimits_staysAsItIs() throws {
+        startForStackTraceLimits()
+        let lines = stackTraceLines(30, length: 200)
+
+        recordException("within_limits", stackTrace: lines)
+
+        let crash = try queuedCrash(named: "within_limits")
+        XCTAssertEqual(lines.joined(separator: "\n"), crash["_error"] as? String)
+        XCTAssertNil(crash["_ob"])
+        XCTAssertEqual(0, loggedCount("w205"))
+    }
+
+    /**
+     * <pre>
+     * The crash filter sees the stack trace already limited, and a stack trace cut by the limits alone does not count as
+     * changed by the filter.
+     *
+     * 1- Start with a crash filter that keeps every crash and records the stack trace it was given
+     * 2- Record an exception with 40 lines
+     * 3- Verify the filter got the first 30 lines, the same 30 are sent, there is no _ob, and w205 is counted once
+     * </pre>
+     */
+    func test_stackTraceLimits_filterSeesTheLimitedTrace_andObStaysUnset() throws {
+        var seenByFilter: String?
+        startForStackTraceLimits { config in
+            config.crashes().crashFilterCallback = { crash in
+                seenByFilter = crash?.stackTrace
+                return false
+            }
+        }
+        let lines = stackTraceLines(40)
+
+        recordException("filter_sees_limited", stackTrace: lines)
+
+        let expected = lines.prefix(30).joined(separator: "\n")
+        XCTAssertEqual(expected, seenByFilter)
+        let crash = try queuedCrash(named: "filter_sees_limited")
+        XCTAssertEqual(expected, crash["_error"] as? String)
+        XCTAssertNil(crash["_ob"])
+        XCTAssertEqual(1, loggedCount("w205"))
+    }
+
+    /**
+     * <pre>
+     * The regular expression crash filter still matches the whole stack trace, also the lines the limits leave out.
+     *
+     * 1- Start with a crash filter regular expression that matches only the 36th line
+     * 2- Record an exception with 40 lines, then one with 3 lines
+     * 3- Verify only the second crash is queued
+     * </pre>
+     */
+    func test_stackTraceLimits_regexFilter_matchesTheWholeTrace() throws {
+        let filter = try NSRegularExpression(pattern: "line_35x")
+        startForStackTraceLimits { $0.crashFilter = filter }
+
+        recordException("regex_dropped", stackTrace: stackTraceLines(40))
+        recordException("regex_kept", stackTrace: stackTraceLines(3))
+
+        XCTAssertFalse(TestUtils.getCurrentRQ()?.contains { $0.contains("regex_dropped") } ?? true)
+        XCTAssertNoThrow(try queuedCrash(named: "regex_kept"))
+    }
+
+    /**
+     * <pre>
+     * A longer stack trace that the crash filter sets is limited again before it is sent.
+     *
+     * 1- Start with a crash filter that replaces the stack trace with 40 lines of 250 characters
+     * 2- Record an exception with a short stack trace
+     * 3- Verify the sent stack trace is the first 30 of those lines, each cut to 200 characters, _ob marks only the
+     *    stack trace as changed (16), and w205 is counted once
+     * </pre>
+     */
+    func test_stackTraceLimits_longerTraceFromTheFilter_isLimitedAgain() throws {
+        let longer = stackTraceLines(40, length: 250)
+        startForStackTraceLimits { config in
+            config.crashes().crashFilterCallback = { crash in
+                crash?.stackTrace = longer.joined(separator: "\n")
+                return false
+            }
+        }
+
+        recordException("filter_sets_longer", stackTrace: ["short"])
+
+        let crash = try queuedCrash(named: "filter_sets_longer")
+        let expected = longer.prefix(30).map { String($0.prefix(200)) }.joined(separator: "\n")
+        XCTAssertEqual(expected, crash["_error"] as? String)
+        XCTAssertEqual(16, (crash["_ob"] as? NSNumber)?.intValue)
+        XCTAssertEqual(1, loggedCount("w205"))
+    }
+
+    /**
+     * <pre>
+     * Limits from SDK behavior settings apply to the crashes recorded after them.
+     *
+     * 1- Start with the default limits, then receive behavior settings with 2 lines per thread and 6 characters per line
+     * 2- Record an exception with 5 lines of 10 characters
+     * 3- Verify the sent stack trace is the first 2 lines, each cut to 6 characters
+     * </pre>
+     */
+    func test_stackTraceLimits_fromBehaviorSettings_apply() throws {
+        let config = startForStackTraceLimits()
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().limitTraceLines(2).limitTraceLength(6), to: config)
+
+        recordException("behavior_settings_limits", stackTrace: stackTraceLines(5))
+
+        let crash = try queuedCrash(named: "behavior_settings_limits")
+        XCTAssertEqual("line_0\nline_1", crash["_error"] as? String)
+    }
+
+    /**
+     * <pre>
+     * Limits of 0 fall back to the defaults of 30 lines and 200 characters, as the other limits do.
+     *
+     * 1- Start with both stack trace limits set to 0
+     * 2- Verify the configuration holds 30 and 200 again, and w121 is counted for each
+     * 3- Record an exception with 40 lines of 250 characters and verify 30 lines of 200 characters are sent
+     * </pre>
+     */
+    func test_stackTraceLimits_zero_fallsBackToTheDefaults() throws {
+        let config = startForStackTraceLimits(clearingLogCodes: false) { config in
+            config.sdkInternalLimits().setMaxStackTraceLinesPerThread(0)
+            config.sdkInternalLimits().setMaxStackTraceLineLength(0)
+        }
+
+        XCTAssertEqual(2, loggedCount("w121"))
+        XCTAssertEqual(30, config.sdkInternalLimits().getMaxStackTraceLinesPerThread())
+        XCTAssertEqual(200, config.sdkInternalLimits().getMaxStackTraceLineLength())
+
+        let lines = stackTraceLines(40, length: 250)
+        recordException("zero_limits", stackTrace: lines)
+
+        let crash = try queuedCrash(named: "zero_limits")
+        XCTAssertEqual(lines.prefix(30).map { String($0.prefix(200)) }.joined(separator: "\n"), crash["_error"] as? String)
+    }
+
+    /**
+     * <pre>
+     * The binary images sent with a crash come from the stack trace lines that are sent.
+     *
+     * 1- Start with a limit of 1 line and record an exception with this thread's call stack
+     * 2- Verify the binary images hold only the image of the first line
+     * </pre>
+     */
+    func test_stackTraceLimits_binaryImages_comeFromTheSentLines() throws {
+        startForStackTraceLimits { $0.sdkInternalLimits().setMaxStackTraceLinesPerThread(1) }
+        let callStack = Thread.callStackSymbols
+        let imageName = { (line: String) in String(line.dropFirst(4).prefix(35)).trimmingCharacters(in: .whitespaces) }
+        let firstImage = imageName(try XCTUnwrap(callStack.first))
+        XCTAssertGreaterThan(Set(callStack.map(imageName)).count, 1, "the call stack spans more than one image")
+
+        recordException("binary_images", stackTrace: callStack)
+
+        let crash = try queuedCrash(named: "binary_images")
+        let images = try XCTUnwrap(crash["_binary_images"] as? [String: Any])
+        XCTAssertEqual([firstImage], Array(images.keys))
+    }
+
     // MARK: - handing crashes on to the handlers the SDK replaced
 
     #if !os(watchOS)
@@ -481,18 +788,20 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         XCTAssertEqual(appSignalAddress, liveSignalHandler(SIGFPE), "the app's handler is live again")
     }
 
-    /// Starts the SDK with crash reporting while every request fails, so a crash it reports stays in the request queue.
-    private func startWithEveryRequestFailing() {
-        MockURLProtocol.requestHandler = { request in
-            ("{\"result\":\"fail\"}".data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
-        }
+    /// Starts the SDK with crash reporting while every request fails, so a crash it reports stays in the request queue,
+    /// after the given change to the configuration.
+    @discardableResult
+    private func startWithEveryRequestFailing(_ configure: (CountlyConfig) -> Void = { _ in }) -> CountlyConfig {
+        MockURLProtocol.failEveryRequest()
 
         let config = createBaseConfig()
         config.manualSessionHandling = true
         let sessionConfig = URLSessionConfiguration.ephemeral
         sessionConfig.protocolClasses = [MockURLProtocol.self]
         config.urlSessionConfiguration = sessionConfig
+        configure(config)
         Countly.sharedInstance().start(with: config)
+        return config
     }
 
     /// Halts the SDK after writing an empty request queue to disk. Halt writes the queue it clears in the background, so on a

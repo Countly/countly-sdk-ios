@@ -17,6 +17,7 @@
 * Mitigated an issue where user properties set without the consent for "users" were sent for the next user after a device ID change without merge, once that user gave the consent.
 * Mitigated an issue where user properties set without the consent for "users" held back the recorded events, which were then sent for the next user after a device ID change without merge.
 * Mitigated an issue where events and user properties recorded while the app was in the background were sent for the next user when the device ID changed without merge before the app came back to the foreground.
+* Mitigated an issue where "maxStackTraceLinesPerThread" and "maxStackTraceLineLength", set at start or in SDK behavior settings, were not applied to crash stack traces. Recorded exceptions, errors and crashes the SDK detects now send at most 30 lines of at most 200 characters by default, and at most 20,000 characters in total. The crash filter callback receives the limited stack trace, and a stack trace it changes is limited again. PLCrashReporter reports are not limited.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.

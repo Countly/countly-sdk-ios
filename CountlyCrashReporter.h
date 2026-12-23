@@ -9,6 +9,8 @@
 @interface CountlyCrashReporter : NSObject
 @property (nonatomic) NSDictionary<NSString *, NSString *>* crashSegmentation;
 @property (nonatomic) NSUInteger crashLogLimit;
+@property (nonatomic) NSUInteger maxStackTraceLinesPerThread;
+@property (nonatomic) NSUInteger maxStackTraceLineLength;
 @property (nonatomic) NSRegularExpression* crashFilter;
 @property (nonatomic) BOOL shouldUsePLCrashReporter;
 @property (nonatomic) BOOL shouldUseMachSignalHandler;

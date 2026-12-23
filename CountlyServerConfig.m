@@ -775,6 +775,8 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     [CountlyContentBuilderInternal.sharedInstance updateZoneTimerInterval:zoneTimerInterval ?: kCountlyDefaultZoneTimerInterval];
 #endif
     CountlyCrashReporter.sharedInstance.crashLogLimit = config.sdkInternalLimits.getMaxBreadcrumbCount;
+    CountlyCrashReporter.sharedInstance.maxStackTraceLinesPerThread = config.sdkInternalLimits.getMaxStackTraceLinesPerThread;
+    CountlyCrashReporter.sharedInstance.maxStackTraceLineLength = config.sdkInternalLimits.getMaxStackTraceLineLength;
 
     NSInteger updateInterval = _serverConfigUpdateInterval ?: kCountlyDefaultServerConfigUpdateInterval;
     if (updateInterval != _currentServerConfigUpdateInterval && _requestTimer)

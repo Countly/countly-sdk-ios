@@ -53,6 +53,8 @@ NSString* const kCountlyCRKeyImageLoadAddress  = @"la";
 NSString* const kCountlyCRKeyImageBuildUUID    = @"id";
 NSString* const kCountlyCRKeyOB                = @"_ob";
 
+static const NSUInteger kCountlyMaxStackTraceLength = 20000;
+
 
 // Which mechanism, if any, currently has Countly's unhandled crash handlers installed. Tracking the
 // mechanism instead of a plain flag keeps two things correct: 'stopCrashReporting' only tears down the
@@ -610,7 +612,10 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
     [userInfo removeObjectForKey:kCountlyExceptionUserInfoSegmentationOverrideKey];
     [custom addEntriesFromDictionary:userInfo];
     
-    CountlyCrashData* crashData = [CountlyCrashReporter.sharedInstance prepareCrashDataWithError:stackTraceJoined name:exception.name description:exception.description isFatal:isFatal customSegmentation:custom];
+    // the regular expression filter above sees the whole stack trace, the crash filter callback the one that is sent
+    BOOL isStackTraceCut = NO;
+    NSString* limitedStackTrace = [CountlyCrashReporter.sharedInstance limitedStackTrace:stackTraceJoined wasCut:&isStackTraceCut];
+    CountlyCrashData* crashData = [CountlyCrashReporter.sharedInstance prepareCrashDataWithError:limitedStackTrace name:exception.name description:exception.description isFatal:isFatal customSegmentation:custom];
     BOOL filterCrash = NO;
     if(CountlyCrashReporter.sharedInstance.crashFilterCallback) {
         // Directly passing the callback as we are doing prviouslt with download variant
@@ -624,9 +629,13 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
     }
     else
     {
+        // compared before the limits apply again, so _ob shows what the filter changed and never what the limits cut
+        [crashData calculateChangedFields];
+        crashData.stackTrace = [CountlyCrashReporter.sharedInstance limitedStackTrace:crashData.stackTrace wasCut:&isStackTraceCut];
+
         NSMutableDictionary* crashReport = [crashData.crashMetrics mutableCopy];
         crashReport[kCountlyCRKeyError] = crashData.stackTrace;
-        crashReport[kCountlyCRKeyBinaryImages] = [CountlyCrashReporter.sharedInstance binaryImagesForStackTrace:stackTrace];
+        crashReport[kCountlyCRKeyBinaryImages] = [CountlyCrashReporter.sharedInstance binaryImagesForStackTrace:[crashData.stackTrace componentsSeparatedByString:@"\n"]];
         crashReport[kCountlyCRKeyBuildUUID] = CountlyCrashReporter.sharedInstance.buildUUID ?: @"";
         crashReport[kCountlyCRKeyExecutableName] = CountlyCrashReporter.sharedInstance.executableName ?: @"";
         crashReport[kCountlyCRKeyArchitecture] = CountlyCrashReporter.sharedInstance.architecture ?: @"";
@@ -634,7 +643,6 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         crashReport[kCountlyCRKeyType] = crashData.name;
         crashReport[kCountlyCRKeyNonfatal] = @(!crashData.fatal);
         
-        [crashData calculateChangedFields];
         NSNumber *obValue = [crashData getChangedFieldsAsInt];
         if(obValue && [obValue intValue] > 0) {
             crashReport[kCountlyCRKeyOB] = obValue;
@@ -663,6 +671,13 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         if (!isAutoDetect)
             [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:kCountlyContentTriggerKeyCrash viewName:nil viewEnd:NO properties:nil customEvent:NO];
 #endif
+    }
+
+    if (isStackTraceCut)
+    {
+        // Debug rather than Warning, since this is also reached from the signal handler, see stopCrashReporting
+        CLY_LOG_D(@"%s stack trace is longer than the stack trace limits and is cut, maxStackTraceLinesPerThread: [%lu], maxStackTraceLineLength: [%lu]", __FUNCTION__, (unsigned long)CountlyCrashReporter.sharedInstance.maxStackTraceLinesPerThread, (unsigned long)CountlyCrashReporter.sharedInstance.maxStackTraceLineLength);
+        [CountlyHealthTracker.sharedInstance recordLogCode:@"w205"];
     }
 
     if (isAutoDetect)
@@ -868,6 +883,27 @@ void CountlySignalHandler(int signalCode)
     CLY_LOG_D(@"%s binary images resolved for the stack trace, loadedImageCount: [%u], matchedImageCount: [%lu]", __FUNCTION__, imageCount, (unsigned long)binaryImages.count);
 
     return [NSDictionary dictionaryWithDictionary:binaryImages];
+}
+
+/// The given stack trace within the stack trace limits: its first maxStackTraceLinesPerThread lines, each cut to
+/// maxStackTraceLineLength characters, and all of it cut to 20,000 characters. Sets wasCut to YES when anything was cut.
+- (NSString *)limitedStackTrace:(NSString *)stackTrace wasCut:(BOOL *)wasCut
+{
+    if (stackTrace.length == 0)
+        return stackTrace;
+
+    NSArray<NSString *>* lines = [stackTrace componentsSeparatedByString:@"\n"];
+    lines = [lines subarrayWithRange:NSMakeRange(0, MIN(lines.count, self.maxStackTraceLinesPerThread))];
+    NSMutableArray<NSString *>* keptLines = [NSMutableArray arrayWithCapacity:lines.count];
+    for (NSString* line in lines)
+        [keptLines addObject:[line cly_truncatedToLength:self.maxStackTraceLineLength]];
+
+    NSString* limited = [[keptLines componentsJoinedByString:@"\n"] cly_truncatedToLength:kCountlyMaxStackTraceLength];
+    // every limit only removes characters, so a shorter result is a cut one
+    if (limited.length < stackTrace.length)
+        *wasCut = YES;
+
+    return limited;
 }
 
 - (BOOL)isMatchingFilter:(NSString *)string

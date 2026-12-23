@@ -249,6 +249,8 @@ static dispatch_once_t onceToken;
 
     CountlyCrashReporter.sharedInstance.crashSegmentation = config.crashSegmentation;
     CountlyCrashReporter.sharedInstance.crashLogLimit = config.sdkInternalLimits.getMaxBreadcrumbCount;
+    CountlyCrashReporter.sharedInstance.maxStackTraceLinesPerThread = config.sdkInternalLimits.getMaxStackTraceLinesPerThread;
+    CountlyCrashReporter.sharedInstance.maxStackTraceLineLength = config.sdkInternalLimits.getMaxStackTraceLineLength;
     CountlyCrashReporter.sharedInstance.crashFilter = config.crashFilter;
     CountlyCrashReporter.sharedInstance.shouldUsePLCrashReporter = config.shouldUsePLCrashReporter;
     CountlyCrashReporter.sharedInstance.shouldUseMachSignalHandler = config.shouldUseMachSignalHandler;
@@ -412,14 +414,24 @@ static dispatch_once_t onceToken;
         CLY_LOG_I(@"%s applying the 'maxBreadcrumbCount' override, maxBreadcrumbCount: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxBreadcrumbCount);
     }
     
-    if(config.sdkInternalLimits.getMaxStackTraceLineLength != kCountlyMaxStackTraceLineLength)
+    if (config.sdkInternalLimits.getMaxStackTraceLineLength == 0) {
+        [config.sdkInternalLimits setMaxStackTraceLineLength:kCountlyMaxStackTraceLineLength];
+        CLY_LOG_W(@"%s ignoring the provided 'maxStackTraceLineLength' because it is less than 1, falling back to: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxStackTraceLineLength);
+        [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
+    }
+    else if(config.sdkInternalLimits.getMaxStackTraceLineLength != kCountlyMaxStackTraceLineLength)
     {
-        CLY_LOG_D(@"%s 'maxStackTraceLineLength' is a placeholder and is not applied, provided: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxStackTraceLineLength);
+        CLY_LOG_I(@"%s applying the 'maxStackTraceLineLength' override, maxStackTraceLineLength: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxStackTraceLineLength);
     }
     
-    if(config.sdkInternalLimits.getMaxStackTraceLinesPerThread != kCountlyMaxStackTraceLinesPerThread)
+    if (config.sdkInternalLimits.getMaxStackTraceLinesPerThread == 0) {
+        [config.sdkInternalLimits setMaxStackTraceLinesPerThread:kCountlyMaxStackTraceLinesPerThread];
+        CLY_LOG_W(@"%s ignoring the provided 'maxStackTraceLinesPerThread' because it is less than 1, falling back to: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxStackTraceLinesPerThread);
+        [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
+    }
+    else if(config.sdkInternalLimits.getMaxStackTraceLinesPerThread != kCountlyMaxStackTraceLinesPerThread)
     {
-        CLY_LOG_D(@"%s 'maxStackTraceLinesPerThread' is a placeholder and is not applied, provided: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxStackTraceLinesPerThread);
+        CLY_LOG_I(@"%s applying the 'maxStackTraceLinesPerThread' override, maxStackTraceLinesPerThread: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxStackTraceLinesPerThread);
     }
     return config;
 }
