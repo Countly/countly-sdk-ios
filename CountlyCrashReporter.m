@@ -619,10 +619,11 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
     [userInfo removeObjectForKey:kCountlyExceptionUserInfoSegmentationOverrideKey];
     [custom addEntriesFromDictionary:userInfo];
     
-    // the regular expression filter above sees the whole stack trace, the crash filter callback the one that is sent
-    BOOL isStackTraceCut = NO;
-    NSString* limitedStackTrace = [CountlyCrashReporter.sharedInstance limitedStackTrace:stackTraceJoined wasCut:&isStackTraceCut];
-    CountlyCrashData* crashData = [CountlyCrashReporter.sharedInstance prepareCrashDataWithError:limitedStackTrace name:exception.name description:exception.description isFatal:isFatal customSegmentation:custom];
+    // the regular expression filter above sees the whole stack trace and message, the crash filter callback the ones that are sent
+    BOOL isCut = NO;
+    NSString* limitedStackTrace = [CountlyCrashReporter.sharedInstance limitedStackTrace:stackTraceJoined wasCut:&isCut];
+    NSString* limitedMessage = [CountlyCrashReporter.sharedInstance limitedMessage:exception.description wasCut:&isCut];
+    CountlyCrashData* crashData = [CountlyCrashReporter.sharedInstance prepareCrashDataWithError:limitedStackTrace name:exception.name description:limitedMessage isFatal:isFatal customSegmentation:custom];
     BOOL filterCrash = NO;
     if(CountlyCrashReporter.sharedInstance.crashFilterCallback) {
         // Directly passing the callback as we are doing prviouslt with download variant
@@ -638,7 +639,8 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
     {
         // compared before the limits apply again, so _ob shows what the filter changed and never what the limits cut
         [crashData calculateChangedFields];
-        crashData.stackTrace = [CountlyCrashReporter.sharedInstance limitedStackTrace:crashData.stackTrace wasCut:&isStackTraceCut];
+        crashData.stackTrace = [CountlyCrashReporter.sharedInstance limitedStackTrace:crashData.stackTrace wasCut:&isCut];
+        crashData.crashDescription = [CountlyCrashReporter.sharedInstance limitedMessage:crashData.crashDescription wasCut:&isCut];
 
         NSMutableDictionary* crashReport = crashData.crashMetrics.cly_filterSupportedDataTypes;
         crashReport[kCountlyCRKeyError] = crashData.stackTrace;
@@ -681,10 +683,10 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
 #endif
     }
 
-    if (isStackTraceCut)
+    if (isCut)
     {
         // Debug rather than Warning, since this is also reached from the signal handler, see stopCrashReporting
-        CLY_LOG_D(@"%s stack trace is longer than the stack trace limits and is cut, maxStackTraceLinesPerThread: [%lu], maxStackTraceLineLength: [%lu]", __FUNCTION__, (unsigned long)CountlyCrashReporter.sharedInstance.maxStackTraceLinesPerThread, (unsigned long)CountlyCrashReporter.sharedInstance.maxStackTraceLineLength);
+        CLY_LOG_D(@"%s stack trace or crash message is longer than the stack trace limits and is cut, maxStackTraceLinesPerThread: [%lu], maxStackTraceLineLength: [%lu]", __FUNCTION__, (unsigned long)CountlyCrashReporter.sharedInstance.maxStackTraceLinesPerThread, (unsigned long)CountlyCrashReporter.sharedInstance.maxStackTraceLineLength);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w205"];
     }
 
@@ -909,6 +911,16 @@ void CountlySignalHandler(int signalCode)
     NSString* limited = [[keptLines componentsJoinedByString:@"\n"] cly_truncatedToLength:kCountlyMaxStackTraceLength];
     // every limit only removes characters, so a shorter result is a cut one
     if (limited.length < stackTrace.length)
+        *wasCut = YES;
+
+    return limited;
+}
+
+/// The given crash message cut to maxStackTraceLineLength characters. Sets wasCut to YES when it was cut.
+- (NSString *)limitedMessage:(NSString *)message wasCut:(BOOL *)wasCut
+{
+    NSString* limited = [message cly_truncatedToLength:self.maxStackTraceLineLength];
+    if (limited.length < message.length)
         *wasCut = YES;
 
     return limited;

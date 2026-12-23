@@ -393,10 +393,11 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * recordError applies the limits given in the configuration to its own stack trace.
+     * recordError applies the limits given in the configuration to its own stack trace and to the name of the error.
      *
      * 1- Start with limits of 3 lines and 4 characters, record an error with 5 lines of 10 characters
-     * 2- Verify the sent stack trace is the first 3 lines, each cut to 4 characters
+     * 2- Verify the sent stack trace is the first 3 lines, each cut to 4 characters like the name, and w205 is
+     *    counted once
      * </pre>
      */
     func test_stackTraceLimits_recordError_appliesTheConfiguredLimits() throws {
@@ -408,8 +409,9 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         Countly.sharedInstance().recordError(
             "error_with_trace", isFatal: false, stackTrace: stackTraceLines(5), segmentation: nil)
 
-        let crash = try queuedCrash(named: "error_with_trace")
+        let crash = try queuedCrash(named: "Swift%20Error")
         XCTAssertEqual("line\nline\nline", crash["_error"] as? String)
+        XCTAssertEqual("erro", crash["_name"] as? String)
         XCTAssertEqual(1, loggedCount("w205"))
     }
 
@@ -739,6 +741,45 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
 
         XCTAssertEqual(32, (try queuedCrash(named: "new_name")["_ob"] as? NSNumber)?.intValue)
         XCTAssertEqual(64, (try queuedCrash(named: "changes_description")["_ob"] as? NSNumber)?.intValue)
+    }
+
+    /**
+     * <pre>
+     * The crash message has the length limit of a stack trace line, before and after the crash filter.
+     *
+     * 1- Start with a crash filter that keeps the message it was given, and gives one of the crashes a longer one
+     * 2- Record two exceptions with a reason of 250 characters
+     * 3- Verify the filter got 200 characters, each message is sent with 200, _ob marks only the message the filter
+     *    changed (64), and w205 is counted once for each crash
+     * </pre>
+     */
+    func test_stackTraceLimits_crashMessage_isCutToTheLineLength() throws {
+        let reason = String(repeating: "r", count: 250)
+        let changed = String(repeating: "c", count: 300)
+        var seenByFilter: [String] = []
+        startForStackTraceLimits { config in
+            config.crashes().crashFilterCallback = { crash in
+                seenByFilter.append(crash?.crashDescription ?? "")
+                if crash?.name == "changed_message" {
+                    crash?.crashDescription = changed
+                }
+                return false
+            }
+        }
+
+        for name in ["long_message", "changed_message"] {
+            let exception = NSException(name: NSExceptionName(name), reason: reason)
+            Countly.sharedInstance().record(exception, isFatal: false, stackTrace: ["line"], segmentation: nil)
+        }
+
+        XCTAssertEqual([String(reason.prefix(200)), String(reason.prefix(200))], seenByFilter)
+        let long = try queuedCrash(named: "long_message")
+        XCTAssertEqual(String(reason.prefix(200)), long["_name"] as? String)
+        XCTAssertNil(long["_ob"])
+        let changedCrash = try queuedCrash(named: "changed_message")
+        XCTAssertEqual(String(changed.prefix(200)), changedCrash["_name"] as? String)
+        XCTAssertEqual(64, (changedCrash["_ob"] as? NSNumber)?.intValue)
+        XCTAssertEqual(2, loggedCount("w205"))
     }
 
     // MARK: - handing crashes on to the handlers the SDK replaced
