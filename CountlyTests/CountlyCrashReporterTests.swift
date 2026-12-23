@@ -1168,6 +1168,32 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
 
     /**
      * <pre>
+     * The stack trace limits apply to an automatically detected crash too.
+     *
+     * 1- Start with crash reporting while every request fails, with 1 line per thread
+     * 2- Call the SDK's handler with a raised exception, the way the runtime calls it for an uncaught one
+     * 3- Verify the queued crash holds the first line only
+     * </pre>
+     */
+    func test_stackTraceLimits_automaticallyDetectedCrash_isLimited() throws {
+        NSSetUncaughtExceptionHandler(nil)
+        defer {
+            NSSetUncaughtExceptionHandler(nil)
+            MockURLProtocol.replyEmptyToEveryRequest()
+        }
+        startForStackTraceLimits { $0.sdkInternalLimits().setMaxStackTraceLinesPerThread(1) }
+        let sdkExceptionHandler = try XCTUnwrap(NSGetUncaughtExceptionHandler())
+
+        sdkExceptionHandler(RaisedException(name: NSExceptionName("automatic_crash"), reason: "uncaught"))
+
+        let crash = try queuedCrash(named: "automatic_crash")
+        XCTAssertEqual("raised_here", crash["_error"] as? String)
+        XCTAssertEqual(false, crash["_nonfatal"] as? Bool)
+        haltWithAnEmptyStoredQueue()
+    }
+
+    /**
+     * <pre>
      * A signal the SDK reports as a crash goes on to the handler the app had before the SDK started, not to the default
      * action, which would end the app before that handler runs.
      *
