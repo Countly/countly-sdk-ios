@@ -367,6 +367,13 @@ static dispatch_once_t onceToken;
 -(BOOL)isOldRequestInternal:(NSString *)queryString
 {
     double requestTimeStamp = [[queryString cly_valueForQueryStringKey:kCountlyQSKeyTimestamp] longLongValue]/1000.0;
+    if (requestTimeStamp <= 0)
+    {
+        // before iOS 17 the timestamp can not be read when a value is not percent encoded, and without it the age is not known
+        CLY_LOG_V(@"%s keeping a queued request, reason: its timestamp can not be read", __FUNCTION__);
+        return NO;
+    }
+
     double durationInSecods = NSDate.date.timeIntervalSince1970 - requestTimeStamp;
     double durationInHours = (durationInSecods/3600.0);
     BOOL isOldAgeRequest = durationInHours >= self.requestDropAgeHours;

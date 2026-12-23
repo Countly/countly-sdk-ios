@@ -830,6 +830,29 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
+     * A request whose timestamp can not be read is not taken for an old one, so it is sent.
+     *
+     * 1- Queue an old request and one without a timestamp
+     * 2- Process the queue
+     * 3- Verify the one without a timestamp is sent and only the old one is counted as w330
+     * </pre>
+     */
+    func test_requestWithoutReadableTimestamp_isSent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge()
+        queueProbe("old", old: true)
+        CountlyPersistency.sharedInstance().add(
+            toQueue: "app_key=\(appKey)&device_id=drop_age_device&probe=no_timestamp")
+
+        CountlyConnectionManager.sharedInstance().proceedOnQueue()
+
+        TestUtils.waitUntil("the request without a timestamp to be sent") { received.probes == ["no_timestamp"] }
+        XCTAssertEqual(["no_timestamp"], received.probes)
+        XCTAssertEqual(1, countedLogCode("w330"))
+    }
+
+    /**
+     * <pre>
      * After old requests are dropped the saved queue holds what is left, so they are not restored on the next start.
      *
      * 1- Start against a server that fails every request, queue two old requests and a fresh one, and save the queue
