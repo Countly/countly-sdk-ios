@@ -123,6 +123,11 @@
 		AB10000011112222333344B1 /* CountlyThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB10000011112222333344B0 /* CountlyThemeTests.swift */; };
 		09A0EEBDB500CCAB59BB9DBE /* CountlySessionReplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A7A228E36CC79830076BEF /* CountlySessionReplayTests.swift */; };
 		B6D4C5CBB53EF7B1A6C38BD6 /* CountlySessionReplaySwiftUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA9A51BF3D6104A86ECB514C /* CountlySessionReplaySwiftUITests.swift */; };
+		335ECECC4427BCA485411C4B /* CountlySessionReplaySwiftUILayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E18C39683A3F5B2B062AD9BC /* CountlySessionReplaySwiftUILayerTests.swift */; };
+		29D2BBAB6458C8A756500FD0 /* CountlySessionReplayRecorderShapeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E27194FCA65A02F6EE80A19E /* CountlySessionReplayRecorderShapeTests.swift */; };
+		B01F9A592B104F92A9C8934D /* CountlySessionReplayRecorderPictureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF96AE306FB879D809E7BDFE /* CountlySessionReplayRecorderPictureTests.swift */; };
+		DBE863084B0BE00AF4CDF7E4 /* CountlySessionReplayRecorderControlTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78B9BA735D5343FD77E20426 /* CountlySessionReplayRecorderControlTests.swift */; };
+		04889A8F3B1A3D336DB477AA /* CountlySessionReplayRecorderTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4F9B9D7675759BB4085F379 /* CountlySessionReplayRecorderTextTests.swift */; };
 		E3EE91466F0FE3B7D5D9B837 /* CountlySessionReplayTextMarkerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC9EA83B23F0773D2DB6908 /* CountlySessionReplayTextMarkerTests.swift */; };
 		7113181B2305780AC060DE7C /* CountlySessionReplayRecorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 775E93E126D39F9EC17619B0 /* CountlySessionReplayRecorderTests.swift */; };
 		5085303906F33DC27B2B175F /* CountlySessionReplayLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E4F3C89DCC219DCBC463A68 /* CountlySessionReplayLifecycleTests.swift */; };
@@ -288,6 +293,11 @@
 		AB10000011112222333344B0 /* CountlyThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyThemeTests.swift; sourceTree = "<group>"; };
 		E5A7A228E36CC79830076BEF /* CountlySessionReplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayTests.swift; sourceTree = "<group>"; };
 		FA9A51BF3D6104A86ECB514C /* CountlySessionReplaySwiftUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplaySwiftUITests.swift; sourceTree = "<group>"; };
+		E18C39683A3F5B2B062AD9BC /* CountlySessionReplaySwiftUILayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplaySwiftUILayerTests.swift; sourceTree = "<group>"; };
+		E27194FCA65A02F6EE80A19E /* CountlySessionReplayRecorderShapeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayRecorderShapeTests.swift; sourceTree = "<group>"; };
+		FF96AE306FB879D809E7BDFE /* CountlySessionReplayRecorderPictureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayRecorderPictureTests.swift; sourceTree = "<group>"; };
+		78B9BA735D5343FD77E20426 /* CountlySessionReplayRecorderControlTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayRecorderControlTests.swift; sourceTree = "<group>"; };
+		B4F9B9D7675759BB4085F379 /* CountlySessionReplayRecorderTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayRecorderTextTests.swift; sourceTree = "<group>"; };
 		8CC9EA83B23F0773D2DB6908 /* CountlySessionReplayTextMarkerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayTextMarkerTests.swift; sourceTree = "<group>"; };
 		775E93E126D39F9EC17619B0 /* CountlySessionReplayRecorderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayRecorderTests.swift; sourceTree = "<group>"; };
 		1E4F3C89DCC219DCBC463A68 /* CountlySessionReplayLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayLifecycleTests.swift; sourceTree = "<group>"; };
@@ -363,6 +373,11 @@
 				AB10000011112222333344B0 /* CountlyThemeTests.swift */,
 				E5A7A228E36CC79830076BEF /* CountlySessionReplayTests.swift */,
 				FA9A51BF3D6104A86ECB514C /* CountlySessionReplaySwiftUITests.swift */,
+				E18C39683A3F5B2B062AD9BC /* CountlySessionReplaySwiftUILayerTests.swift */,
+				E27194FCA65A02F6EE80A19E /* CountlySessionReplayRecorderShapeTests.swift */,
+				FF96AE306FB879D809E7BDFE /* CountlySessionReplayRecorderPictureTests.swift */,
+				78B9BA735D5343FD77E20426 /* CountlySessionReplayRecorderControlTests.swift */,
+				B4F9B9D7675759BB4085F379 /* CountlySessionReplayRecorderTextTests.swift */,
 				8CC9EA83B23F0773D2DB6908 /* CountlySessionReplayTextMarkerTests.swift */,
 				775E93E126D39F9EC17619B0 /* CountlySessionReplayRecorderTests.swift */,
 				1E4F3C89DCC219DCBC463A68 /* CountlySessionReplayLifecycleTests.swift */,
@@ -692,6 +707,11 @@
 				AB10000011112222333344B1 /* CountlyThemeTests.swift in Sources */,
 				09A0EEBDB500CCAB59BB9DBE /* CountlySessionReplayTests.swift in Sources */,
 				B6D4C5CBB53EF7B1A6C38BD6 /* CountlySessionReplaySwiftUITests.swift in Sources */,
+				335ECECC4427BCA485411C4B /* CountlySessionReplaySwiftUILayerTests.swift in Sources */,
+				29D2BBAB6458C8A756500FD0 /* CountlySessionReplayRecorderShapeTests.swift in Sources */,
+				B01F9A592B104F92A9C8934D /* CountlySessionReplayRecorderPictureTests.swift in Sources */,
+				DBE863084B0BE00AF4CDF7E4 /* CountlySessionReplayRecorderControlTests.swift in Sources */,
+				04889A8F3B1A3D336DB477AA /* CountlySessionReplayRecorderTextTests.swift in Sources */,
 				E3EE91466F0FE3B7D5D9B837 /* CountlySessionReplayTextMarkerTests.swift in Sources */,
 				7113181B2305780AC060DE7C /* CountlySessionReplayRecorderTests.swift in Sources */,
 				5085303906F33DC27B2B175F /* CountlySessionReplayLifecycleTests.swift in Sources */,

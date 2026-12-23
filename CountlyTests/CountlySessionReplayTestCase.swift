@@ -15,6 +15,9 @@ import XCTest
 /// Replay on.
 class CountlySessionReplayTestCase: CountlyBaseTestCase {
 
+    /// A recorder and the frame it read.
+    typealias ReadScreen = (recorder: CountlySessionReplayRecorder, frame: [Any])
+
     /// Starts the SDK with session replay on, its consent given and the given behavior settings. When consent is
     /// required, no other consent is given.
     @discardableResult
@@ -41,6 +44,53 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
 
     func nodes(_ frame: [Any], kind: Int) -> [[Any]] {
         return (frame[4] as? [[Any]] ?? []).filter { $0[2] as? Int == kind }
+    }
+
+    /// A window with the views in it, read once.
+    func read(_ views: [UIView]) throws -> ReadScreen {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        views.forEach(window.addSubview)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [window]
+        return (recorder, try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000)))
+    }
+
+    /// A picture in one color.
+    func image(_ color: UIColor, _ size: CGSize, cornerRadius: CGFloat = 0) -> UIImage {
+        UIGraphicsImageRenderer(size: size).image { _ in
+            color.setFill()
+            UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: cornerRadius).fill()
+        }
+    }
+
+    /// The place and the size of a node.
+    func box(_ node: [Any]?) -> [Int]? {
+        node?[3...6].compactMap { $0 as? Int }
+    }
+
+    /// The node of a view.
+    func node(of view: UIView, _ read: ReadScreen) -> [Any]? {
+        (read.frame[4] as? [[Any]])?.first { $0[0] as? Int == read.recorder.nodeID(for: view) }
+    }
+
+    /// Reads views and layers in a SwiftUI root.
+    func readHosted(_ views: [UIView], layers: [CALayer] = []) throws -> ReadScreen {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let hosting = FakeUIHostingView(frame: window.bounds)
+        window.addSubview(hosting)
+        views.forEach(hosting.addSubview)
+        layers.forEach(hosting.layer.addSublayer)
+        window.isHidden = false
+        let recorder = CountlySessionReplayRecorder()
+        recorder.windowsOverride = [window]
+        return (recorder, try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000)))
+    }
+
+    /// A length of a style in points, 0 when there is none.
+    func pixels(_ length: String?) -> Double {
+        Double((length ?? "").replacingOccurrences(of: "px", with: "")) ?? 0
     }
 
     /// The light box a text SwiftUI drew is recorded as.

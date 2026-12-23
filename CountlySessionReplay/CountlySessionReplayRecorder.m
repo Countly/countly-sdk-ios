@@ -651,7 +651,7 @@ static NSString* CountlySRShadow(CALayer *layer)
 
         NSArray<NSNumber *>* list = children[parent];
         NSNumber* from = firstAgain[parent];
-        if (!from)
+        if (from == nil)
             firstAgain[parent] = from = @([self firstChildToDrawAgainOf:list place:place current:current]);
 
         if ([list indexOfObject:nodeID] >= from.unsignedIntegerValue)
