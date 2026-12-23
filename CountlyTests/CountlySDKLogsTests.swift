@@ -846,7 +846,8 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
             let armed = "{\"v\":1,\"t\":1234,\"c\":{\"rqs\":1500},\"lg\":{\"e\":true,\"i\":\"gather_old_user\",\"l\":\"ewidv\",\"b\":100}}"
             return (armed.data(using: .utf8), response, nil)
         }
-        defer { MockURLProtocol.requestHandler = nil }
+        // not nil: this SDK's session keeps using the mock after the test, and a nil handler fails whichever test runs next
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
 
         let config = createBaseConfig()
         config.manualSessionHandling = true

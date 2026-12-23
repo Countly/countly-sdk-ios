@@ -156,12 +156,22 @@ static dispatch_once_t onceToken;
 
     [self recordUnknownFeatures:features];
 
+    BOOL givesAttribution = [features containsObject:CLYConsentAttribution] && !self.consentForAttribution;
+
     [self setConsent:YES forFeaturesWithoutConsent:features];
 
     [self sendConsents];
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
     [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:kCountlyContentTriggerKeyConsent viewName:nil viewEnd:NO properties:nil customEvent:NO];
 #endif
+
+    // after the consent request, so the server knows the consent when the signals reach it;
+    // at start the SDK sends them itself once the configuration is in place
+    if (givesAttribution && CountlyCommon.sharedInstance.hasFinishedInit)
+    {
+        [Countly.sharedInstance sendAppleAdsAttributionIfNeeded];
+        [Countly.sharedInstance sendDeepLinksAwaitingConsent];
+    }
 
     [CountlyCommon.sharedInstance redecideSdkLogLinesConsent];
 }
@@ -291,13 +301,23 @@ static dispatch_once_t onceToken;
         }
     }
 
+    BOOL startsAttribution = !requiresConsent && !_consentForAttribution;
+
     // before the features react, as each of them checks its consent
     self.requiresConsent = requiresConsent;
 
     [self setConsent:!requiresConsent forFeaturesWithoutConsent:[self allFeatures]];
 
     if (requiresConsent)
+    {
         [self sendConsents];
+    }
+    else if (startsAttribution)
+    {
+        // the Apple Ads token and the deep links held for the attribution consent go out as giving that consent sends them
+        [Countly.sharedInstance sendAppleAdsAttributionIfNeeded];
+        [Countly.sharedInstance sendDeepLinksAwaitingConsent];
+    }
 }
 
 
