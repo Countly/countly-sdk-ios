@@ -66,8 +66,8 @@ jobs:
 
 
           def gh(*arguments):
-              """What the GitHub CLI prints, or an empty text when it fails; its own error is in the log then."""
-              done = subprocess.run(["gh", *arguments], stdout=subprocess.PIPE, encoding="utf-8")
+              """What GitHub's API answers, or an empty text when the call fails; its own error is in the log then."""
+              done = subprocess.run(["gh", "api", *arguments], stdout=subprocess.PIPE, encoding="utf-8")
               return done.stdout.strip() if done.returncode == 0 else ""
 
 
@@ -79,14 +79,17 @@ jobs:
 
           tag = os.environ["TAG"]
           repository = os.environ["GITHUB_REPOSITORY"]
-          # GitHub is asked on every run, as a release event still carries the old text when its run is started again.
-          release = json.loads(gh("release", "view", tag, "--repo", repository, "--json", "author,body,isDraft,url") or "{}")
-          if not release or release["isDraft"]:
-              stop(f"Found no published release {tag}, so nothing is announced.")
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
+              event = json.load(handle)
+          # GitHub is asked first, as a release event still carries the old text when its run is started again.
+          # The event's own release is for the times when GitHub does not answer.
+          release = json.loads(gh(f"repos/{repository}/releases/tags/{tag}") or "null") or event.get("release")
+          if not release:
+              stop(f"GitHub gave no published release {tag}, its answer is above. Nothing is announced.")
           publisher = os.environ["PUBLISHER"] or release["author"]["login"]
           if publisher.endswith("[bot]"):
               # A workflow made the release, so the person behind it is the author of the tagged commit.
-              publisher = gh("api", f"repos/{repository}/commits/tags/{tag}", "--jq", ".author.login // empty") or publisher
+              publisher = gh(f"repos/{repository}/commits/tags/{tag}", "--jq", ".author.login // empty") or publisher
           changelog = ""
           if os.path.exists("CHANGELOG.md"):
               with open("CHANGELOG.md", encoding="utf-8-sig", errors="replace") as handle:
@@ -98,12 +101,12 @@ jobs:
           link = f'{os.environ["GITHUB_SERVER_URL"]}/{repository}/blob/refs/tags/{tag}/CHANGELOG.md'
           if not notes:
               print(f"::warning::CHANGELOG.md has no notes for {tag}, sending the release text instead.")
-              notes = release["body"].replace("\r\n", "\n").strip()
-              link = release["url"]
+              notes = (release["body"] or "").replace("\r\n", "\n").strip()
+              link = release["html_url"]
           if not notes:
               stop(f"Release {tag} has no notes in CHANGELOG.md and no text. Fill in its text on GitHub and start this run again.")
           values = {
-              "url": release["url"],
+              "url": release["html_url"],
               "link": link,
               "publisher": publisher,
               "slack_body": clip(notes, SLACK_LIMIT, f"...\nFull changelog: {link}"),
