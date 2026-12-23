@@ -602,7 +602,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         let received = ReceivedRequests()
         MockURLProtocol.requestHandler = { request in
             received.append(CountlyServerConfigTests.capturedQueryString(request))
-            let response = HTTPURLResponse(url: request.url!, statusCode: statusCode, httpVersion: nil, headerFields: nil)
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: statusCode, httpVersion: nil, headerFields: nil)
             return ("{\"result\":\"Success\"}".data(using: .utf8), response, nil)
         }
         addTeardownBlock { MockURLProtocol.replyEmptyToEveryRequest() }
@@ -614,7 +615,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
         Countly.sharedInstance().flushQueues()
         TestUtils.waitUntil("the requests made at start to be sent") {
-            CountlyPersistency.sharedInstance().remainingRequestCount() == 0 && CountlyConnectionManager.sharedInstance().connection == nil
+            CountlyPersistency.sharedInstance().remainingRequestCount() == 0
+                && CountlyConnectionManager.sharedInstance().connection == nil
         }
         CountlyHealthTracker.sharedInstance().clearAndSave()
         CountlyHealthTracker.sharedInstance().hcQueue.sync {}
@@ -624,7 +626,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
     /// Queues a request with the given probe value, recorded now or long before the drop age.
     private func queueProbe(_ probe: String, old: Bool) {
         let timestamp = old ? 1000 : Int64(Date().timeIntervalSince1970 * 1000)
-        CountlyPersistency.sharedInstance().add(toQueue: "app_key=\(appKey)&device_id=drop_age_device&timestamp=\(timestamp)&probe=\(probe)")
+        CountlyPersistency.sharedInstance().add(
+            toQueue: "app_key=\(appKey)&device_id=drop_age_device&timestamp=\(timestamp)&probe=\(probe)")
     }
 
     /// Runs the work on a thread with a 512 KB stack, the size of every secondary thread an app gets, and waits for it.
@@ -689,7 +692,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
      *
      * 1- Queue fresh, old, old, fresh, old, fresh
      * 2- Process the queue
-     * 3- Verify the three fresh requests are sent in order, the three old ones are counted as w330 and the queue ends empty
+     * 3- Verify the three fresh requests are sent in order, the three old ones are counted as w330 and the queue ends
+     *    empty
      * </pre>
      */
     func test_oldRequests_betweenFreshOnes_freshOnesSentInOrder() throws {
@@ -761,7 +765,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         CountlyConnectionManager.sharedInstance().proceedOnQueue()
 
         TestUtils.waitUntil("the request queued while finishing to be sent") {
-            received.probes == ["queued_while_finishing"] && CountlyPersistency.sharedInstance().remainingRequestCount() == 0
+            received.probes == ["queued_while_finishing"]
+                && CountlyPersistency.sharedInstance().remainingRequestCount() == 0
         }
         XCTAssertEqual(["queued_while_finishing"], received.probes)
         XCTAssertEqual(0, CountlyPersistency.sharedInstance().remainingRequestCount())
@@ -793,6 +798,7 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         let saved = try XCTUnwrap(savedQueue())
         XCTAssertEqual(["fresh"], Self.probes(saved))
         XCTAssertEqual(["fresh"], received.probes)
-        XCTAssertEqual(1, CountlyPersistency.sharedInstance().remainingRequestCount(), "the failed fresh request stays queued")
+        XCTAssertEqual(
+            1, CountlyPersistency.sharedInstance().remainingRequestCount(), "the failed fresh request stays queued")
     }
 }
