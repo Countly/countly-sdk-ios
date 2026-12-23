@@ -1790,19 +1790,56 @@ static BOOL CountlyIsSupportedNumber(id value)
     return [value isKindOfClass:NSNumber.class] && isfinite(((NSNumber *)value).doubleValue);
 }
 
+/// Returns the object with every half of a two-unit character replaced in its strings, keys included.
+static id CountlyWithoutHalfCharacters(id object)
+{
+    if ([object isKindOfClass:NSString.class])
+        return [(NSString *)object cly_withoutHalfCharacters];
+
+    if ([object isKindOfClass:NSArray.class])
+    {
+        NSMutableArray* array = NSMutableArray.new;
+        for (id element in (NSArray *)object)
+            [array addObject:CountlyWithoutHalfCharacters(element)];
+        return array;
+    }
+
+    if ([object isKindOfClass:NSDictionary.class])
+    {
+        NSMutableDictionary* dictionary = NSMutableDictionary.new;
+        [(NSDictionary *)object enumerateKeysAndObjectsUsingBlock:^(id key, id value, BOOL* stop)
+        {
+            dictionary[CountlyWithoutHalfCharacters(key)] = CountlyWithoutHalfCharacters(value);
+        }];
+        return dictionary;
+    }
+
+    return object;
+}
+
+id _Nullable CountlyJSONRepresentable(id _Nullable object)
+{
+    if (!object || [NSJSONSerialization isValidJSONObject:object])
+        return object;
+
+    id repaired = CountlyWithoutHalfCharacters(object);
+    return [NSJSONSerialization isValidJSONObject:repaired] ? repaired : nil;
+}
+
 NSString* CountlyJSONFromObject(id object)
 {
     if (!object)
         return nil;
 
-    if (![NSJSONSerialization isValidJSONObject:object])
+    id representable = CountlyJSONRepresentable(object);
+    if (!representable)
     {
         CLY_LOG_E(@"%s object can not be represented as JSON and will be dropped, objectType: [%@]", __FUNCTION__, [object class]);
         return nil;
     }
 
     NSError *error = nil;
-    NSData *data = [NSJSONSerialization dataWithJSONObject:object options:0 error:&error];
+    NSData *data = [NSJSONSerialization dataWithJSONObject:representable options:0 error:&error];
     if (error)
     {
         CLY_LOG_E(@"%s JSON serialization failed and the data will be lost, objectType: [%@], error: [%@]", __FUNCTION__, [object class], error.localizedDescription);
@@ -1857,7 +1894,7 @@ NSString* CountlyJSONFromObject(id object)
     {
         CLY_LOG_W(@"%s key exceeds the SDK key length limit and will be truncated, target: [%@], key: [%@], keyLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, self, (unsigned long)self.length, (unsigned long)CountlyCommon.sharedInstance.maxKeyLength);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w201"];
-        return [self substringToIndex:CountlyCommon.sharedInstance.maxKeyLength];
+        return [self cly_cutToLength:CountlyCommon.sharedInstance.maxKeyLength];
     }
 
     return self;
@@ -1871,7 +1908,7 @@ NSString* CountlyJSONFromObject(id object)
         CLY_LOG_W(@"%s value exceeds the SDK picture value limit and will be truncated, target: [%@], valueLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, (unsigned long)self.length, (unsigned long)limit);
         CLY_LOG_D(@"%s truncated picture value detail, target: [%@], fullValue: [%@]", __FUNCTION__, explanation, self);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w202"];
-        return [self substringToIndex:limit];
+        return [self cly_cutToLength:limit];
     }
     return self;
 }
@@ -1883,10 +1920,44 @@ NSString* CountlyJSONFromObject(id object)
         CLY_LOG_W(@"%s value exceeds the SDK value length limit and will be truncated, target: [%@], valueLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, (unsigned long)self.length, (unsigned long)CountlyCommon.sharedInstance.maxValueLength);
         CLY_LOG_D(@"%s truncated value detail, target: [%@], fullValue: [%@]", __FUNCTION__, explanation, self);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w202"];
-        return [self substringToIndex:CountlyCommon.sharedInstance.maxValueLength];
+        return [self cly_cutToLength:CountlyCommon.sharedInstance.maxValueLength];
     }
 
     return self;
+}
+
+/// Cuts a string to a length limit. A character of two UTF-16 units, such as an emoji, is kept whole or left out, because half
+/// of one can not be sent.
+- (NSString *)cly_cutToLength:(NSUInteger)limit
+{
+    if (self.length <= limit)
+        return self;
+
+    if (limit > 0 && CFStringIsSurrogateHighCharacter([self characterAtIndex:limit - 1]) && CFStringIsSurrogateLowCharacter([self characterAtIndex:limit]))
+        limit--;
+
+    return [self substringToIndex:limit];
+}
+
+/// Replaces every half of a character of two UTF-16 units, such as an emoji that was cut, with U+FFFD, because JSON can not
+/// represent it.
+- (NSString *)cly_withoutHalfCharacters
+{
+    NSMutableString* text = self.mutableCopy;
+    NSUInteger i = 0;
+
+    while (i < text.length)
+    {
+        unichar unit = [text characterAtIndex:i];
+        BOOL isWhole = i + 1 < text.length && CFStringIsSurrogateHighCharacter(unit) && CFStringIsSurrogateLowCharacter([text characterAtIndex:i + 1]);
+
+        if (!isWhole && (CFStringIsSurrogateHighCharacter(unit) || CFStringIsSurrogateLowCharacter(unit)))
+            [text replaceCharactersInRange:NSMakeRange(i, 1) withString:@"\uFFFD"];
+
+        i += isWhole ? 2 : 1;
+    }
+
+    return text;
 }
 
 @end

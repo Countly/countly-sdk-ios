@@ -122,6 +122,8 @@ void CountlySDKLogsStopCaptureForCrash(void);
 void CountlySDKLogsResumeCaptureAfterCrash(void);
 void CountlyPrint(NSString *stringToPrint);
 NSString* CountlyJSONFromObject(id object);
+/// Returns the object when JSON can represent it, with every half of a cut emoji in its strings replaced, and nil otherwise.
+id _Nullable CountlyJSONRepresentable(id _Nullable object);
 /// Runs the block right away when called on the main thread, so the state it reads is the state at the call, and queues it there otherwise.
 void CountlyRunOnMainThread(dispatch_block_t block);
 
@@ -250,6 +252,8 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 - (NSString *)cly_truncatedKey:(NSString *)explanation;
 - (NSString *)cly_truncatedValue:(NSString *)explanation;
 - (NSString *)cly_truncatedPictureValue:(NSString *)explanation;
+- (NSString *)cly_cutToLength:(NSUInteger)limit;
+- (NSString *)cly_withoutHalfCharacters;
 @end
 
 @interface NSArray (Countly)
