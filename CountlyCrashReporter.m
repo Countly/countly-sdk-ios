@@ -242,6 +242,9 @@ static void CountlyForgetReplacedCrashHandlers(void)
         self.customCrashLogs = NSMutableArray.new;
         self.dateFormatter = NSDateFormatter.new;
         self.dateFormatter.dateFormat = @"yyyy-MM-dd HH:mm:ss.SSS";
+        self.crashLogLimit = kCountlyMaxBreadcrumbCount;
+        self.maxStackTraceLinesPerThread = kCountlyMaxStackTraceLinesPerThread;
+        self.maxStackTraceLineLength = kCountlyMaxStackTraceLineLength;
     }
 
     return self;

@@ -615,6 +615,28 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         XCTAssertNotNil(UUID(uuidString: crash["_build_uuid"] as? String ?? ""))
     }
 
+    /**
+     * <pre>
+     * The crash limits already apply while the SDK starts.
+     *
+     * 1- Start with a limit of 35 lines, and record a breadcrumb and an exception with 40 lines in the middle of start
+     * 2- Verify the exception is queued with the first 35 lines and the breadcrumb
+     * </pre>
+     */
+    func test_stackTraceLimits_exceptionRecordedDuringStart_isLimited() throws {
+        let lines = stackTraceLines(40)
+        let logger = CrashDuringStart(stackTrace: lines)
+        startForStackTraceLimits { config in
+            config.sdkInternalLimits().setMaxStackTraceLinesPerThread(35)
+            config.enableDebug = true
+            config.loggerDelegate = logger
+        }
+
+        let crash = try queuedCrash(named: "during_start")
+        XCTAssertEqual(lines.prefix(35).joined(separator: "\n"), crash["_error"] as? String)
+        XCTAssertEqual("breadcrumb_during_start", crash["_logs"] as? String)
+    }
+
     // MARK: - handing crashes on to the handlers the SDK replaced
 
     #if !os(watchOS)
@@ -975,6 +997,26 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
     }
     #endif
 
+}
+
+/// Records a breadcrumb and an exception once, when start logs that it updates the location.
+private final class CrashDuringStart: NSObject, CountlyLoggerDelegate {
+    private let stackTrace: [String]
+    private var hasRecorded = false
+
+    /// Keeps the stack trace to record.
+    init(stackTrace: [String]) {
+        self.stackTrace = stackTrace
+    }
+
+    /// Records on the thread that runs start, so start is held here until the exception is queued.
+    func internalLog(_ log: String, with level: CLYInternalLogLevel) {
+        guard Thread.isMainThread, !hasRecorded, log.contains("stored location fields updated") else { return }
+        hasRecorded = true
+        Countly.sharedInstance().recordCrashLog("breadcrumb_during_start")
+        let exception = NSException(name: NSExceptionName("during_start"), reason: "recorded during start")
+        Countly.sharedInstance().record(exception, isFatal: false, stackTrace: stackTrace, segmentation: nil)
+    }
 }
 
 #if !os(watchOS)
