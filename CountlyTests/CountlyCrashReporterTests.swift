@@ -277,10 +277,13 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         }
     }
 
-    /// Starts the SDK as startWithEveryRequestFailing does, after the given change to the configuration, with the health
-    /// check marked as sent. Clears the log codes counted before the start, and unless told otherwise, those of the start too.
+    /// Starts the SDK as startWithEveryRequestFailing does, after the given change to the configuration, with the
+    /// health check marked as sent. Clears the log codes counted before the start, and unless told otherwise, those of
+    /// the start too.
     @discardableResult
-    private func startForStackTraceLimits(clearingLogCodes: Bool = true, _ configure: (CountlyConfig) -> Void = { _ in }) -> CountlyConfig {
+    private func startForStackTraceLimits(
+        clearingLogCodes: Bool = true, _ configure: (CountlyConfig) -> Void = { _ in }
+    ) -> CountlyConfig {
         let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
         tracker.setValue(true, forKey: "healthCheckSent")
         tracker.clearAndSave()
@@ -402,7 +405,8 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
             config.sdkInternalLimits().setMaxStackTraceLineLength(4)
         }
 
-        Countly.sharedInstance().recordError("error_with_trace", isFatal: false, stackTrace: stackTraceLines(5), segmentation: nil)
+        Countly.sharedInstance().recordError(
+            "error_with_trace", isFatal: false, stackTrace: stackTraceLines(5), segmentation: nil)
 
         let crash = try queuedCrash(named: "error_with_trace")
         XCTAssertEqual("line\nline\nline", crash["_error"] as? String)
@@ -431,8 +435,8 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * The crash filter sees the stack trace already limited, and a stack trace cut by the limits alone does not count as
-     * changed by the filter.
+     * The crash filter sees the stack trace already limited, and a stack trace cut by the limits alone does not count
+     * as changed by the filter.
      *
      * 1- Start with a crash filter that keeps every crash and records the stack trace it was given
      * 2- Record an exception with 40 lines
@@ -511,7 +515,8 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
      * <pre>
      * Limits from SDK behavior settings apply to the crashes recorded after them.
      *
-     * 1- Start with the default limits, then receive behavior settings with 2 lines per thread and 6 characters per line
+     * 1- Start with the default limits, then receive behavior settings with 2 lines per thread and 6 characters per
+     *    line
      * 2- Record an exception with 5 lines of 10 characters
      * 3- Verify the sent stack trace is the first 2 lines, each cut to 6 characters
      * </pre>
@@ -549,7 +554,8 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         recordException("zero_limits", stackTrace: lines)
 
         let crash = try queuedCrash(named: "zero_limits")
-        XCTAssertEqual(lines.prefix(30).map { String($0.prefix(200)) }.joined(separator: "\n"), crash["_error"] as? String)
+        XCTAssertEqual(
+            lines.prefix(30).map { String($0.prefix(200)) }.joined(separator: "\n"), crash["_error"] as? String)
     }
 
     /**
