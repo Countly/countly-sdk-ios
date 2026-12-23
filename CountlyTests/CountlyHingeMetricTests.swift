@@ -63,6 +63,36 @@ final class CountlyHingeMetricTests: CountlyBaseTestCase {
 
     /**
      * <pre>
+     * The metrics report a foldable as one, also when the tests run on another model: a simulator reads its model from
+     * the environment, so it can stand in for the iPhone Duo.
+     *
+     * 1- Name the iPhone Duo as the simulated model
+     * 2- Collect the metrics
+     * 3- Verify the hinge metric is "true" on iOS and still missing on the other platforms
+     * </pre>
+     */
+    func test_metrics_reportTheHingeOfASimulatedFoldable() throws {
+        #if targetEnvironment(simulator)
+            let modelKey = "SIMULATOR_MODEL_IDENTIFIER"
+            let simulatedModel = ProcessInfo.processInfo.environment[modelKey]
+            defer {
+                if let simulatedModel = simulatedModel {
+                    setenv(modelKey, simulatedModel, 1)
+                } else {
+                    unsetenv(modelKey)
+                }
+            }
+            setenv(modelKey, "iPhone19,4", 1)
+
+            let metrics = try XCTUnwrap(CountlyDeviceInfo.metricsDictionary() as? [String: Any])
+            XCTAssertEqual(TestPlatform.reportsHinge ? "true" : nil, metrics[CLYMetricKey.hasHinge.rawValue] as? String)
+        #else
+            throw XCTSkip("Only a simulator reads its model from the environment")
+        #endif
+    }
+
+    /**
+     * <pre>
      * A hinge metric the app gives in the custom metrics wins over the device's own, also in the begin_session request.
      *
      * 1- Start with a custom hinge metric
