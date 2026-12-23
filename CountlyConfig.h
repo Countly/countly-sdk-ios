@@ -103,6 +103,7 @@ extern CLYMetricKey const CLYMetricKeyCarrier;
 extern CLYMetricKey const CLYMetricKeyResolution;
 extern CLYMetricKey const CLYMetricKeyDensity;
 extern CLYMetricKey const CLYMetricKeyLocale;
+extern CLYMetricKey const CLYMetricKeyHasHinge;
 extern CLYMetricKey const CLYMetricKeyHasWatch;
 extern CLYMetricKey const CLYMetricKeyInstalledWatchApp;
 
