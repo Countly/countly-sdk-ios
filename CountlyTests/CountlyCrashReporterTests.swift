@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import MachO
 import XCTest
 
 @testable import Countly
@@ -267,6 +268,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         return exception.callStackSymbols.joined(separator: "\n")
     }
 
+    #if !os(watchOS)
     // MARK: - stack trace limits
 
     /// Lines named after their position, each `length` characters long, such as "line_7xxx".
@@ -887,7 +889,6 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
 
     // MARK: - handing crashes on to the handlers the SDK replaced
 
-    #if !os(watchOS)
     /// Address of the handler a signal currently runs, so a test can tell whose handler is live.
     private func liveSignalHandler(_ signalCode: Int32) -> UnsafeRawPointer? {
         var action = sigaction()
