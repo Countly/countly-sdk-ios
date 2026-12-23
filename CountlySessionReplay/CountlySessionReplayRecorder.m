@@ -69,6 +69,8 @@ static const char kCountlySRContentKey;
 static const char kCountlySRTextPlaceKey;
 static const char kCountlySRDrawnTextKey;
 static const char kCountlySRPictureShapeKey;
+static const char kCountlySRPictureBorderKey;
+static const char kCountlySRParagraphKey;
 // a line thinner than a pixel is still drawn as one, down to this
 static const CGFloat kCountlySRThinnestLine = 0.2;
 // how much of its color such a line keeps at the least, as it is drawn thicker than it is
@@ -106,6 +108,12 @@ static const NSUInteger kCountlySRSectorSteps = 120;
 static const NSUInteger kCountlySRNodeID = 0;
 static const NSUInteger kCountlySRNodeParent = 1;
 static const NSUInteger kCountlySRNodeStyle = 7;
+
+/// The place of a pixel in the bytes of a picture, given how deep it is from an edge that is level or upright, and where along it.
+static NSInteger CountlySRPixelIndex(NSInteger across, BOOL isLevel, NSInteger deep, NSInteger along)
+{
+    return isLevel ? deep * across + along : along * across + deep;
+}
 
 /// A color as the player reads it, or an empty string for no color and for one that can not be read.
 static NSString* CountlySRColor(UIColor *color, UITraitCollection *traits, CGFloat alphaScale)
@@ -284,6 +292,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSMutableDictionary<Class, NSNumber *> *_drawingClasses;
     // the color of the images that only fill a place with one, and null for the pictures
     NSMapTable<UIImage *, id> *_imageFills;
+    // the view of a React Native text, which draws the text itself
+    Class _paragraphClass;
 }
 
 - (instancetype)init
@@ -302,6 +312,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         _drawingClasses = NSMutableDictionary.new;
         _alertActionClass = NSClassFromString(@"_UIAlertControllerActionView");
         _placingLabels = NSMutableDictionary.new;
+        _paragraphClass = NSClassFromString(@"RCTParagraphComponentView");
         _imageFills = [NSMapTable weakToStrongObjectsMapTable];
         _hollowImages = [NSMapTable weakToStrongObjectsMapTable];
         _mediaViewClasses = [self existingClasses:@[@"SCNView", @"SKView", @"ARSCNView", @"ARSKView", @"GLKView", @"MTKView"]];
@@ -1012,6 +1023,103 @@ static NSString* CountlySRShadow(CALayer *layer)
     }
 
     return [known[1] CGRectValue];
+}
+
+/// The borders a plain layer draws with a picture that has nothing in its middle, from the top on clockwise and empty where
+/// there is none, and how round they are. A picture not made to be stretched is one only with a line on every side. Nil for
+/// a layer with any other picture.
+- (NSArray<NSString *> *)bordersOfPictureIn:(CALayer *)layer radius:(CGFloat *)radius
+{
+    id contents = layer.contents;
+    if (layer.class != CALayer.class || layer.sublayers.count || !contents || CFGetTypeID((__bridge CFTypeRef)contents) != CGImageGetTypeID())
+        return nil;
+
+    CGImageRef image = (__bridge CGImageRef)contents;
+    NSNumber* picture = @((uintptr_t)image);
+    NSArray* known = objc_getAssociatedObject(layer, &kCountlySRPictureBorderKey);
+    if (![known.firstObject isEqual:picture])
+    {
+        CGFloat round = 0;
+        CGRect stretched = layer.contentsCenter;
+        BOOL isStretched = !CGRectEqualToRect(stretched, CGRectMake(0, 0, 1, 1));
+        NSArray<NSString *>* borders = [self bordersOfImage:image middle:CGPointMake(CGRectGetMidX(stretched), CGRectGetMidY(stretched)) isStretched:isStretched scale:MAX(1, layer.contentsScale) radius:&round];
+        if (!isStretched && [borders containsObject:@""])
+            borders = nil;
+
+        known = @[picture, borders ?: @[], @(round)];
+        objc_setAssociatedObject(layer, &kCountlySRPictureBorderKey, known, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+
+    *radius = [known[2] doubleValue];
+    return [known[1] count] ? known[1] : nil;
+}
+
+/// The borders an image paints along its edges, or nil when its middle is painted. A line is read where it crosses the
+/// middle of its side, or close to that when it has a gap there.
+- (NSArray<NSString *> *)bordersOfImage:(CGImageRef)image middle:(CGPoint)middle isStretched:(BOOL)isStretched scale:(CGFloat)scale radius:(CGFloat *)radius
+{
+    CGImageAlphaInfo alpha = CGImageGetAlphaInfo(image);
+    NSInteger across = CGImageGetWidth(image), down = CGImageGetHeight(image), largest = kCountlySRLargestCoveredImage;
+    if (across < 1 || down < 1 || across > largest || down > largest || alpha == kCGImageAlphaNone || alpha == kCGImageAlphaNoneSkipFirst || alpha == kCGImageAlphaNoneSkipLast)
+        return nil;
+
+    NSInteger middleX = MIN(across - 1, (NSInteger)(middle.x * across)), middleY = MIN(down - 1, (NSInteger)(middle.y * down));
+    UIColor* inside = [self colorOfImage:image atX:middleX y:middleY];
+    if (!inside || CGColorGetAlpha(inside.CGColor) > 0.05)
+        return nil;
+
+    NSMutableData* data = [NSMutableData dataWithLength:across * down];
+    CGContextRef context = CGBitmapContextCreate(data.mutableBytes, across, down, 8, across, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
+    if (!context)
+        return nil;
+
+    CGContextDrawImage(context, CGRectMake(0, 0, across, down), image);
+    CGContextRelease(context);
+
+    const uint8_t* pixels = data.bytes;
+    const uint8_t clear = 12;
+    NSMutableArray<NSString *>* borders = NSMutableArray.new;
+    for (NSUInteger side = 0; side < 4; side++)
+    {
+        BOOL isLevel = side % 2 == 0, isFar = side == 1 || side == 2;
+        NSInteger along = isLevel ? across : down, deep = isLevel ? down : across, start = isLevel ? middleX : middleY;
+        NSInteger thickness = 0, found = start;
+        BOOL hasGap = NO;
+        // away from the middle a round corner leaves the edge, so only a place with no line near the edge is a gap
+        NSInteger last = isStretched ? start : MAX(start, along - along / 4), reach = MAX(1, deep / 4);
+        for (NSInteger place = start; place <= last && !(hasGap && thickness); place++)
+        {
+            NSInteger away = 0;
+            while (away < reach && pixels[CountlySRPixelIndex(across, isLevel, isFar ? deep - 1 - away : away, place)] < clear)
+                away++;
+
+            hasGap = hasGap || away == reach;
+            if (thickness || away > 1)
+                continue;
+
+            NSInteger depth = away;
+            while (depth < deep && pixels[CountlySRPixelIndex(across, isLevel, isFar ? deep - 1 - depth : depth, place)] >= clear)
+                depth++;
+
+            thickness = depth - away;
+            found = place;
+        }
+
+        NSInteger inLine = isFar ? deep - 1 - thickness / 2 : thickness / 2;
+        UIColor* color = !thickness ? nil : [self colorOfImage:image atX:isLevel ? found : inLine y:isLevel ? inLine : found];
+        CGFloat width = thickness / scale;
+        // a line thinner than a point is fainter instead
+        NSString* paint = CountlySRColor(color, nil, MIN(1, width));
+        [borders addObject:paint.length ? [NSString stringWithFormat:@"%@ %@ %@", CountlySRPixels(MAX(1, width)), hasGap && !isStretched ? @"dashed" : @"solid", paint] : @""];
+    }
+
+    // the border starts further along the diagonal the rounder the corner is
+    NSInteger start = 0;
+    while (borders[0].length && borders[3].length && start < MIN(middleX, middleY) && pixels[start * across + start] < 128)
+        start++;
+
+    *radius = start >= MIN(middleX, middleY) ? 0 : start / (1 - M_SQRT1_2) / scale;
+    return borders;
 }
 
 /// How round the corners of what an image covers are, as a share of its shorter side, and the part of the image it covers.
@@ -2023,52 +2131,60 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     return known.boolValue;
 }
 
+/// The box around what is drawn into a place, or null when nothing is or the place is too large to look at.
+- (CGRect)boxDrawnIn:(CGRect)bounds by:(void (^)(CGContextRef context))draw
+{
+    size_t across = (size_t)ceil(bounds.size.width), down = (size_t)ceil(bounds.size.height);
+    if (!across || !down || across > kCountlySRLargestDrawnLabel || down > kCountlySRLargestDrawnLabel)
+        return CGRectNull;
+
+    NSMutableData* data = [NSMutableData dataWithLength:across * down];
+    CGContextRef context = CGBitmapContextCreate(data.mutableBytes, across, down, 8, across, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
+    if (!context)
+        return CGRectNull;
+
+    CGContextTranslateCTM(context, -bounds.origin.x, down + bounds.origin.y);
+    CGContextScaleCTM(context, 1, -1);
+    UIGraphicsPushContext(context);
+    draw(context);
+    UIGraphicsPopContext();
+    CGContextRelease(context);
+
+    const uint8_t* pixels = data.bytes;
+    size_t left = across, right = 0, top = down, bottom = 0;
+    for (size_t y = 0; y < down; y++)
+    {
+        for (size_t x = 0; x < across; x++)
+        {
+            if (pixels[y * across + x] < 32)
+                continue;
+
+            left = MIN(left, x);
+            right = MAX(right, x);
+            top = MIN(top, y);
+            bottom = MAX(bottom, y);
+        }
+    }
+
+    if (left > right || top > bottom)
+        return CGRectNull;
+
+    return CGRectMake(bounds.origin.x + left, bounds.origin.y + top, right - left + 1, bottom - top + 1);
+}
+
 /// Where a label that places its text itself draws it, or null when that can not be told. The label draws the text once
 /// into memory for this, and only the box around it is kept, until the label changes.
 - (CGRect)drawnTextBoxOf:(UILabel *)label font:(UIFont *)font
 {
     CGRect bounds = label.bounds;
-    size_t across = (size_t)ceil(bounds.size.width), down = (size_t)ceil(bounds.size.height);
-    if (!across || !down || across > kCountlySRLargestDrawnLabel || down > kCountlySRLargestDrawnLabel)
-        return CGRectNull;
-
     NSArray* key = @[label.text, font, @(bounds.size.width), @(bounds.size.height), @(label.numberOfLines), @(label.textAlignment)];
     NSArray* known = objc_getAssociatedObject(label, &kCountlySRDrawnTextKey);
     if ([known.firstObject isEqual:key])
         return [known[1] CGRectValue];
 
-    CGRect found = CGRectNull;
-    NSMutableData* data = [NSMutableData dataWithLength:across * down];
-    CGContextRef context = CGBitmapContextCreate(data.mutableBytes, across, down, 8, across, NULL, (CGBitmapInfo)kCGImageAlphaOnly);
-    if (context)
-    {
-        CGContextTranslateCTM(context, -bounds.origin.x, down + bounds.origin.y);
-        CGContextScaleCTM(context, 1, -1);
-        UIGraphicsPushContext(context);
+    CGRect found = [self boxDrawnIn:bounds by:^(CGContextRef context) {
         [label drawTextInRect:bounds];
-        UIGraphicsPopContext();
-        CGContextRelease(context);
-
-        const uint8_t* pixels = data.bytes;
-        size_t left = across, right = 0, top = down, bottom = 0;
-        for (size_t y = 0; y < down; y++)
-        {
-            for (size_t x = 0; x < across; x++)
-            {
-                if (pixels[y * across + x] < 32)
-                    continue;
-
-                left = MIN(left, x);
-                right = MAX(right, x);
-                top = MIN(top, y);
-                bottom = MAX(bottom, y);
-            }
-        }
-
-        if (left <= right && top <= bottom)
-            found = CGRectMake(bounds.origin.x + left, bounds.origin.y + top, right - left + 1, bottom - top + 1);
-    }
-
+    }];
     objc_setAssociatedObject(label, &kCountlySRDrawnTextKey, @[key, [NSValue valueWithCGRect:found]], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     return found;
 }
@@ -2120,6 +2236,104 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
         return bounds;
 
     return CGRectMake(bounds.origin.x, bounds.origin.y + (bounds.size.height - height) / 2, bounds.size.width, height);
+}
+
+/// The text of a React Native text view, or nil when it has none or can not tell it.
+- (NSAttributedString *)textOfParagraph:(UIView *)paragraph
+{
+    if (![paragraph respondsToSelector:@selector(attributedText)])
+        return nil;
+
+    NSAttributedString* text = [(id)paragraph attributedText];
+    return [text isKindOfClass:NSAttributedString.class] && text.length ? text : nil;
+}
+
+/// What a React Native text says, with room for the views between its words, which are read as views.
+- (NSString *)wordsOfParagraph:(NSAttributedString *)text font:(UIFont *)font
+{
+    NSMutableString* words = [text.string mutableCopy];
+    CGFloat space = [@"\u00A0" sizeWithAttributes:@{NSFontAttributeName: font}].width;
+    [text enumerateAttribute:NSAttachmentAttributeName inRange:NSMakeRange(0, text.length) options:NSAttributedStringEnumerationReverse usingBlock:^(NSTextAttachment* attachment, NSRange range, BOOL* stop) {
+        if (!attachment)
+            return;
+
+        NSUInteger spaces = space > 0 ? MIN(kCountlySRMaxText, (NSUInteger)lround(attachment.bounds.size.width / space)) : 1;
+        [words replaceCharactersInRange:range withString:[@"" stringByPaddingToLength:spaces withString:@"\u00A0" startingAtIndex:0]];
+    }];
+
+    return words;
+}
+
+/// The part of a React Native text view its lines are in. The view does not tell the space it keeps around the text, so
+/// that is taken from where the text is drawn, once until the text or the size changes.
+- (CGRect)placeOfParagraph:(NSAttributedString *)text in:(UIView *)paragraph drawnBy:(UIView *)drawing alignment:(NSTextAlignment)alignment lineHeight:(CGFloat)lineHeight
+{
+    CGRect bounds = paragraph.bounds;
+    // the view is drawn some time after its text is set, and is read again until then
+    if (!drawing.layer.contents)
+        return bounds;
+
+    NSArray* key = @[text.string, @(bounds.size.width), @(bounds.size.height), @(lineHeight), @(alignment)];
+    NSArray* known = objc_getAssociatedObject(paragraph, &kCountlySRParagraphKey);
+    if ([known.firstObject isEqual:key])
+        return [known[1] CGRectValue];
+
+    CGRect place = bounds;
+    CGRect drawn = [self boxDrawnIn:bounds by:^(CGContextRef context) {
+        [drawing.layer renderInContext:context];
+    }];
+    if (!CGRectIsNull(drawn))
+    {
+        BOOL isMultiline = drawn.size.height > lineHeight * 1.2;
+        CGFloat left = drawn.origin.x - bounds.origin.x, right = CGRectGetMaxX(bounds) - CGRectGetMaxX(drawn);
+        // letters start a little inside their line, and a player's font can run a little wider
+        CGFloat space = alignment == NSTextAlignmentCenter ? (isMultiline ? MIN(left, right) - drawn.size.width * 0.02 : 0) : (alignment == NSTextAlignmentRight ? right : left) - 1;
+        if (space > 2)
+            place = CGRectInset(place, space, 0);
+
+        CGFloat height = isMultiline ? ceil(drawn.size.height / lineHeight) * lineHeight : lineHeight;
+        if (bounds.size.height - height > 2)
+        {
+            place.origin.y = MIN(MAX(bounds.origin.y, round(CGRectGetMidY(drawn) - height / 2)), CGRectGetMaxY(bounds) - height);
+            place.size.height = height;
+        }
+    }
+
+    objc_setAssociatedObject(paragraph, &kCountlySRParagraphKey, @[key, [NSValue valueWithCGRect:place]], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return place;
+}
+
+/// The layers in a layer in the order they are drawn in.
+- (NSArray<CALayer *> *)layersAsDrawn:(NSArray<CALayer *> *)layers
+{
+    for (CALayer* layer in layers)
+    {
+        if (layer.zPosition != layers.firstObject.zPosition)
+        {
+            return [layers sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(CALayer* first, CALayer* second) {
+                return first.zPosition < second.zPosition ? NSOrderedAscending : first.zPosition > second.zPosition ? NSOrderedDescending : NSOrderedSame;
+            }];
+        }
+    }
+
+    return layers;
+}
+
+/// The views in a view in the order they are drawn in.
+- (NSArray<UIView *> *)viewsAsDrawn:(NSArray<UIView *> *)views
+{
+    for (UIView* view in views)
+    {
+        if (view.layer.zPosition != views.firstObject.layer.zPosition)
+        {
+            return [views sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIView* first, UIView* second) {
+                CGFloat before = first.layer.zPosition, after = second.layer.zPosition;
+                return before < after ? NSOrderedAscending : before > after ? NSOrderedDescending : NSOrderedSame;
+            }];
+        }
+    }
+
+    return views;
 }
 
 /// Reads a view as a node when it draws something or has to hold the nodes below it, then reads the views inside it.
@@ -2196,6 +2410,8 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     // the color of the picture, which is not the color of the view behind it
     UIColor* pictureColor = nil;
     CGFloat pictureRadius = 0;
+    // the borders a layer in the view draws, when the view is read as that layer too
+    NSArray<NSString *>* drawnBorders = nil;
 
     if (objc_getAssociatedObject(view, &kCountlySRBlockedKey))
     {
@@ -2430,6 +2646,59 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
             flags |= CLYSRFlagMasked;
         }
     }
+    else if (_paragraphClass && [view isKindOfClass:_paragraphClass])
+    {
+        UIView* drawing = nil;
+        NSMutableArray<UIView *>* inside = NSMutableArray.new;
+        for (UIView* subview in view.subviews)
+        {
+            if ([NSStringFromClass(subview.class) isEqualToString:@"RCTParagraphTextView"])
+                drawing = subview;
+            else
+                [inside addObject:subview];
+        }
+
+        // the views React Native puts between the words
+        children = inside;
+        // its color and its borders can be in layers behind the text
+        for (CALayer* sublayer in view.layer.sublayers)
+        {
+            if (![self isLayerOfApp:sublayer in:view])
+                continue;
+
+            CGFloat borderRadius = 0;
+            NSArray<NSString *>* borders = [self bordersOfPictureIn:sublayer radius:&borderRadius];
+            drawnBorders = borders ?: drawnBorders;
+            if (sublayer.backgroundColor)
+                background = [UIColor colorWithCGColor:sublayer.backgroundColor];
+
+            radius = MAX(radius, MAX(borderRadius, sublayer.cornerRadius));
+        }
+
+        NSAttributedString* styled = [self textOfParagraph:view];
+        if (styled)
+        {
+            kind = CLYSRKindText;
+            flags |= CLYSRFlagClip;
+            NSDictionary* first = [styled attributesAtIndex:0 effectiveRange:NULL];
+            NSParagraphStyle* paragraph = first[NSParagraphStyleAttributeName];
+            font = first[NSFontAttributeName] ?: [UIFont systemFontOfSize:14];
+            textColor = first[NSForegroundColorAttributeName] ?: UIColor.blackColor;
+            // with no alignment of its own it is on the side the screen starts on, whatever its language is
+            alignment = paragraph ? paragraph.alignment : NSTextAlignmentNatural;
+            if (alignment == NSTextAlignmentNatural)
+                alignment = [self startsRight:view] ? NSTextAlignmentRight : NSTextAlignmentLeft;
+
+            lineHeight = [self lineHeightOf:font paragraph:paragraph];
+            place = [self placeOfParagraph:styled in:view drawnBy:drawing alignment:alignment lineHeight:lineHeight];
+            text = [self cutText:[self wordsOfParagraph:styled font:font]];
+            if (masksText)
+            {
+                text = [self maskedText:text];
+                flags |= CLYSRFlagMasked;
+            }
+        }
+    }
     else if ([view isKindOfClass:UIImageView.class] && ((UIImageView *)view).image.size.width > 0 && ((UIImageView *)view).image.size.height > 0 && !_pictureControlDepth)
     {
         UIImageView* imageView = (UIImageView *)view;
@@ -2608,7 +2877,8 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
         flags |= CLYSRFlagClip;
     }
 
-    NSString* border = CountlySRBorder(view.layer);
+    NSString* border = drawnBorders.firstObject ?: CountlySRBorder(view.layer);
+    NSString* sides = [NSSet setWithArray:drawnBorders ?: @[]].count > 1 ? [drawnBorders componentsJoinedByString:@";"] : @"";
     if (isHollow && !border.length)
         border = CountlySRHollowBorder;
 
@@ -2631,7 +2901,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     if (kind == CLYSRKindImage && pictureRadius > 0 && !CGRectContainsRect(place, CGRectInset(bounds, 1, 1)) && !backgroundColor.length)
         shadow = @"";
 
-    BOOL hasPaint = backgroundColor.length || border.length || shadow.length;
+    BOOL hasPaint = backgroundColor.length || border.length || sides.length || shadow.length;
     BOOL emitted = kind != CLYSRKindSurface || hasPaint || pictureColor || spinnerColor || parentID == 0 || clips || alpha < 0.999;
 
     // a view painted itself, or holding others, is a box with its text or picture inside it, any other is that text or
@@ -2640,7 +2910,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     BOOL movesText = kind == CLYSRKindText && (fabs(place.origin.y - bounds.origin.y) >= 1 || fabs(place.origin.x - bounds.origin.x) >= 1 || fabs(place.size.width - bounds.size.width) >= 1);
     // a text that goes on past the view is cut by it
     BOOL isCut = movesText && !CGRectContainsRect(CGRectInset(bounds, -1, -1), place);
-    BOOL hasContent = spinnerColor || (isPicture && (hasPaint || !leaf)) || (movesText && (hasPaint || isCut));
+    BOOL hasContent = spinnerColor || (isPicture && (hasPaint || !leaf)) || (movesText && (hasPaint || isCut || children.count));
     CLYSRKind contentKind = pictureColor && kind == CLYSRKindSurface ? CLYSRKindSurface : kind;
     CGRect nodeFrame = !isMasked ? frame : CGRectMake(frame.origin.x + (box.origin.x - bounds.origin.x) * ownScale.width, frame.origin.y + (box.origin.y - bounds.origin.y) * ownScale.height,
         box.size.width * ownScale.width, box.size.height * ownScale.height);
@@ -2707,7 +2977,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
             shadow,
             hasContent ? @"" : textStyle[4],
         ];
-        style = [style arrayByAddingObjectsFromArray:[self laterFields:@[isItalic && !hasContent ? @"italic" : @"", hasContent ? @"" : direction, @"", padding ?: @"", @"", isBlur ? @"blur(20px)" : @""]]];
+        style = [style arrayByAddingObjectsFromArray:[self laterFields:@[isItalic && !hasContent ? @"italic" : @"", hasContent ? @"" : direction, sides, padding ?: @"", @"", isBlur ? @"blur(20px)" : @""]]];
 
         nodeID = [self nodeIDForObject:view].integerValue;
         CGRect nodeBox = [self placeOnScreenOf:CGRectOffset(nodeFrame, offset.x, offset.y)];
@@ -2798,7 +3068,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
         for (CALayer* sublayer in children ? @[] : view.layer.sublayers)
             hasLayers = hasLayers || [self isMediaLayer:sublayer] || [self isLayerOfApp:sublayer in:view];
 
-        for (CALayer* sublayer in hasLayers ? view.layer.sublayers : @[])
+        for (CALayer* sublayer in hasLayers ? [self layersAsDrawn:view.layer.sublayers] : @[])
         {
             if ([sublayer.delegate isKindOfClass:UIView.class])
                 [self visit:(UIView *)sublayer.delegate parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
@@ -2806,7 +3076,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
                 [self visitLayer:sublayer parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
         }
 
-        for (UIView* child in hasLayers ? @[] : children ?: view.subviews)
+        for (UIView* child in hasLayers ? @[] : children ?: [self viewsAsDrawn:view.subviews])
             [self visit:child parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
     }
 
@@ -2858,7 +3128,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
 /// Reads the layers inside a layer, in the order they are drawn: the layer of a view as that view, any other as a layer.
 - (void)visitSublayersOfLayer:(CALayer *)layer parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
 {
-    for (CALayer* sublayer in layer.sublayers)
+    for (CALayer* sublayer in [self layersAsDrawn:layer.sublayers])
     {
         id delegate = sublayer.delegate;
         if ([delegate isKindOfClass:UIView.class])
@@ -2932,7 +3202,19 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     if (content == CLYSRDrawnContentText && !CGRectEqualToRect(nodeFrame, frame))
         backgroundColor = CountlySRDrawnLines(backgroundColor, bounds.size.height, _usualLine, _scale.height * ownScale.height);
 
-    CGRect covered = leaf || shown.backgroundColor ? CGRectNull : [self partCoveredByPictureIn:layer];
+    NSString* shapeBorder = nil;
+    NSString* sides = @"";
+    CGFloat borderRadius = 0;
+    NSArray<NSString *>* borders = leaf ? nil : [self bordersOfPictureIn:layer radius:&borderRadius];
+    if (borders)
+    {
+        shapeBorder = borders[0];
+        radius = MAX(radius, borderRadius);
+        if ([NSSet setWithArray:borders].count > 1)
+            sides = [borders componentsJoinedByString:@";"];
+    }
+
+    CGRect covered = leaf || borders || shown.backgroundColor ? CGRectNull : [self partCoveredByPictureIn:layer];
     if (!CGRectIsNull(covered))
     {
         kind = CLYSRKindImage;
@@ -2949,8 +3231,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
             video.size.width * ownScale.width, video.size.height * ownScale.height);
     }
 
-    NSString* shapeBorder = nil;
-    if (!backgroundColor.length && !leaf)
+    if (!backgroundColor.length && !leaf && !borders)
     {
         // a shape is painted where its path is, which need not be the whole layer
         BOOL alone = layer.sublayers.count == 0;
@@ -3023,7 +3304,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
         radius = [self radiusOfContentIn:layer];
 
     BOOL clips = layer.masksToBounds || isMasked;
-    BOOL hasPaint = backgroundColor.length || border.length || shadow.length;
+    BOOL hasPaint = backgroundColor.length || border.length || sides.length || shadow.length;
     BOOL emitted = kind != CLYSRKindSurface || hasPaint || clips || shown.opacity < 0.999;
 
     CGSize parentScale = _scale;
@@ -3036,6 +3317,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     {
         NSArray* style = @[backgroundColor, @"", border, CountlySRRadius(radius * MIN(scale.width, scale.height), layer), @"", @"", @"", @"",
             shown.opacity >= 0.999 ? @"1" : [NSString stringWithFormat:@"%.2f", shown.opacity], shadow, @""];
+        style = [style arrayByAddingObjectsFromArray:[self laterFields:@[@"", @"", sides]]];
 
         nodeID = [self nodeIDForObject:layer].integerValue;
         CGRect box = [self placeOnScreenOf:CGRectOffset(nodeFrame, offset.x, offset.y)];

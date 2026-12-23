@@ -125,6 +125,7 @@
 		B6D4C5CBB53EF7B1A6C38BD6 /* CountlySessionReplaySwiftUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA9A51BF3D6104A86ECB514C /* CountlySessionReplaySwiftUITests.swift */; };
 		335ECECC4427BCA485411C4B /* CountlySessionReplaySwiftUILayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E18C39683A3F5B2B062AD9BC /* CountlySessionReplaySwiftUILayerTests.swift */; };
 		29D2BBAB6458C8A756500FD0 /* CountlySessionReplayRecorderShapeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E27194FCA65A02F6EE80A19E /* CountlySessionReplayRecorderShapeTests.swift */; };
+		5C1E0A7B42D94F6E8A3B7D10 /* CountlySessionReplayRecorderReactNativeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A9D3C5E61F84B20B4C6E812 /* CountlySessionReplayRecorderReactNativeTests.swift */; };
 		B01F9A592B104F92A9C8934D /* CountlySessionReplayRecorderPictureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF96AE306FB879D809E7BDFE /* CountlySessionReplayRecorderPictureTests.swift */; };
 		DBE863084B0BE00AF4CDF7E4 /* CountlySessionReplayRecorderControlTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78B9BA735D5343FD77E20426 /* CountlySessionReplayRecorderControlTests.swift */; };
 		04889A8F3B1A3D336DB477AA /* CountlySessionReplayRecorderTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4F9B9D7675759BB4085F379 /* CountlySessionReplayRecorderTextTests.swift */; };
@@ -295,6 +296,7 @@
 		FA9A51BF3D6104A86ECB514C /* CountlySessionReplaySwiftUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplaySwiftUITests.swift; sourceTree = "<group>"; };
 		E18C39683A3F5B2B062AD9BC /* CountlySessionReplaySwiftUILayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplaySwiftUILayerTests.swift; sourceTree = "<group>"; };
 		E27194FCA65A02F6EE80A19E /* CountlySessionReplayRecorderShapeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayRecorderShapeTests.swift; sourceTree = "<group>"; };
+		7A9D3C5E61F84B20B4C6E812 /* CountlySessionReplayRecorderReactNativeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayRecorderReactNativeTests.swift; sourceTree = "<group>"; };
 		FF96AE306FB879D809E7BDFE /* CountlySessionReplayRecorderPictureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayRecorderPictureTests.swift; sourceTree = "<group>"; };
 		78B9BA735D5343FD77E20426 /* CountlySessionReplayRecorderControlTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayRecorderControlTests.swift; sourceTree = "<group>"; };
 		B4F9B9D7675759BB4085F379 /* CountlySessionReplayRecorderTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayRecorderTextTests.swift; sourceTree = "<group>"; };
@@ -375,6 +377,7 @@
 				FA9A51BF3D6104A86ECB514C /* CountlySessionReplaySwiftUITests.swift */,
 				E18C39683A3F5B2B062AD9BC /* CountlySessionReplaySwiftUILayerTests.swift */,
 				E27194FCA65A02F6EE80A19E /* CountlySessionReplayRecorderShapeTests.swift */,
+				7A9D3C5E61F84B20B4C6E812 /* CountlySessionReplayRecorderReactNativeTests.swift */,
 				FF96AE306FB879D809E7BDFE /* CountlySessionReplayRecorderPictureTests.swift */,
 				78B9BA735D5343FD77E20426 /* CountlySessionReplayRecorderControlTests.swift */,
 				B4F9B9D7675759BB4085F379 /* CountlySessionReplayRecorderTextTests.swift */,
@@ -709,6 +712,7 @@
 				B6D4C5CBB53EF7B1A6C38BD6 /* CountlySessionReplaySwiftUITests.swift in Sources */,
 				335ECECC4427BCA485411C4B /* CountlySessionReplaySwiftUILayerTests.swift in Sources */,
 				29D2BBAB6458C8A756500FD0 /* CountlySessionReplayRecorderShapeTests.swift in Sources */,
+				5C1E0A7B42D94F6E8A3B7D10 /* CountlySessionReplayRecorderReactNativeTests.swift in Sources */,
 				B01F9A592B104F92A9C8934D /* CountlySessionReplayRecorderPictureTests.swift in Sources */,
 				DBE863084B0BE00AF4CDF7E4 /* CountlySessionReplayRecorderControlTests.swift in Sources */,
 				04889A8F3B1A3D336DB477AA /* CountlySessionReplayRecorderTextTests.swift in Sources */,
