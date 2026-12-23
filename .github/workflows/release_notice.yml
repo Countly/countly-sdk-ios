@@ -111,7 +111,7 @@ jobs:
               with open("CHANGELOG.md", encoding="utf-8-sig", errors="replace") as handle:
                   changelog = handle.read()
           # Only the next version ends a section, as its own text can hold a line that starts with "## ".
-          match = re.search(rf"^## {re.escape(tag)}[ \t]*$(.*?)(?=^##[ \t]*\[?[vV]?(?:\d|XX)|\Z)", changelog, re.MULTILINE | re.DOTALL)
+          match = re.search(rf"^## {re.escape(tag)}[ \t]*$(.*?)(?=^##[ \t]*\[?[vV]?(?:\d+\.\d|XX\.)|\Z)", changelog, re.MULTILINE | re.DOTALL)
           notes = match.group(1).strip() if match else ""
           # The full tag ref, as GitHub shows a branch of the same name for a bare tag name.
           link = f'{os.environ["GITHUB_SERVER_URL"]}/{repository}/blob/refs/tags/{tag}/CHANGELOG.md'
