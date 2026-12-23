@@ -1,5 +1,5 @@
 //
-//  CountlySessionReplayRecorderReactNativeTests.swift
+//  CountlySessionReplayReactNativeTests.swift
 //  CountlyTests
 //
 //  This code is provided under the MIT License.
@@ -28,7 +28,7 @@ import XCTest
 final class FakeComponentView: UIView {}
 
 /// How the recorder reads what React Native draws.
-final class CountlySessionReplayRecorderReactNativeTests: CountlySessionReplayTestCase {
+final class CountlySessionReplayReactNativeTests: CountlySessionReplayTestCase {
 
     private let blue = UIColor(red: 0, green: 0, blue: 1, alpha: 1)
 
