@@ -103,10 +103,13 @@ jobs:
           repository = os.environ["GITHUB_REPOSITORY"]
           with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
               event = json.load(handle)
-          # GitHub is asked first, as a release event still carries the old text when its run is started again.
-          # The event's own release is for the times when GitHub does not answer. A 404 is an answer: the release was deleted since.
-          answer = gh(f"repos/{repository}/releases/tags/{tag}")
-          release = event.get("release") if answer is None else json.loads(answer or "null")
+          # A new release is announced from its own event, as GitHub may not find it for some seconds.
+          # When the run is started again, the event still carries the old text, so GitHub is asked then, and for a manual run.
+          release = event.get("release") if os.environ["GITHUB_RUN_ATTEMPT"] == "1" else None
+          if not release:
+              answer = gh(f"repos/{repository}/releases/tags/{tag}")
+              # The event is for the times when GitHub does not answer. A 404 is an answer: the release was deleted since.
+              release = event.get("release") if answer is None else json.loads(answer or "null")
           if not release:
               stop(f"GitHub gave no published release {tag}, its answer is above. Nothing is announced.")
           publisher = os.environ["PUBLISHER"] or release["author"]["login"]
