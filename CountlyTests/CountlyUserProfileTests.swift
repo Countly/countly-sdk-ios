@@ -1337,6 +1337,26 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual("2", custom.first?["k"] as? String)
     }
 
+    /// A value that can not be sent is left out alone: a number that is not finite, or an unsupported element of a list.
+    func test_unsupportedValue_keepsTheOtherChanges() {
+        startForCombining()
+        Countly.user().setProperties(["name": "Jane", "ratio": Double.nan, "scores": [1, Double.infinity, 3], "dates": [Date()], "none": []])
+        Countly.user().set("plain", numberValue: NSNumber(value: -Double.infinity))
+        Countly.user().increment(by: "sum", value: NSNumber(value: Double.nan))
+        Countly.user().max("best", value: NSNumber(value: Double.infinity))
+        Countly.user().max("best", value: 5)
+        Countly.user().push("list", values: ["a", Date(), "b"])
+        Countly.user().save()
+
+        let custom = queuedCustomProperties()
+        XCTAssertEqual(1, custom.count)
+        XCTAssertEqual(["best", "list", "none", "scores"], custom.first?.keys.sorted(), "a list without any supported element is left out")
+        XCTAssertEqual([1, 3], custom.first?["scores"] as? [Int])
+        XCTAssertEqual(5, modifierValue(custom.first, "best", "$max") as? Int)
+        XCTAssertEqual(["a", "b"], modifierValue(custom.first, "list", "$push") as? [String])
+        XCTAssertEqual(true, queuedUserDetailsJSON().first?.contains("\"name\":\"Jane\""))
+    }
+
     /// Changes for different keys still go out in one request.
     func test_combine_differentKeysGoInOneRequest() {
         startForCombining()

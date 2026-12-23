@@ -10,7 +10,7 @@
 @property (nonatomic) NSMutableDictionary* customMods;
 @property (nonatomic) NSMutableDictionary* customProperties;
 
-- (BOOL)isValidDataType:(id) value;
+- (id)supportedValue:(id)value;
 @end
 
 NSString* const kCountlyLocalPicturePath = @"kCountlyLocalPicturePath";
@@ -208,13 +208,15 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
         CLY_LOG_D(@"%s custom property key is filtered out by server config user property filter, key: [%@], omitting call", __FUNCTION__, key);
         return;
     }
-    if (![self isValidDataType:value]) {
+    id supportedValue = [self supportedValue:value];
+    if (!supportedValue) {
         CLY_LOG_W(@"%s custom property value type is not supported, key: [%@], type: [%@], omitting call",
                   __FUNCTION__, key, NSStringFromClass([value class]));
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w700"];
         CLY_LOG_D(@"%s rejected custom property value detail, key: [%@], value: [%@]", __FUNCTION__, key, value);
         return;
     }
+    value = supportedValue;
     NSString* truncatedLog = [NSString stringWithFormat:@"%s",__FUNCTION__];
     if ([value isKindOfClass:[NSString class]]) {
         BOOL isPicture = [key isEqualToString:kCountlyUDKeyPicture] || [key isEqualToString:kCountlyUDKeyPicturePath];
@@ -431,13 +433,15 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
         CLY_LOG_D(@"%s modifier key is filtered out by server config user property filter, key: [%@], omitting call", __FUNCTION__, key);
         return;
     }
-    if (![self isValidDataType:value]) {
+    id supportedValue = [self supportedValue:value];
+    if (!supportedValue) {
         CLY_LOG_W(@"%s modifier value type is not supported, modifier: [%@], key: [%@], type: [%@], omitting call",
                   __FUNCTION__, mod, key, NSStringFromClass([value class]));
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w700"];
         CLY_LOG_D(@"%s rejected modifier value detail, modifier: [%@], key: [%@], value: [%@]", __FUNCTION__, mod, key, value);
         return;
     }
+    value = supportedValue;
     NSString* truncatedLog = [NSString stringWithFormat:@"%s",__FUNCTION__];
 
     // If the value is NSString, apply truncation rules
@@ -605,10 +609,11 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
                 continue;
             }
             NSString* truncatedKey = [[key description] cly_truncatedKey:truncatedLog];
-            if ([self isValidDataType:value]) {
+            id supportedValue = [self supportedValue:value];
+            if (supportedValue) {
                 [self saveIfModifierPending:truncatedKey];
-                self.customProperties[truncatedKey] = value;
-                CLY_LOG_D(@"%s stored user property value detail, key: [%@], value: [%@]", __FUNCTION__, truncatedKey, value);
+                self.customProperties[truncatedKey] = supportedValue;
+                CLY_LOG_D(@"%s stored user property value detail, key: [%@], value: [%@]", __FUNCTION__, truncatedKey, supportedValue);
                 anyChange = YES;
             } else {
                 CLY_LOG_D(@"%s provided value type is not supported, key: [%@], type: [%@], omitting entry", __FUNCTION__,
@@ -744,13 +749,21 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
     [CountlyConnectionManager.sharedInstance sendEvents];
 }
 
-- (BOOL)isValidDataType:(id) value {
-    if ([value isKindOfClass:[NSNumber class]] ||
-        [value isKindOfClass:[NSString class]] ||
-        ([value isKindOfClass:[NSArray class]] && (value = [(NSArray *)value cly_filterSupportedDataTypes]))) {
-        return YES;
+/**
+ * A user property value as it can be sent. One value that has no JSON form would make the whole request impossible.
+ *
+ * @param value The value given by the app
+ * @return The value, a list without its unsupported elements, or nil when the value is not supported
+ */
+- (id)supportedValue:(id)value
+{
+    if ([value isKindOfClass:NSArray.class])
+    {
+        NSArray *supportedElements = [(NSArray *)value cly_filterSupportedDataTypes];
+        // an empty list would clear the list of the user, so it is sent only when the app gave an empty one
+        return supportedElements.count > 0 || [(NSArray *)value count] == 0 ? supportedElements : nil;
     }
-    return NO;
+    return CountlyIsSupportedNumber(value) || [value isKindOfClass:NSString.class] ? value : nil;
 }
 
 // Set a single user property. It can be either a custom one or one of the predefined ones.
