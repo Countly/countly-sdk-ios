@@ -225,7 +225,7 @@ static dispatch_once_t onceToken;
 }
 
 /// Sends the request at the head of the queue, after dropping the requests ahead of it that are older than the drop age.
-/// Returns YES when the pass found the queue empty and a request was queued while it was finishing, so another pass has to run.
+/// Returns YES when another pass has to run: old requests were dropped, or a request was queued while the pass was finishing.
 - (BOOL)proceedOnQueueOnce
 {
     if (!CountlyServerConfig.sharedInstance.networkingEnabled)
@@ -292,7 +292,14 @@ static dispatch_once_t onceToken;
     [CountlyCommon.sharedInstance setSdkLogsTransportWork:callerTransportWork];
 
     if (hasDroppedOldRequests)
+    {
         [CountlyPersistency.sharedInstance saveToFile];
+
+        // a crash, a termination, a backoff or a networking switch can have stopped sending while the requests were
+        // dropped, so the next pass checks all of them again before it sends
+        atomic_store(&_isProcessingQueue, NO);
+        return YES;
+    }
 
     if (!firstItemInQueue)
     {

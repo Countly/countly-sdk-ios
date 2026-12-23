@@ -653,6 +653,35 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         return CountlyPersistency().value(forKey: "queuedRequests") as? [String]
     }
 
+    /// Runs its work once, on the thread that logs a line with the given text, while the SDK does what it says.
+    private final class WorkAtLogLine: NSObject, CountlyLoggerDelegate {
+        private let text: String
+        private var work: (() -> Void)?
+
+        init(_ text: String, _ work: @escaping () -> Void) {
+            self.text = text
+            self.work = work
+        }
+
+        func internalLog(_ log: String, with level: CLYInternalLogLevel) {
+            guard log.contains(text), let work = work else { return }
+            self.work = nil
+            work()
+        }
+    }
+
+    /// Processes the queue once and runs the given work when the SDK logs a line with the given text meanwhile.
+    private func processQueue(whenLogging text: String, run work: @escaping () -> Void) {
+        let common: CountlyCommon = CountlyCommon.sharedInstance()
+        let logger = WorkAtLogLine(text, work)
+        let level = common.internalLogLevel
+        common.internalLogLevel = CLYInternalLogLevelDebug
+        common.loggerDelegate = logger
+        CountlyConnectionManager.sharedInstance().proceedOnQueue()
+        common.loggerDelegate = nil
+        common.internalLogLevel = level
+    }
+
     /// The probe values of the given query strings, in order.
     private static func probes(_ queries: [String]) -> [String] {
         return queries.compactMap { TestUtils.parseQueryString($0)["probe"] as? String }
@@ -770,6 +799,33 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         }
         XCTAssertEqual(["queued_while_finishing"], received.probes)
         XCTAssertEqual(0, CountlyPersistency.sharedInstance().remainingRequestCount())
+    }
+
+    /**
+     * <pre>
+     * An app that starts to terminate while old requests are dropped sends nothing more. The fresh request stays queued
+     * for the next start, which would otherwise send it a second time.
+     *
+     * 1- Queue two old requests and a fresh one
+     * 2- Process the queue, and terminate when the first old request is dropped
+     * 3- Verify nothing is sent and only the fresh request is still queued
+     * </pre>
+     */
+    func test_oldRequests_appTerminatesWhileTheyAreDropped_freshOneStaysQueued() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge()
+        queueProbe("old1", old: true)
+        queueProbe("old2", old: true)
+        queueProbe("fresh", old: false)
+        defer { CountlyConnectionManager.sharedInstance().isTerminating = false }
+
+        processQueue(whenLogging: "dropping the request at the head of the queue") {
+            CountlyConnectionManager.sharedInstance().isTerminating = true
+        }
+
+        XCTAssertNil(CountlyConnectionManager.sharedInstance().connection, "no request is on its way")
+        XCTAssertEqual([], received.probes)
+        XCTAssertEqual(["fresh"], Self.probes(TestUtils.getCurrentRQ() ?? []))
     }
 
     /**
