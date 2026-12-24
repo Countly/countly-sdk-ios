@@ -3133,6 +3133,49 @@
           },
           {
             "kind": "Var",
+            "name": "hasHinge",
+            "printedName": "hasHinge",
+            "children": [
+              {
+                "kind": "TypeNominal",
+                "name": "CLYMetricKey",
+                "printedName": "Countly.CLYMetricKey",
+                "usr": "c:CountlyConfig.h@T@CLYMetricKey"
+              }
+            ],
+            "declKind": "Var",
+            "usr": "c:@CLYMetricKeyHasHinge",
+            "moduleName": "Countly",
+            "static": true,
+            "isFromExtension": true,
+            "isLet": true,
+            "hasStorage": true,
+            "accessors": [
+              {
+                "kind": "Accessor",
+                "name": "Get",
+                "printedName": "Get()",
+                "children": [
+                  {
+                    "kind": "TypeNominal",
+                    "name": "CLYMetricKey",
+                    "printedName": "Countly.CLYMetricKey",
+                    "usr": "c:CountlyConfig.h@T@CLYMetricKey"
+                  }
+                ],
+                "declKind": "Accessor",
+                "usr": "s:So12CLYMetricKeya8hasHingeABvgZ",
+                "mangledName": "$sSo12CLYMetricKeya8hasHingeABvgZ",
+                "moduleName": "Countly",
+                "static": true,
+                "implicit": true,
+                "isFromExtension": true,
+                "accessorKind": "get"
+              }
+            ]
+          },
+          {
+            "kind": "Var",
             "name": "hasWatch",
             "printedName": "hasWatch",
             "children": [

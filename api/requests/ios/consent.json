@@ -92,6 +92,7 @@
         "_density" : "<masked>",
         "_device" : "<masked>",
         "_device_type" : "<masked>",
+        "_has_hinge" : "<masked>",
         "_locale" : "<masked>",
         "_os" : "<masked>",
         "_os_version" : "<masked>",

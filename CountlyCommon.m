@@ -1775,7 +1775,7 @@ const CGFloat kCountlyDismissButtonStandardStatusBarHeight = 20.0;
 
 #pragma mark - Categories
 /// Whether the value is a number JSON can represent: NaN and the infinities are numbers too, but fail a whole serialization.
-static BOOL CountlyIsSupportedNumber(id value)
+BOOL CountlyIsSupportedNumber(id value)
 {
     return [value isKindOfClass:NSNumber.class] && isfinite(((NSNumber *)value).doubleValue);
 }

@@ -37,6 +37,15 @@ typedef enum : NSUInteger
 + (nullable NSString *)resolution;
 + (nullable NSString *)density;
 + (NSString *)locale;
+
+// The "_has_hinge" metric of this device: "true" for a foldable model and "false" for any other on iOS, nil on the
+// other platforms. A simulator reports the model it simulates.
++ (nullable NSString *)hasHinge;
+
+// The "_has_hinge" metric of a model identifier as hw.machine reports it, such as "iPhone19,4": "true" for a foldable
+// model, "false" for any other identifier or none.
++ (NSString *)hasHingeForModel:(nullable NSString *)modelIdentifier;
+
 + (nullable NSString *)appVersion;
 + (nullable NSString *)appBuild;
 
