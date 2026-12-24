@@ -1,4 +1,5 @@
 #import "CountlySessionReplayInternal.h"
+#import "CountlySessionReplayRecorder.h"
 #import "CountlyServerConfig.h"
 
 #if (TARGET_OS_IOS)
@@ -19,6 +20,11 @@
 
 // Follows a touch event of a window.
 - (void)handleTouchEvent:(UIEvent *)event inWindow:(UIWindow *)window NS_SWIFT_NAME(handleTouch(_:in:));
+
+// The screens the server names as ones to hide more of, and what they hide.
++ (NSArray<NSDictionary *> *)hiddenScreensOf:(id)value NS_SWIFT_NAME(hiddenScreens(of:));
++ (CLYSRHides)rules:(NSArray<NSDictionary *> *)rules hideOnScreenNamed:(NSArray<NSString *> *)names;
++ (BOOL)rules:(NSArray<NSDictionary *> *)rules hideAsMuchAs:(NSArray<NSDictionary *> *)others;
 
 @end
 

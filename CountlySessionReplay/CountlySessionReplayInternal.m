@@ -23,6 +23,8 @@ NSString* const kCountlySRSettingCrashNonfatal = @"crashNonfatal";
 NSString* const kCountlySRSettingEvents = @"events";
 NSString* const kCountlySRSettingViews = @"views";
 NSString* const kCountlySRSettingMaskAllText = @"maskAllText";
+// the screens the project hides more of: [{v: a name with * for anything, m: what is hidden}]
+NSString* const kCountlySRSettingHiddenScreens = @"hiddenScreens";
 NSString* const kCountlySRSettingStudy = @"study";
 
 #if (TARGET_OS_IOS)
@@ -41,6 +43,9 @@ static const NSTimeInterval kCountlySRCaptureInterval = 0.25;
 static const NSTimeInterval kCountlySRKeyframeInterval = 8.0;
 // a turn of the device takes less than this, in seconds
 static const NSTimeInterval kCountlySRTurnTime = 0.6;
+// a screen can be drawn this much before or after the app names it, in milliseconds
+static const long long kCountlySRScreenChangeMs = 1000;
+static const NSUInteger kCountlySRMaxHiddenScreens = 50;
 static const long long kCountlySRPointerIntervalMs = 50;
 // a study recording that reached its maximum duration starts again when the user was active this recently
 static const long long kCountlySRRecentActivityMs = 60000;
@@ -106,6 +111,12 @@ static NSString* CountlySRToday(void)
     NSString *_lastRecordingID;
     NSString *_lastLocation;
     CGSize _lastScreenSize;
+    // since when the screen shown hides less than the one before, whose rule holds a moment longer; 0 when it does not
+    long long _hidesLessSince;
+    // the rules the frames read so far follow
+    NSArray<NSDictionary *> *_hiddenScreensUsed;
+    // what waits a moment before it is sent, in case it shows a screen that turns out to be hidden: its chunks and how to send them
+    NSMutableArray<NSMutableDictionary *> *_waiting;
     long long _lastActivity;
     long long _lastPointerMove;
     // the one finger that is followed, and where it went down
@@ -141,6 +152,7 @@ static NSString* CountlySRToday(void)
         _buffer = NSMutableArray.new;
         _triggeredRecordings = NSMutableArray.new;
         _recentTaps = NSMutableArray.new;
+        _waiting = NSMutableArray.new;
         _stream = [CountlySessionReplayInternal randomIDWithPrefix:@"s"];
     }
 
@@ -247,6 +259,58 @@ static NSString* CountlySRToday(void)
     return YES;
 }
 
+/// The screens the server names as ones to hide more of. What is no rule is left out, and something to hide this version
+/// does not know counts as all.
++ (NSArray<NSDictionary *> *)hiddenScreensOf:(id)value
+{
+    NSMutableArray<NSDictionary *>* rules = NSMutableArray.new;
+    for (NSDictionary* rule in [value isKindOfClass:NSArray.class] ? value : @[])
+    {
+        if (rules.count >= kCountlySRMaxHiddenScreens)
+            break;
+
+        if (![rule isKindOfClass:NSDictionary.class] || ![rule[@"v"] isKindOfClass:NSString.class] || ![rule[@"v"] length])
+            continue;
+
+        [rules addObject:@{@"v": rule[@"v"], @"m": @([rule[@"m"] isEqual:@"text"] ? CLYSRHidesText : CLYSRHidesAll)}];
+    }
+
+    return rules.copy;
+}
+
+/// The most a rule hides on a screen, which can go by several names. One without a name can be any of them, so its texts
+/// are hidden.
++ (CLYSRHides)rules:(NSArray<NSDictionary *> *)rules hideOnScreenNamed:(NSArray<NSString *> *)names
+{
+    CLYSRHides most = rules.count && !names.count ? CLYSRHidesText : CLYSRHidesNothing;
+    for (NSDictionary* rule in rules)
+    {
+        for (NSString* name in names)
+        {
+            if ([self name:name matchesScopePattern:rule[@"v"]])
+                most = MAX(most, [rule[@"m"] integerValue]);
+        }
+    }
+
+    return most;
+}
+
+/// Whether rules hide everything other ones do.
++ (BOOL)rules:(NSArray<NSDictionary *> *)rules hideAsMuchAs:(NSArray<NSDictionary *> *)others
+{
+    for (NSDictionary* other in others)
+    {
+        NSUInteger found = [rules indexOfObjectPassingTest:^BOOL(NSDictionary* rule, NSUInteger index, BOOL* stop)
+        {
+            return [rule[@"v"] isEqual:other[@"v"]] && [rule[@"m"] integerValue] >= [other[@"m"] integerValue];
+        }];
+        if (found == NSNotFound)
+            return NO;
+    }
+
+    return YES;
+}
+
 + (NSDictionary *)resolvedSettings:(NSDictionary *)behaviorSettings maskAllText:(BOOL)maskAllText now:(long long)now
 {
     NSMutableDictionary* settings = @{
@@ -262,6 +326,7 @@ static NSString* CountlySRToday(void)
         kCountlySRSettingEvents: @[],
         kCountlySRSettingViews: @[],
         kCountlySRSettingMaskAllText: @(maskAllText),
+        kCountlySRSettingHiddenScreens: [self hiddenScreensOf:behaviorSettings[@"rec_scr"]],
     }.mutableCopy;
 
     NSDictionary<NSString *, NSString *>* numbers = @{
@@ -459,7 +524,7 @@ static NSString* CountlySRToday(void)
 /// hold a name or a subject: only a name the developer gave, else the class name.
 - (NSString *)recordedViewName
 {
-    if (![_settings[kCountlySRSettingMaskAllText] boolValue])
+    if (![_settings[kCountlySRSettingMaskAllText] boolValue] && _recorder.hides == CLYSRHidesNothing)
         return [self currentViewName];
 
     // views tracked automatically are named after their titles
@@ -469,6 +534,128 @@ static NSString* CountlySRToday(void)
 
     UIViewController* top = CountlyCommon.sharedInstance.topViewController;
     return top ? NSStringFromClass(top.class) : @"";
+}
+
+/// What the project hides on the screen shown now. More is hidden at once, less only a moment later, as the screen left
+/// behind can still be there.
+- (CLYSRHides)hidesNow:(long long)now
+{
+    NSArray<NSDictionary *>* rules = _settings[kCountlySRSettingHiddenScreens];
+    if (!rules.count && _recorder.hides == CLYSRHidesNothing)
+        return CLYSRHidesNothing;
+
+    // a view tracked by its title can be named by its class too, which is what a recording calls it once it is hidden
+    NSMutableArray<NSString *>* names = NSMutableArray.new;
+    NSString* name = [self currentViewName];
+    if (name.length)
+        [names addObject:name];
+
+    UIViewController* top = CountlyCommon.sharedInstance.topViewController;
+    if (top)
+        [names addObject:NSStringFromClass(top.class)];
+
+    CLYSRHides hides = [CountlySessionReplayInternal rules:rules hideOnScreenNamed:names];
+    if (hides >= _recorder.hides || (_hidesLessSince && now - _hidesLessSince >= kCountlySRScreenChangeMs))
+    {
+        _hidesLessSince = 0;
+        return hides;
+    }
+
+    if (!_hidesLessSince)
+        _hidesLessSince = now;
+
+    return _recorder.hides;
+}
+
+/// Looks at whether the screen shown now is one the project hides. When it hides more than the one before, what was read
+/// since a moment before is dropped, as the screen can have been drawn before the app named it.
+- (void)followHiddenScreens
+{
+    if (!_isCapturing || !_currentChunk)
+        return;
+
+    long long now = CountlySRNow();
+    CLYSRHides before = _recorder.hides;
+    _recorder.hides = [self hidesNow:now];
+    if (_recorder.hides <= before)
+        return;
+
+    CLY_LOG_D(@"%s the screen is one the project hides, hides: [%ld]", __FUNCTION__, (long)_recorder.hides);
+    long long since = now - kCountlySRScreenChangeMs;
+    [self hideChunksIn:_buffer since:since];
+    for (NSDictionary* recording in [_triggeredRecordings arrayByAddingObjectsFromArray:_waiting])
+        [self hideChunksIn:recording[@"chunks"] since:since];
+
+    NSPredicate* isBefore = [NSPredicate predicateWithBlock:^BOOL(NSArray* entry, NSDictionary* bindings) { return [entry[0] longLongValue] <= since; }];
+    [(NSMutableArray *)_currentChunk[@"frames"] filterUsingPredicate:isBefore];
+    [(NSMutableArray *)_currentChunk[@"pointer"] filterUsingPredicate:isBefore];
+    if ([_currentChunk[@"frames"] count])
+        [self seal];
+    else
+        [self beginChunk];
+}
+
+/// Drops what chunks show since a time. One left with nothing shows a hidden screen instead, so that its recording has no gap.
+- (void)hideChunksIn:(NSMutableArray<NSDictionary *> *)chunks since:(long long)since
+{
+    NSPredicate* isBefore = [NSPredicate predicateWithBlock:^BOOL(NSArray* entry, NSDictionary* bindings) { return [entry[0] longLongValue] <= since; }];
+    for (NSUInteger index = 0; index < chunks.count; index++)
+    {
+        NSDictionary* chunk = chunks[index];
+        if ([chunk[@"t1"] longLongValue] <= since)
+            continue;
+
+        NSMutableDictionary* shorter = chunk.mutableCopy;
+        NSArray* frames = [chunk[@"data"][@"frames"] filteredArrayUsingPredicate:isBefore];
+        if (frames.count)
+        {
+            NSMutableDictionary* data = [chunk[@"data"] mutableCopy];
+            data[@"frames"] = frames;
+            shorter[@"data"] = data;
+        }
+        else
+        {
+            shorter[@"data"] = [_recorder packChunk:@[[_recorder hiddenFrameAt:[chunk[@"t0"] longLongValue]]]];
+        }
+
+        NSMutableDictionary* overlay = [chunk[@"overlay"] mutableCopy];
+        overlay[@"pointer"] = [overlay[@"pointer"] filteredArrayUsingPredicate:isBefore];
+        shorter[@"overlay"] = overlay;
+        chunks[index] = shorter;
+    }
+}
+
+/// Sends chunks: at once, or after a moment while the project hides screens, so that what turns out to show one can still be dropped.
+- (void)sendSoon:(NSArray<NSDictionary *> *)chunks with:(void (^)(NSArray<NSDictionary *> *chunks))send
+{
+    if (_isEnding || ![_settings[kCountlySRSettingHiddenScreens] count])
+    {
+        [self sendWaiting];
+        send(chunks);
+        return;
+    }
+
+    NSMutableDictionary* later = @{@"chunks": chunks.mutableCopy, @"send": [send copy]}.mutableCopy;
+    [_waiting addObject:later];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kCountlySRScreenChangeMs * (int64_t)NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [self sendWaitingEntry:later]; });
+}
+
+/// Sends one entry of what waits, unless it was sent or dropped meanwhile.
+- (void)sendWaitingEntry:(NSMutableDictionary *)entry
+{
+    NSUInteger index = [_waiting indexOfObjectIdenticalTo:entry];
+    if (index == NSNotFound)
+        return;
+
+    [_waiting removeObjectAtIndex:index];
+    ((void (^)(NSArray<NSDictionary *> *))entry[@"send"])([entry[@"chunks"] copy]);
+}
+
+/// Sends what waits to be sent now.
+- (void)sendWaiting
+{
+    for (NSMutableDictionary* entry in _waiting.copy)
+        [self sendWaitingEntry:entry];
 }
 
 /// The study this user records for now: the one the server answered with, when the screen is in its scope.
@@ -530,7 +717,10 @@ static NSString* CountlySRToday(void)
     BOOL maskAllText = [_settings[kCountlySRSettingMaskAllText] boolValue];
     if (maskAllText && !_recorder.maskAllText)
         [self dropFramesWithUnmaskedText];
+    else if (![CountlySessionReplayInternal rules:_hiddenScreensUsed hideAsMuchAs:_settings[kCountlySRSettingHiddenScreens]])
+        [self dropFramesRead];
 
+    _hiddenScreensUsed = _settings[kCountlySRSettingHiddenScreens];
     _recorder.maskAllText = maskAllText;
     if (!_isBufferWanted)
         [_buffer removeAllObjects];
@@ -576,6 +766,8 @@ static NSString* CountlySRToday(void)
     _generation++;
     _recorder = CountlySessionReplayRecorder.new;
     _recorder.maskAllText = [_settings[kCountlySRSettingMaskAllText] boolValue];
+    _hiddenScreensUsed = _settings[kCountlySRSettingHiddenScreens];
+    _hidesLessSince = 0;
     _lastActivity = CountlySRNow();
     _lastLocation = nil;
     CountlyConnectionManager.sharedInstance.recordingStreamID = _stream;
@@ -597,6 +789,14 @@ static NSString* CountlySRToday(void)
     CLY_LOG_D(@"%s every text is masked from now on, the frames read before are dropped, keptChunkCount: [%lu], openRecordingCount: [%lu]", __FUNCTION__, (unsigned long)_buffer.count, (unsigned long)_triggeredRecordings.count);
 
     _recorder.maskAllText = YES;
+    [self dropFramesRead];
+}
+
+/// Drops every frame read so far: the kept chunks, the chunks of the open triggered recordings and the current chunk,
+/// which starts again with a keyframe.
+- (void)dropFramesRead
+{
+    [_waiting removeAllObjects];
     [_buffer removeAllObjects];
     for (NSMutableDictionary* recording in _triggeredRecordings)
         [(NSMutableArray *)recording[@"chunks"] removeAllObjects];
@@ -622,6 +822,7 @@ static NSString* CountlySRToday(void)
     _studyRecording = nil;
     [_buffer removeAllObjects];
     [_triggeredRecordings removeAllObjects];
+    [_waiting removeAllObjects];
     [_recentTaps removeAllObjects];
     CountlyConnectionManager.sharedInstance.recordingStreamID = nil;
 }
@@ -633,6 +834,7 @@ static NSString* CountlySRToday(void)
         return;
 
     _isEnding = YES;
+    [self sendWaiting];
     [self seal];
     for (NSMutableDictionary* recording in _triggeredRecordings.copy)
         [self sendTriggeredRecording:recording];
@@ -707,6 +909,7 @@ static NSString* CountlySRToday(void)
     _lastScreenSize = [CountlySessionReplayRecorder screenSize];
     // a chunk says where it starts, as a turn of the screen between two chunks is in neither
     [self addOverlayEntry:@[@(now), @(lround(_lastScreenSize.width)), @(lround(_lastScreenSize.height))] toTrack:@"viewport"];
+    _recorder.hides = [self hidesNow:now];
     NSArray* keyframe = [_recorder captureFrame:YES timestamp:now];
     if (keyframe)
         [(NSMutableArray *)_currentChunk[@"frames"] addObject:keyframe];
@@ -722,6 +925,11 @@ static NSString* CountlySRToday(void)
     if (!_isCapturing || !_currentChunk || [CountlySessionReplayRecorder isScreenTurning])
         return;
 
+    // on the way from one screen to another both show, and one can be hidden
+    if ([_settings[kCountlySRSettingHiddenScreens] count] && [CountlySessionReplayRecorder isScreenChanging])
+        return;
+
+    [self followHiddenScreens];
     long long now = CountlySRNow();
     CGSize screenSize = [CountlySessionReplayRecorder screenSize];
     if (!CGSizeEqualToSize(screenSize, _lastScreenSize))
@@ -746,10 +954,18 @@ static NSString* CountlySRToday(void)
 - (void)onSealTimer:(NSTimer *)timer
 {
     // the next chunk starts with the whole screen, which has to be one the user got to see
-    if ([CountlySessionReplayRecorder isScreenTurning])
+    BOOL isChanging = [_settings[kCountlySRSettingHiddenScreens] count] && [CountlySessionReplayRecorder isScreenChanging];
+    if ([CountlySessionReplayRecorder isScreenTurning] || isChanging)
         [self performSelector:@selector(seal) withObject:nil afterDelay:kCountlySRTurnTime inModes:@[NSRunLoopCommonModes]];
     else
-        [self seal];
+        [self sealOnTime];
+}
+
+/// Closes the current chunk and starts the next one, after a look at the screen, which more can be hidden of.
+- (void)sealOnTime
+{
+    [self followHiddenScreens];
+    [self seal];
 }
 
 /// Closes the current chunk and starts the next one.
@@ -810,7 +1026,7 @@ static NSString* CountlySRToday(void)
     NSString* ending = _isEnding ? @"closed" : [self endOfStudyRecording:recording chunk:chunk];
     NSInteger sequence = [recording[@"seq"] integerValue];
     recording[@"seq"] = @(sequence + 1);
-    [self sendChunk:chunk recording:recording sequence:sequence isFinal:ending != nil];
+    [self sendSoon:@[chunk] with:^(NSArray<NSDictionary *>* chunks) { [self sendChunk:chunks.firstObject recording:recording sequence:sequence isFinal:ending != nil]; }];
 
     if (!ending)
         return;
@@ -824,7 +1040,10 @@ static NSString* CountlySRToday(void)
     if ([ending isEqualToString:@"max duration"] && study && chunkEnd - _lastActivity < kCountlySRRecentActivityMs)
         [self startStudyRecording:study];
     else if (!_isBufferWanted && !_isEnding)
+    {
+        [self sendWaiting];
         [self stopCapture];
+    }
 }
 
 /// Why a study recording ends with this chunk, or nil when it goes on.
@@ -947,7 +1166,7 @@ static NSString* CountlySRToday(void)
         return nil;
     }
 
-    [self seal];
+    [self sealOnTime];
 
     long long now = CountlySRNow();
     NSMutableDictionary* trigger = @{@"type": type, @"ts": @(now)}.mutableCopy;
@@ -980,7 +1199,7 @@ static NSString* CountlySRToday(void)
         if (generation != self->_generation || ![self->_triggeredRecordings containsObject:recording])
             return;
 
-        [self seal];
+        [self sealOnTime];
         [self sendTriggeredRecording:recording];
     });
 
@@ -992,8 +1211,12 @@ static NSString* CountlySRToday(void)
 - (void)sendTriggeredRecording:(NSMutableDictionary *)recording
 {
     [_triggeredRecordings removeObject:recording];
+    [self sendSoon:recording[@"chunks"] with:^(NSArray<NSDictionary *>* chunks) { [self sendChunks:chunks ofTriggeredRecording:recording]; }];
+}
 
-    NSArray<NSDictionary *>* chunks = [recording[@"chunks"] copy];
+- (void)sendChunks:(NSArray<NSDictionary *> *)chunks ofTriggeredRecording:(NSDictionary *)recording
+{
+    chunks = chunks.copy;
     NSUInteger maxBytes = [_settings[kCountlySRSettingMaxBytes] unsignedIntegerValue];
     NSDictionary* upload = [self uploadOfRecording:recording];
     dispatch_async(_packQueue, ^
@@ -1127,6 +1350,7 @@ static NSString* CountlySRToday(void)
             if (!segmentation[kCountlyVTKeyVisit] || ![viewName isKindOfClass:NSString.class])
                 return;
 
+            [self followHiddenScreens];
             // a study scoped to some screens starts when one of them is reached
             if (!self->_studyRecording)
                 [self applyCaptureState];
@@ -1204,6 +1428,14 @@ static NSString* CountlySRToday(void)
     {
         _studyEndedIdle = NO;
         [self applyCaptureState];
+    }
+
+    [self followHiddenScreens];
+    if (_recorder.hides == CLYSRHidesAll)
+    {
+        // where a finger goes can tell what the screen shows
+        _trackedTouch = nil;
+        return;
     }
 
     for (UITouch* touch in event.allTouches)
@@ -1297,7 +1529,7 @@ static NSString* CountlySRToday(void)
 - (NSString *)labelOfView:(UIView *)view
 {
     // a label read from a view that holds other views, such as its accessibility label, can carry their text
-    if ([_settings[kCountlySRSettingMaskAllText] boolValue] || [CountlySessionReplayRecorder isViewMasked:view] || [CountlySessionReplayRecorder holdsHiddenText:view] || [_recorder isViewUnderMarker:view])
+    if ([_settings[kCountlySRSettingMaskAllText] boolValue] || _recorder.hides != CLYSRHidesNothing || [CountlySessionReplayRecorder isViewMasked:view] || [CountlySessionReplayRecorder holdsHiddenText:view] || [_recorder isViewUnderMarker:view])
         return nil;
 
     NSString* label = nil;

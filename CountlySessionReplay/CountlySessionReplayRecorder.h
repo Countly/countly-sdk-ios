@@ -15,6 +15,16 @@ extern NSString* const kCountlySRFormat;
 extern NSString* const kCountlySRRecorderName;
 extern NSString* const kCountlySRRecorderVersion;
 
+/// What the project hides on a screen, besides what the other settings hide.
+typedef NS_ENUM(NSInteger, CLYSRHides)
+{
+    CLYSRHidesNothing = 0,
+    /// Every text.
+    CLYSRHidesText,
+    /// All of it: the screen is not recorded.
+    CLYSRHidesAll,
+};
+
 /// Reads the app's windows as a scene of boxes, colors and text, without taking a picture of the screen.
 /// Positions are relative to the parent node, and a scroll view keeps its own offset.
 @interface CountlySessionReplayRecorder : NSObject
@@ -22,12 +32,18 @@ extern NSString* const kCountlySRRecorderVersion;
 /// Replaces every visible text with same length placeholders.
 @property (nonatomic) BOOL maskAllText;
 
+/// What the project hides on the screen shown now.
+@property (nonatomic) CLYSRHides hides;
+
 /// Time spent reading the screen since the last packed chunk, in milliseconds.
 @property (nonatomic, readonly) double captureMs;
 
 /// Reads the screen now. A keyframe holds every node, any other frame only what changed since the last read.
 /// Returns nil when nothing changed. Main thread only.
 - (nullable NSArray *)captureFrame:(BOOL)keyframe timestamp:(long long)timestamp;
+
+/// A whole frame that shows a screen that is not recorded: one box in its place.
+- (NSArray *)hiddenFrameAt:(long long)timestamp;
 
 /// The frames of one chunk as its data: the styles they use, once, and the frames pointing into them.
 - (NSDictionary *)packChunk:(NSArray<NSArray *> *)frames;
@@ -47,6 +63,9 @@ extern NSString* const kCountlySRRecorderVersion;
 
 /// The same for the app's windows.
 + (BOOL)isScreenTurning;
+
+/// Whether the app is on its way from one screen to another, when both can be seen. Main thread only.
++ (BOOL)isScreenChanging;
 
 /// The size of the screen the windows are placed on, in points.
 + (CGSize)screenSize;

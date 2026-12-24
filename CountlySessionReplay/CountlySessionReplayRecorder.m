@@ -51,6 +51,8 @@ typedef NS_OPTIONS(NSInteger, CLYSRFlag)
     CLYSRFlagChecked = 8,
     CLYSRFlagClip = 16,
     CLYSRFlagKeyboard = 32,
+    /// The box stands for a whole screen the project does not record.
+    CLYSRFlagHiddenScreen = 2048,
 };
 
 static const NSUInteger kCountlySRMaxNodes = 1500;
@@ -265,6 +267,7 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSArray<Class> *_pictureViewClasses;
     NSRegularExpression *_visibleCharacters;
     NSObject *_keyboardKey;
+    NSObject *_hiddenScreenKey;
     CGRect _keyboardFrame;
     // above zero while the views of a control drawn from pictures are read
     NSUInteger _pictureControlDepth;
@@ -339,6 +342,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         _visibleCharacters = [NSRegularExpression regularExpressionWithPattern:@"\\S" options:0 error:nil];
         _hiddenNodes = NSMutableSet.new;
         _keyboardKey = NSObject.new;
+        _hiddenScreenKey = NSObject.new;
         _keyboardFrame = CGRectZero;
 
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyboardWillChangeFrame:) name:UIKeyboardWillChangeFrameNotification object:nil];
@@ -502,6 +506,12 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     return [self isTurningAnyOf:[self appWindows]];
 }
 
++ (BOOL)isScreenChanging
+{
+    UIViewController* top = CountlyCommon.sharedInstance.topViewController;
+    return top.transitionCoordinator != nil || top.navigationController.transitionCoordinator != nil;
+}
+
 + (BOOL)isTurningAnyOf:(NSArray<UIWindow *> *)windows
 {
     for (UIWindow* window in windows)
@@ -559,8 +569,15 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
 
     NSMutableArray<NSArray *>* scene = NSMutableArray.new;
     [_hiddenNodes removeAllObjects];
-    [self readWindowsInto:scene];
-    [self holdLooksOf:scene];
+    if (self.hides == CLYSRHidesAll)
+    {
+        [scene addObject:[self hiddenScreenNode]];
+    }
+    else
+    {
+        [self readWindowsInto:scene];
+        [self holdLooksOf:scene];
+    }
 
     NSMutableDictionary<NSNumber *, NSArray *>* current = [NSMutableDictionary dictionaryWithCapacity:scene.count];
     NSMutableArray<NSNumber *>* order = [NSMutableArray arrayWithCapacity:scene.count];
@@ -663,6 +680,20 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
 
     CGSize screen = [CountlySessionReplayRecorder screenSize];
     return @[@(timestamp), @(keyframe ? 1 : 0), @(lround(screen.width)), @(lround(screen.height)), upserts, removes];
+}
+
+/// A screen that is not recorded, as one box.
+- (NSArray *)hiddenScreenNode
+{
+    CGSize screen = [CountlySessionReplayRecorder screenSize];
+    NSArray* style = @[@"", @"", @"", @"", @"", @"", @"", @"", @"1", @"", @""];
+    return @[[self nodeIDForObject:_hiddenScreenKey], @0, @(CLYSRKindBlocked), @0, @0, @(lround(screen.width)), @(lround(screen.height)), style, NSNull.null, @(CLYSRFlagHiddenScreen)];
+}
+
+- (NSArray *)hiddenFrameAt:(long long)timestamp
+{
+    CGSize screen = [CountlySessionReplayRecorder screenSize];
+    return @[@(timestamp), @1, @(lround(screen.width)), @(lround(screen.height)), @[[self hiddenScreenNode]], @[]];
 }
 
 /// Keeps the look of what is masked or blocked as it was first recorded: a key that looks pressed tells what is entered.
@@ -2549,7 +2580,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
 
     CGRect bounds = view.bounds;
     UITraitCollection* traits = view.traitCollection;
-    masked = masked || self.maskAllText || _hasMarkerNotLaidOut || objc_getAssociatedObject(view, &kCountlySRMaskedKey) != nil;
+    masked = masked || self.maskAllText || self.hides != CLYSRHidesNothing || _hasMarkerNotLaidOut || objc_getAssociatedObject(view, &kCountlySRMaskedKey) != nil;
     CGFloat blur = [self blurOfLayer:view.layer];
     masked = masked || blur >= kCountlySRUnreadableBlur;
     // a marker masks only what overlaps it, so its effect is not passed on to the views inside

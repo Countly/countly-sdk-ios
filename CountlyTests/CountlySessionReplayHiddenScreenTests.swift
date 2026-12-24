@@ -1,0 +1,114 @@
+//
+//  CountlySessionReplayHiddenScreenTests.swift
+//  CountlyTests
+//
+//  This code is provided under the MIT License.
+//
+//  Please visit www.count.ly for more information.
+//
+
+import XCTest
+@testable import Countly
+
+#if os(iOS)
+/// The screens a project hides more of.
+final class CountlySessionReplayHiddenScreenTests: CountlySessionReplayTestCase {
+
+    private let rules: [[String: Any]] = [
+        ["v": "Account*", "m": "text"], ["v": "AccountCard", "m": "all"], ["v": "Pin", "m": "a level to come"],
+    ]
+    private var replay: CountlySessionReplayInternal { CountlySessionReplayInternal.sharedInstance() }
+    private let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+    private let label = UILabel(frame: CGRect(x: 20, y: 100, width: 300, height: 40))
+
+    /// Shows a text on a screen and records it, under rules or none.
+    private func start(_ text: String, on screen: String, rules: [[String: Any]]?) throws -> CountlyConfig {
+        label.text = text
+        window.addSubview(label)
+        window.isHidden = false
+        var settings: [String: Any] = ["rec_st": studyAnswer(collectsInteractions: true)]
+        settings["rec_scr"] = rules
+        let config = startRecording(settings)
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.viewTracking)
+        name(screen)
+        let recorder = try XCTUnwrap(replay.value(forKey: "recorder") as? CountlySessionReplayRecorder)
+        recorder.windowsOverride = [window]
+        replay.perform(NSSelectorFromString("beginChunk"))
+        return config
+    }
+
+    override func tearDown() {
+        window.isHidden = true
+        super.tearDown()
+    }
+
+    /// The app names the screen shown.
+    private func name(_ screen: String) {
+        Countly.sharedInstance().views().startAutoStoppedView(screen)
+    }
+
+    private func wait(_ seconds: TimeInterval) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+    }
+
+    /// Everything recorded that is not sent yet: the chunks kept, those that wait to be sent, and the current one.
+    private func recorded() -> String {
+        ["buffer", "waiting", "currentChunk"].map { "\(replay.value(forKey: $0) ?? "")" }.joined()
+    }
+
+    func test_control_aScreenNoRuleNames_isRecordedAsItIs() throws {
+        _ = try start("Welcome home", on: "Home", rules: rules)
+        // the screen had no name when recording started, which hides its texts for a moment
+        wait(1.5)
+        XCTAssertTrue(recorded().contains("Welcome home"))
+    }
+
+    func test_aScreenThatIsNotRecorded_leavesNothingOfWhatItShows_alsoWhenItWasDrawnBeforeItsName() throws {
+        _ = try start("Welcome home", on: "Home", rules: rules)
+        wait(1.6)
+        label.text = "Card 4242"
+        wait(0.5)
+        XCTAssertTrue(recorded().contains("4242"), "drawn under the name of the screen before")
+
+        name("Pin")
+        wait(0.6)
+        XCTAssertFalse(recorded().contains("4242"))
+        XCTAssertTrue(recorded().contains("Welcome home"), "what came before stays")
+        XCTAssertTrue(recorded().contains("2048"), "a box in its place")
+
+        label.text = "Back home"
+        name("Home")
+        wait(0.5)
+        XCTAssertFalse(recorded().contains("Back home"), "the screen left behind can still be there")
+        wait(1.2)
+        XCTAssertTrue(recorded().contains("Back home"))
+    }
+
+    func test_aScreenWithHiddenTexts_keepsItsLayout() throws {
+        _ = try start("Order 12500", on: "AccountOrders", rules: rules)
+        wait(0.4)
+        XCTAssertFalse(recorded().contains("12500"))
+        XCTAssertTrue(recorded().contains("***** *****"))
+        XCTAssertFalse(recorded().contains("2048"))
+    }
+
+    func test_rulesThatArriveLater_dropWhatWasReadBefore() throws {
+        let config = try start("Order 12500", on: "AccountOrders", rules: nil)
+        wait(0.4)
+        XCTAssertTrue(recorded().contains("12500"))
+        applyBehaviorSettings(["rec_st": studyAnswer(collectsInteractions: true), "rec_scr": rules], config: config)
+        wait(0.4)
+        XCTAssertFalse(recorded().contains("12500"))
+    }
+
+    func test_whatIsNoRule_isLeftOut_andAScreenWithoutANameHidesItsTexts() {
+        let read = CountlySessionReplayInternal.hiddenScreens(of: [5, [:], ["v": 7], ["v": ""], ["v": "Home"]] as [Any]) ?? []
+        XCTAssertEqual(read.count, 1)
+        XCTAssertEqual(CountlySessionReplayInternal.hiddenScreens(of: "Home")?.count, 0)
+        XCTAssertEqual(CountlySessionReplayInternal.rules(read, hideOnScreenNamed: ["Home"]), .all)
+        XCTAssertEqual(CountlySessionReplayInternal.rules(read, hideOnScreenNamed: []), .text)
+        XCTAssertEqual(CountlySessionReplayInternal.rules([], hideOnScreenNamed: []), .nothing)
+        XCTAssertFalse(CountlySessionReplayInternal.rules([], hideAsMuchAs: read))
+    }
+}
+#endif
