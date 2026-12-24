@@ -69,6 +69,9 @@ replay.blockView(avatarImageView)  // the view and everything in it becomes an e
 For content that is not one view, lay a `CountlySessionReplayMarkerView` over it: it masks, or with
 `mode = .block` blocks, the part of the screen it covers, takes no touches and is hidden from accessibility.
 
+A touch that starts on something masked or blocked is not recorded, nor is the tap. Where a finger goes on a keypad can
+tell what is entered, so mask or block a keypad of your own as a whole, also when text masking is on.
+
 ### SwiftUI
 
 SwiftUI texts are never recorded as what they say, only as boxes where they are; shapes, backgrounds, pictures and
@@ -107,6 +110,7 @@ let recordingID = CountlySessionReplay.sharedInstance().sendRecording(withReason
   a one-time code always as the same number of `*`.
 - Masking happens on the device. Text hidden by `enableTextMasking`, `maskView:` or the server's strict masking never
   leaves it.
+- Touches on the keyboard are never recorded.
 - Web views, maps, video and views drawn by other UI toolkits are recorded as boxes.
 
 ## Releases

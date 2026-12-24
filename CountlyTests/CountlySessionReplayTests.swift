@@ -70,6 +70,13 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
         XCTAssertEqual(none[kCountlySRSettingMaskAllText] as? Bool, true)
     }
 
+    func test_settings_aMaskLevelThisVersionDoesNotKnowMasksEveryText() {
+        let later = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "a level to come"], maskAllText: false, now: 1)
+        XCTAssertEqual(later[kCountlySRSettingMaskAllText] as? Bool, true)
+        let wrongType = CountlySessionReplayInternal.resolvedSettings(["rec_mask": 5], maskAllText: false, now: 1)
+        XCTAssertEqual(wrongType[kCountlySRSettingMaskAllText] as? Bool, false, "a value of the wrong type is ignored")
+    }
+
     func test_settings_studyIsUsedOnlyUntilItEnds() {
         let study: [String: Any] = ["id": "study1", "until": 5000, "md": 600, "idle": 300, "ia": true, "av": false]
 

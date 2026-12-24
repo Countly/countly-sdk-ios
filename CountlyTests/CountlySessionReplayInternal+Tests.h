@@ -17,6 +17,9 @@
 // Records a tap as the touch handling does when a finger lifts.
 - (void)recordTapAt:(CGPoint)point onView:(UIView *)view at:(long long)timestamp NS_SWIFT_NAME(recordTap(point:view:timestamp:));
 
+// Follows a touch event of a window.
+- (void)handleTouchEvent:(UIEvent *)event inWindow:(UIWindow *)window NS_SWIFT_NAME(handleTouch(_:in:));
+
 @end
 
 @interface CountlyServerConfig (SessionReplayTests)

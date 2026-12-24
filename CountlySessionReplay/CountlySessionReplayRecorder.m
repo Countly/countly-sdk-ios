@@ -393,6 +393,56 @@ static NSString* CountlySRShadow(CALayer *layer)
     return NO;
 }
 
+/// What a view is at a place of its window.
+typedef NS_ENUM(NSInteger, CLYSRPlace)
+{
+    /// Nothing is hidden there, and what lies under the view can be touched.
+    CLYSRPlaceOpen = 0,
+    /// Nothing is hidden there, and the view is the one that is touched.
+    CLYSRPlaceTouched,
+    /// It is masked or blocked there.
+    CLYSRPlaceHidden,
+};
+
+/// What a view and the views inside it are at a place of their window, the topmost first.
++ (CLYSRPlace)placeOf:(CGPoint)point inView:(UIView *)view touched:(UIView *)touched
+{
+    if (view.isHidden || view.alpha < 0.01)
+        return CLYSRPlaceOpen;
+
+    BOOL isInside = CGRectContainsPoint(view.bounds, [view convertPoint:point fromView:nil]);
+    if (!isInside && view.clipsToBounds)
+        return CLYSRPlaceOpen;
+
+    if (isInside)
+    {
+        CountlySessionReplayMarkerView* marker = [view isKindOfClass:CountlySessionReplayMarkerView.class] ? (CountlySessionReplayMarkerView *)view : nil;
+        if ((marker.isActive && marker.mode != CountlySessionReplayMarkerModeText) || objc_getAssociatedObject(view, &kCountlySRMaskedKey) || objc_getAssociatedObject(view, &kCountlySRBlockedKey))
+            return CLYSRPlaceHidden;
+    }
+
+    for (UIView* subview in view.subviews.reverseObjectEnumerator)
+    {
+        CLYSRPlace place = [self placeOf:point inView:subview touched:touched];
+        if (place != CLYSRPlaceOpen)
+            return place;
+    }
+
+    return view == touched ? CLYSRPlaceTouched : CLYSRPlaceOpen;
+}
+
++ (BOOL)hidesTouchAt:(CGPoint)point onView:(UIView *)view inWindow:(UIWindow *)window
+{
+    return [self isKeyboardWindow:window] || [self isViewMasked:view] || [self placeOf:point inView:window touched:view] == CLYSRPlaceHidden;
+}
+
+/// Whether a window is one of the system's own, which hold the keyboard.
++ (BOOL)isKeyboardWindow:(UIWindow *)window
+{
+    NSString* className = NSStringFromClass(window.class);
+    return [className hasPrefix:@"UIRemoteKeyboard"] || [className hasPrefix:@"UITextEffects"];
+}
+
 + (BOOL)holdsHiddenText:(UIView *)view
 {
     NSMutableArray<UIView *>* pending = view ? [NSMutableArray arrayWithObject:view] : NSMutableArray.new;
@@ -823,9 +873,8 @@ static NSString* CountlySRShadow(CALayer *layer)
 
     for (UIWindow* window in windows)
     {
-        // the system's own windows hold the keyboard, which is recorded as a box below
-        NSString* className = NSStringFromClass(window.class);
-        if ([className hasPrefix:@"UIRemoteKeyboard"] || [className hasPrefix:@"UITextEffects"])
+        // the keyboard is recorded as a box below
+        if ([CountlySessionReplayRecorder isKeyboardWindow:window])
             continue;
 
         _readWindow = window;

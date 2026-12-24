@@ -287,7 +287,9 @@ static NSString* CountlySRToday(void)
     if ([behaviorSettings[@"rec_tv"] isKindOfClass:NSArray.class])
         settings[kCountlySRSettingViews] = behaviorSettings[@"rec_tv"];
 
-    if ([behaviorSettings[@"rec_mask"] isEqual:@"strict"])
+    // a masking level this version does not know may ask to mask every text, as "strict" does
+    NSString* maskLevel = behaviorSettings[@"rec_mask"];
+    if ([maskLevel isKindOfClass:NSString.class] && ![@[@"inputs", @"none"] containsObject:maskLevel])
         settings[kCountlySRSettingMaskAllText] = @YES;
 
     NSDictionary* study = behaviorSettings[@"rec_st"];
@@ -1208,6 +1210,10 @@ static NSString* CountlySRToday(void)
     {
         if (touch.phase == UITouchPhaseBegan && !_trackedTouch)
         {
+            // where a finger goes on something hidden, such as a keypad, can tell what is entered
+            if ([CountlySessionReplayRecorder hidesTouchAt:[touch locationInView:window] onView:touch.view inWindow:window])
+                continue;
+
             _trackedTouch = touch;
             _trackedTouchView = touch.view;
             _trackedTouchStart = [self screenPointOfTouch:touch inWindow:window];
