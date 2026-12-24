@@ -93,7 +93,13 @@
 		C0A7E5102EC50000000000A2 /* CountlyRequestCompressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102EC50000000000A1 /* CountlyRequestCompressionTests.swift */; };
 		C0A7E5102EC50000000000A4 /* CountlyRequestCompressionLimitsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102EC50000000000A3 /* CountlyRequestCompressionLimitsTests.swift */; };
 		C0A7E5102F0A0000000000A2 /* CountlyTempConsentModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000A1 /* CountlyTempConsentModeTests.swift */; };
-		C0A7E5102F0A0000000000A4 /* CountlyTempConsentModeChangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000A3 /* CountlyTempConsentModeChangeTests.swift */; };
+		C0A7E5102F0A0000000000A4 /* CountlyTempConsentModeUserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000A3 /* CountlyTempConsentModeUserTests.swift */; };
+		C0A7E5102F0A0000000000A8 /* MockCountlyServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000A7 /* MockCountlyServer.swift */; };
+		C0A7E5102F0A0000000000AA /* CountlyTempConsentModeDecisionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000A9 /* CountlyTempConsentModeDecisionTests.swift */; };
+		C0A7E5102F0A0000000000AC /* CountlyTempConsentModeQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000AB /* CountlyTempConsentModeQueueTests.swift */; };
+		C0A7E5102F0A0000000000AE /* CountlyTempConsentModeCrashTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000AD /* CountlyTempConsentModeCrashTests.swift */; };
+		C0A7E5102F0A0000000000B0 /* CountlyTempConsentModeRequirementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000AF /* CountlyTempConsentModeRequirementTests.swift */; };
+		C0A7E5102F0A0000000000B2 /* CountlyTempConsentModeAutomaticTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000B1 /* CountlyTempConsentModeAutomaticTests.swift */; };
 		C0A7E5102F0A0000000000A6 /* TempConsentModeTestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000A5 /* TempConsentModeTestCase.swift */; };
 		1E4AB122067AFC17E549FD1D /* CountlyHingeMetricTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709DE8ACC761CEB505E0D4C8 /* CountlyHingeMetricTests.swift */; };
 		ABCDE001000000000000ABCD /* CountlyServerConfigValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABCDE002000000000000ABCD /* CountlyServerConfigValidationTests.swift */; };
@@ -235,7 +241,13 @@
 		C0A7E5102EC50000000000A1 /* CountlyRequestCompressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyRequestCompressionTests.swift; sourceTree = "<group>"; };
 		C0A7E5102EC50000000000A3 /* CountlyRequestCompressionLimitsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyRequestCompressionLimitsTests.swift; sourceTree = "<group>"; };
 		C0A7E5102F0A0000000000A1 /* CountlyTempConsentModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeTests.swift; sourceTree = "<group>"; };
-		C0A7E5102F0A0000000000A3 /* CountlyTempConsentModeChangeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeChangeTests.swift; sourceTree = "<group>"; };
+		C0A7E5102F0A0000000000A3 /* CountlyTempConsentModeUserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeUserTests.swift; sourceTree = "<group>"; };
+		C0A7E5102F0A0000000000A7 /* MockCountlyServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockCountlyServer.swift; sourceTree = "<group>"; };
+		C0A7E5102F0A0000000000A9 /* CountlyTempConsentModeDecisionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeDecisionTests.swift; sourceTree = "<group>"; };
+		C0A7E5102F0A0000000000AB /* CountlyTempConsentModeQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeQueueTests.swift; sourceTree = "<group>"; };
+		C0A7E5102F0A0000000000AD /* CountlyTempConsentModeCrashTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeCrashTests.swift; sourceTree = "<group>"; };
+		C0A7E5102F0A0000000000AF /* CountlyTempConsentModeRequirementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeRequirementTests.swift; sourceTree = "<group>"; };
+		C0A7E5102F0A0000000000B1 /* CountlyTempConsentModeAutomaticTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeAutomaticTests.swift; sourceTree = "<group>"; };
 		C0A7E5102F0A0000000000A5 /* TempConsentModeTestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TempConsentModeTestCase.swift; sourceTree = "<group>"; };
 		709DE8ACC761CEB505E0D4C8 /* CountlyHingeMetricTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyHingeMetricTests.swift; sourceTree = "<group>"; };
 		ABCDE002000000000000ABCD /* CountlyServerConfigValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyServerConfigValidationTests.swift; sourceTree = "<group>"; };
@@ -309,7 +321,13 @@
 				C0A7E5102EC50000000000A1 /* CountlyRequestCompressionTests.swift */,
 				C0A7E5102EC50000000000A3 /* CountlyRequestCompressionLimitsTests.swift */,
 				C0A7E5102F0A0000000000A1 /* CountlyTempConsentModeTests.swift */,
-				C0A7E5102F0A0000000000A3 /* CountlyTempConsentModeChangeTests.swift */,
+				C0A7E5102F0A0000000000A3 /* CountlyTempConsentModeUserTests.swift */,
+				C0A7E5102F0A0000000000A7 /* MockCountlyServer.swift */,
+				C0A7E5102F0A0000000000A9 /* CountlyTempConsentModeDecisionTests.swift */,
+				C0A7E5102F0A0000000000AB /* CountlyTempConsentModeQueueTests.swift */,
+				C0A7E5102F0A0000000000AD /* CountlyTempConsentModeCrashTests.swift */,
+				C0A7E5102F0A0000000000AF /* CountlyTempConsentModeRequirementTests.swift */,
+				C0A7E5102F0A0000000000B1 /* CountlyTempConsentModeAutomaticTests.swift */,
 				C0A7E5102F0A0000000000A5 /* TempConsentModeTestCase.swift */,
 				709DE8ACC761CEB505E0D4C8 /* CountlyHingeMetricTests.swift */,
 				9EDE46466C384B6198600E66 /* CountlyConnectionTestTests.swift */,
@@ -625,7 +643,13 @@
 				C0A7E5102EC50000000000A2 /* CountlyRequestCompressionTests.swift in Sources */,
 				C0A7E5102EC50000000000A4 /* CountlyRequestCompressionLimitsTests.swift in Sources */,
 				C0A7E5102F0A0000000000A2 /* CountlyTempConsentModeTests.swift in Sources */,
-				C0A7E5102F0A0000000000A4 /* CountlyTempConsentModeChangeTests.swift in Sources */,
+				C0A7E5102F0A0000000000A4 /* CountlyTempConsentModeUserTests.swift in Sources */,
+				C0A7E5102F0A0000000000A8 /* MockCountlyServer.swift in Sources */,
+				C0A7E5102F0A0000000000AA /* CountlyTempConsentModeDecisionTests.swift in Sources */,
+				C0A7E5102F0A0000000000AC /* CountlyTempConsentModeQueueTests.swift in Sources */,
+				C0A7E5102F0A0000000000AE /* CountlyTempConsentModeCrashTests.swift in Sources */,
+				C0A7E5102F0A0000000000B0 /* CountlyTempConsentModeRequirementTests.swift in Sources */,
+				C0A7E5102F0A0000000000B2 /* CountlyTempConsentModeAutomaticTests.swift in Sources */,
 				C0A7E5102F0A0000000000A6 /* TempConsentModeTestCase.swift in Sources */,
 				1E4AB122067AFC17E549FD1D /* CountlyHingeMetricTests.swift in Sources */,
 				DA78BF04FF874F7794E91EBF /* CountlyConnectionTestTests.swift in Sources */,
