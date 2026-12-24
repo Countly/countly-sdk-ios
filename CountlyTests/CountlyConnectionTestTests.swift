@@ -575,8 +575,8 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         XCTAssertEqual(256, (singleRow["e"] as? String)?.count)
     }
 
-    /// An emoji across the 256 character limit of a reason is left out, because half of it can not be sent, and neither could
-    /// the rest of the report.
+    /// An emoji across the 256 character limit of a reason is left out, because half of it can not be sent,
+    /// and neither could the rest of the report.
     func test_report_leavesOutAnEmojiAcrossTheErrorCap() throws {
         let reason = String(repeating: "y", count: 255)
 
