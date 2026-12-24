@@ -39,7 +39,7 @@ jobs:
             exit 1
           fi
       - name: Check out the released tag
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # A full tag ref, as a bare name checks out a branch of the same name instead.
           ref: refs/tags/${{ env.TAG }}
@@ -156,7 +156,7 @@ jobs:
         id: slack
         if: matrix.channel == 'Slack'
         timeout-minutes: 5
-        uses: slackapi/slack-github-action@007b2c3c751a190b6f0f040e47ed024deaa72844 # v1.23.0
+        uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
           # This data can be any valid JSON from a previous step in the GitHub Action
           payload: |
@@ -172,7 +172,7 @@ jobs:
       - name: Send custom JSON data to Discord
         if: matrix.channel == 'Discord'
         timeout-minutes: 5
-        uses: sarisia/actions-status-discord@9904e3130b8905d5b973df25623f17672dcb3466 # v1.13.0
+        uses: sarisia/actions-status-discord@6503b7955d5dbd166d3800b17ebdb5e0cb965443 # v1.17.1
         with:
           webhook: ${{ secrets.DISCORD_WEBHOOK_URL }}
           nodetail: true
