@@ -1,0 +1,145 @@
+//
+//  CountlySessionReplaySensitiveTextTests.swift
+//  CountlyTests
+//
+//  This code is provided under the MIT License.
+//
+//  Please visit www.count.ly for more information.
+//
+
+import XCTest
+@testable import Countly
+
+#if os(iOS)
+/// What reads as an email, a card number, an IBAN or a phone number, in projects that hide it.
+final class CountlySessionReplaySensitiveTextTests: CountlySessionReplayTestCase {
+
+    private var replay: CountlySessionReplayInternal { CountlySessionReplayInternal.sharedInstance() }
+    private let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+
+    override func tearDown() {
+        window.isHidden = true
+        super.tearDown()
+    }
+
+    /// The examples every SDK that records shares.
+    func test_theSharedExamples() throws {
+        struct Example: Decodable { let text: String; let shown: String }
+        struct Examples: Decodable { let texts: [Example] }
+        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "sensitive-texts", withExtension: "json"))
+        let examples = try JSONDecoder().decode(Examples.self, from: Data(contentsOf: file)).texts
+        XCTAssertGreaterThan(examples.count, 40)
+        for example in examples {
+            XCTAssertEqual(CountlySessionReplaySensitiveTexts.textHidingSensitive(in: example.text), example.shown, example.text)
+        }
+    }
+
+    private func node(_ id: Int, _ parent: Int, _ text: String?) -> [Any] {
+        [id, parent, 1, 0, 0, 10, 10, [String](), text ?? NSNull(), 0] as [Any]
+    }
+
+    /// A row of texts, each this far from the one before.
+    private func row(_ texts: [String], gap: Int) -> [[Any]] {
+        texts.enumerated().map { [$0 + 1, 0, 1, $0 * (40 + gap), 0, 40, 20, [String](), $1, 0] as [Any] }
+    }
+
+    private func textsAfterHiding(_ nodes: [[Any]]) -> [String?] {
+        let scene = NSMutableArray(array: nodes)
+        CountlySessionReplaySensitiveTexts().hide(inScene: scene, longestText: 300)
+        return scene.map { ($0 as? [Any])?[8] as? String }
+    }
+
+    func test_aCardInFourBoxes_isHiddenInAllOfThem_andATableIsNot() {
+        XCTAssertEqual(textsAfterHiding(row(["Card", "4111", "1111", "1111", "1111"], gap: 30)), ["Card", "[card]", nil, nil, nil])
+        XCTAssertEqual(textsAfterHiding(row(["4111", "1111", "1111", "1111"], gap: 90)), ["4111", "1111", "1111", "1111"])
+    }
+
+    func test_theStartOfANumberThatWasCut_isHidden() throws {
+        XCTAssertEqual(textsAfterHiding([node(1, 0, "Card 4111 1111 11…")]), ["Card…"])
+        XCTAssertEqual(textsAfterHiding([node(1, 0, "Order 12…")]), ["Order 12…"])
+        let long = String((String(repeating: "abcd ", count: 57) + " 4111 1111 1111 1111").prefix(300))
+        let shown = try XCTUnwrap(textsAfterHiding([node(1, 0, long)])[0])
+        XCTAssertFalse(shown.contains("4111"))
+        XCTAssertGreaterThan(shown.count, 200)
+    }
+
+    private func button(_ title: String) -> UIButton {
+        let button = UIButton(type: .system)
+        button.frame = CGRect(x: 20, y: 200, width: 300, height: 44)
+        button.setTitle(title, for: .normal)
+        return button
+    }
+
+    /// Records a screen, and gives what is recorded and the label of a tap on its button.
+    private func record(_ settings: [String: Any]) throws -> (config: CountlyConfig, shown: String, label: String?) {
+        let label = UILabel(frame: CGRect(x: 20, y: 100, width: 350, height: 40))
+        label.text = "Order 12500 was sent to jane@example.com"
+        let field = UITextField(frame: CGRect(x: 20, y: 150, width: 300, height: 40))
+        field.placeholder = "you@example.com"
+        let call = button("Call 0532 123 45 67")
+        let card = UIView(frame: CGRect(x: 20, y: 260, width: 350, height: 44))
+        for (index, part) in ["4111", "1111", "1111", "1111"].enumerated() {
+            let box = UILabel(frame: CGRect(x: 82 * index, y: 0, width: 72, height: 44))
+            box.text = part
+            box.textAlignment = .center
+            card.addSubview(box)
+        }
+        [label, field, call, card].forEach(window.addSubview)
+        window.isHidden = false
+        window.layoutIfNeeded()
+        let config = startRecording(settings.merging(["rec_st": studyAnswer(collectsInteractions: true)]) { own, _ in own })
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.viewTracking)
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.clicks)
+        Countly.sharedInstance().views().startAutoStoppedView("OrderDone")
+        let recorder = try XCTUnwrap(replay.value(forKey: "recorder") as? CountlySessionReplayRecorder)
+        recorder.windowsOverride = [window]
+        replay.perform(NSSelectorFromString("beginChunk"))
+        replay.recordTap(point: CGPoint(x: 30, y: 210), view: call, timestamp: 1)
+        let chunk = try XCTUnwrap(replay.value(forKey: "currentChunk") as? [String: Any])
+        return (config, "\(chunk["frames"] ?? "")", actionEvents().last?.segmentation?["txt"] as? String)
+    }
+
+    func test_control_withoutTheSetting_textsAreRecordedAsTheyAre() throws {
+        let screen = try record([:])
+        XCTAssertTrue(screen.shown.contains("jane@example.com"))
+        XCTAssertEqual(screen.label, "Call 0532 123 45 67")
+    }
+
+    func test_aScreen_showsOnlyWhatItWas() throws {
+        let screen = try record(["rec_mask": "sensitive"])
+        XCTAssertTrue(screen.shown.contains("Order 12500 was sent to [email]"), screen.shown)
+        XCTAssertTrue(screen.shown.contains("Call [phone]"))
+        XCTAssertTrue(screen.shown.contains("[card]"))
+        XCTAssertFalse(screen.shown.contains("1111"), screen.shown)
+        XCTAssertFalse(screen.shown.contains("@example"))
+        XCTAssertEqual(screen.label, "Call [phone]")
+    }
+
+    func test_aRuleOfTheScreen_hidesTheSame() throws {
+        let screen = try record(["rec_scr": [["v": "Order*", "m": "sensitive"]]])
+        XCTAssertTrue(screen.shown.contains("Order 12500 was sent to [email]"), screen.shown)
+        XCTAssertFalse(screen.shown.contains("@example"))
+        XCTAssertEqual(screen.label, "Call [phone]")
+    }
+
+    func test_aSettingThatArrivesLater_dropsWhatWasReadBefore() throws {
+        let screen = try record([:])
+        applyBehaviorSettings(["rec_mask": "sensitive", "rec_st": studyAnswer(collectsInteractions: true)], config: screen.config)
+        let kept = ["buffer", "waiting", "currentChunk"].map { "\(replay.value(forKey: $0) ?? "")" }.joined()
+        XCTAssertFalse(kept.contains("@example"))
+        XCTAssertTrue(kept.contains("[email]"))
+    }
+
+    func test_whatTheSettingsAskFor() {
+        let sensitive = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "sensitive"], maskAllText: false, now: 0)
+        XCTAssertEqual(sensitive[kCountlySRSettingMaskSensitiveText] as? Bool, true)
+        XCTAssertEqual(sensitive[kCountlySRSettingMaskAllText] as? Bool, false)
+        let byDeveloper = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "sensitive"], maskAllText: true, now: 0)
+        XCTAssertEqual(byDeveloper[kCountlySRSettingMaskAllText] as? Bool, true, "a developer who masks every text keeps it")
+        let rules = CountlySessionReplayInternal.hiddenScreens(of: [["v": "Help", "m": "sensitive"]])
+        XCTAssertEqual(CountlySessionReplayInternal.rules(rules, hideOnScreenNamed: ["Help"]), .sensitive)
+        XCTAssertEqual(CountlySessionReplayInternal.rules(rules, hideOnScreenNamed: []), .sensitive, "a screen without a name")
+        XCTAssertEqual(CountlySessionReplayInternal.rules(rules, hideOnScreenNamed: ["Home"]), .nothing)
+    }
+}
+#endif

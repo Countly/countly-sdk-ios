@@ -6,6 +6,7 @@
 
 #import "CountlyCommon.h"
 #import "CountlySessionReplayRecorder.h"
+#import "CountlySessionReplaySensitiveTexts.h"
 #import "CountlySessionReplayMarkerView+Recorder.h"
 
 #if (TARGET_OS_IOS)
@@ -268,6 +269,7 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSRegularExpression *_visibleCharacters;
     NSObject *_keyboardKey;
     NSObject *_hiddenScreenKey;
+    CountlySessionReplaySensitiveTexts *_sensitiveTexts;
     CGRect _keyboardFrame;
     // above zero while the views of a control drawn from pictures are read
     NSUInteger _pictureControlDepth;
@@ -343,6 +345,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         _hiddenNodes = NSMutableSet.new;
         _keyboardKey = NSObject.new;
         _hiddenScreenKey = NSObject.new;
+        _sensitiveTexts = CountlySessionReplaySensitiveTexts.new;
         _keyboardFrame = CGRectZero;
 
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyboardWillChangeFrame:) name:UIKeyboardWillChangeFrameNotification object:nil];
@@ -563,6 +566,12 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
 
 #pragma mark - Reading the screen
 
+- (CLYSRHides)hidesOfTexts
+{
+    CLYSRHides always = self.maskAllText ? CLYSRHidesText : self.maskSensitiveText ? CLYSRHidesSensitive : CLYSRHidesNothing;
+    return MAX(always, self.hides);
+}
+
 - (NSArray *)captureFrame:(BOOL)keyframe timestamp:(long long)timestamp
 {
     CFTimeInterval started = CACurrentMediaTime();
@@ -576,6 +585,9 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     else
     {
         [self readWindowsInto:scene];
+        if (self.hidesOfTexts == CLYSRHidesSensitive)
+            [_sensitiveTexts hideInScene:scene longestText:kCountlySRMaxText];
+
         [self holdLooksOf:scene];
     }
 
@@ -2580,7 +2592,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
 
     CGRect bounds = view.bounds;
     UITraitCollection* traits = view.traitCollection;
-    masked = masked || self.maskAllText || self.hides != CLYSRHidesNothing || _hasMarkerNotLaidOut || objc_getAssociatedObject(view, &kCountlySRMaskedKey) != nil;
+    masked = masked || self.hidesOfTexts >= CLYSRHidesText || _hasMarkerNotLaidOut || objc_getAssociatedObject(view, &kCountlySRMaskedKey) != nil;
     CGFloat blur = [self blurOfLayer:view.layer];
     masked = masked || blur >= kCountlySRUnreadableBlur;
     // a marker masks only what overlaps it, so its effect is not passed on to the views inside

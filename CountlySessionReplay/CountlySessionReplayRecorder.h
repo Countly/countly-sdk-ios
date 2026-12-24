@@ -19,6 +19,8 @@ extern NSString* const kCountlySRRecorderVersion;
 typedef NS_ENUM(NSInteger, CLYSRHides)
 {
     CLYSRHidesNothing = 0,
+    /// What reads as an email, a card number, an IBAN or a phone number.
+    CLYSRHidesSensitive,
     /// Every text.
     CLYSRHidesText,
     /// All of it: the screen is not recorded.
@@ -32,8 +34,14 @@ typedef NS_ENUM(NSInteger, CLYSRHides)
 /// Replaces every visible text with same length placeholders.
 @property (nonatomic) BOOL maskAllText;
 
+/// Hides what reads as an email, a card number, an IBAN or a phone number in the texts, and says only which it was.
+@property (nonatomic) BOOL maskSensitiveText;
+
 /// What the project hides on the screen shown now.
 @property (nonatomic) CLYSRHides hides;
+
+/// What is hidden of the texts of the screen shown now, by the project or for that screen.
+@property (nonatomic, readonly) CLYSRHides hidesOfTexts;
 
 /// Time spent reading the screen since the last packed chunk, in milliseconds.
 @property (nonatomic, readonly) double captureMs;

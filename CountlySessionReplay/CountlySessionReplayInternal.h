@@ -24,6 +24,7 @@ extern NSString* const kCountlySRSettingCrashNonfatal;
 extern NSString* const kCountlySRSettingEvents;
 extern NSString* const kCountlySRSettingViews;
 extern NSString* const kCountlySRSettingMaskAllText;
+extern NSString* const kCountlySRSettingMaskSensitiveText;
 extern NSString* const kCountlySRSettingHiddenScreens;
 extern NSString* const kCountlySRSettingStudy;
 

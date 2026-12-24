@@ -50,11 +50,13 @@
 		4463741FC0EEF1326BC77AB7 /* CountlySessionReplayConfig.h in Headers */ = {isa = PBXBuildFile; fileRef = 7347A55CE0E8D0210C894D03 /* CountlySessionReplayConfig.h */; };
 		44762DEB798D01B7ABAD6C31 /* CountlySessionReplayInternal.h in Headers */ = {isa = PBXBuildFile; fileRef = B674A74E55D58EBAA0CAF246 /* CountlySessionReplayInternal.h */; };
 		2D96302F6789A7E45FAC87B8 /* CountlySessionReplayRecorder.h in Headers */ = {isa = PBXBuildFile; fileRef = AD68E16D75AABC436FFB3007 /* CountlySessionReplayRecorder.h */; };
+		71C8923F21174590BD59C856 /* CountlySessionReplaySensitiveTexts.h in Headers */ = {isa = PBXBuildFile; fileRef = 70AED2BC19034398A7818BC1 /* CountlySessionReplaySensitiveTexts.h */; };
 		0F70DF54B6F2711C0FC78514 /* CountlySessionReplayUploader.h in Headers */ = {isa = PBXBuildFile; fileRef = 64B338303F5529C01C276503 /* CountlySessionReplayUploader.h */; };
 		2B5443349921724AE83567A2 /* CountlySessionReplay.m in Sources */ = {isa = PBXBuildFile; fileRef = A9ED602DFC2700BD9865506E /* CountlySessionReplay.m */; };
 		D23858C80677231EAB363D33 /* CountlySessionReplayConfig.m in Sources */ = {isa = PBXBuildFile; fileRef = 22FF912CE3E1DB14B38DCEE5 /* CountlySessionReplayConfig.m */; };
 		A02B0A3907751719BD5FA70E /* CountlySessionReplayInternal.m in Sources */ = {isa = PBXBuildFile; fileRef = 88C40A65D3178C12043ED377 /* CountlySessionReplayInternal.m */; };
 		385611EBA143605C3D3D02B9 /* CountlySessionReplayRecorder.m in Sources */ = {isa = PBXBuildFile; fileRef = 23AE685F661713541A6E09E4 /* CountlySessionReplayRecorder.m */; };
+		CBEA765A56A74DBFAAFF4B51 /* CountlySessionReplaySensitiveTexts.m in Sources */ = {isa = PBXBuildFile; fileRef = A6CC2F3C09A94E01A18EB4F3 /* CountlySessionReplaySensitiveTexts.m */; };
 		149FCD5845F46369B7951E8B /* CountlySessionReplayUploader.m in Sources */ = {isa = PBXBuildFile; fileRef = 628F9E0331BD5A167E4DC257 /* CountlySessionReplayUploader.m */; };
 		B8D14F6D3ED82D1166A88F7A /* CountlySessionReplaySwiftUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCAEA1C6A800E5F1A45A3D82 /* CountlySessionReplaySwiftUI.swift */; };
 		4DAC8B09E089F9CB42C0BCA5 /* CountlySessionReplayMarkerView.m in Sources */ = {isa = PBXBuildFile; fileRef = ED3306AF5DACE5ACD9A9A4EE /* CountlySessionReplayMarkerView.m */; };
@@ -136,6 +138,7 @@
 		AE77152E4F9497F30E87D43B /* CountlySessionReplayPrivacyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EEE06D649AF6F3628BAA068 /* CountlySessionReplayPrivacyTests.swift */; };
 		B3A1C52E4F9497F30E87D4C1 /* CountlySessionReplayHiddenTouchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1D06D649AF6F3628BAA0E2 /* CountlySessionReplayHiddenTouchTests.swift */; };
 		7D20E4B91C6A48F3A5E6C0D2 /* CountlySessionReplayHiddenScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F47B1C8E2D34A60B7158CE4 /* CountlySessionReplayHiddenScreenTests.swift */; };
+		F7917DB2A0C8446F9138930E /* CountlySessionReplaySensitiveTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C3F50B6280E436C8631AD98 /* CountlySessionReplaySensitiveTextTests.swift */; };
 		051223176DF7CDCE93B2FFEB /* CountlySessionReplayPackingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6636BC534B22D623187D01DF /* CountlySessionReplayPackingTests.swift */; };
 		F01E82B027D6CC74FF49DF1C /* CountlySessionReplayRecordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6601522C9FB4BC12805315DF /* CountlySessionReplayRecordingTests.swift */; };
 		16FE5B9815BE5EEC2A112112 /* CountlySessionReplayTestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26046DEA55F0F5C696285F08 /* CountlySessionReplayTestCase.swift */; };
@@ -161,6 +164,7 @@
 		D2CFEF982545FBE80026B044 /* CountlyFeedbacksInternal.m in Sources */ = {isa = PBXBuildFile; fileRef = D2CFEF962545FBE80026B044 /* CountlyFeedbacksInternal.m */; };
 		F041D46C963F3EA85882CB0D /* CountlyRequestCallbackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C1C3803ECB0A386136072D6 /* CountlyRequestCallbackTests.swift */; };
 		69F2F899F8C641418B746050 /* CountlyWebViewManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBD1642D826B471A80175BE3 /* CountlyWebViewManagerTests.swift */; };
+		5E17C0DE2F0A4B6C8D9E1A01 /* sensitive-texts.json in Resources */ = {isa = PBXBuildFile; fileRef = 5E17C0DE2F0A4B6C8D9E1A02 /* sensitive-texts.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -219,11 +223,13 @@
 		7347A55CE0E8D0210C894D03 /* CountlySessionReplayConfig.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CountlySessionReplayConfig.h; path = CountlySessionReplay/include/CountlySessionReplayConfig.h; sourceTree = "<group>"; };
 		B674A74E55D58EBAA0CAF246 /* CountlySessionReplayInternal.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CountlySessionReplayInternal.h; path = CountlySessionReplay/CountlySessionReplayInternal.h; sourceTree = "<group>"; };
 		AD68E16D75AABC436FFB3007 /* CountlySessionReplayRecorder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CountlySessionReplayRecorder.h; path = CountlySessionReplay/CountlySessionReplayRecorder.h; sourceTree = "<group>"; };
+		70AED2BC19034398A7818BC1 /* CountlySessionReplaySensitiveTexts.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CountlySessionReplaySensitiveTexts.h; path = CountlySessionReplay/CountlySessionReplaySensitiveTexts.h; sourceTree = "<group>"; };
 		64B338303F5529C01C276503 /* CountlySessionReplayUploader.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = CountlySessionReplayUploader.h; path = CountlySessionReplay/CountlySessionReplayUploader.h; sourceTree = "<group>"; };
 		A9ED602DFC2700BD9865506E /* CountlySessionReplay.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = CountlySessionReplay.m; path = CountlySessionReplay/CountlySessionReplay.m; sourceTree = "<group>"; };
 		22FF912CE3E1DB14B38DCEE5 /* CountlySessionReplayConfig.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = CountlySessionReplayConfig.m; path = CountlySessionReplay/CountlySessionReplayConfig.m; sourceTree = "<group>"; };
 		88C40A65D3178C12043ED377 /* CountlySessionReplayInternal.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = CountlySessionReplayInternal.m; path = CountlySessionReplay/CountlySessionReplayInternal.m; sourceTree = "<group>"; };
 		23AE685F661713541A6E09E4 /* CountlySessionReplayRecorder.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = CountlySessionReplayRecorder.m; path = CountlySessionReplay/CountlySessionReplayRecorder.m; sourceTree = "<group>"; };
+		A6CC2F3C09A94E01A18EB4F3 /* CountlySessionReplaySensitiveTexts.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = CountlySessionReplaySensitiveTexts.m; path = CountlySessionReplay/CountlySessionReplaySensitiveTexts.m; sourceTree = "<group>"; };
 		628F9E0331BD5A167E4DC257 /* CountlySessionReplayUploader.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = CountlySessionReplayUploader.m; path = CountlySessionReplay/CountlySessionReplayUploader.m; sourceTree = "<group>"; };
 		FCAEA1C6A800E5F1A45A3D82 /* CountlySessionReplaySwiftUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CountlySessionReplaySwiftUI.swift"; path = "CountlySessionReplaySwiftUI/CountlySessionReplaySwiftUI.swift"; sourceTree = "<group>"; };
 		ED3306AF5DACE5ACD9A9A4EE /* CountlySessionReplayMarkerView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = "CountlySessionReplayMarkerView.m"; path = "CountlySessionReplay/CountlySessionReplayMarkerView.m"; sourceTree = "<group>"; };
@@ -309,6 +315,7 @@
 		7EEE06D649AF6F3628BAA068 /* CountlySessionReplayPrivacyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayPrivacyTests.swift; sourceTree = "<group>"; };
 		5C1D06D649AF6F3628BAA0E2 /* CountlySessionReplayHiddenTouchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayHiddenTouchTests.swift; sourceTree = "<group>"; };
 		9F47B1C8E2D34A60B7158CE4 /* CountlySessionReplayHiddenScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayHiddenScreenTests.swift; sourceTree = "<group>"; };
+		4C3F50B6280E436C8631AD98 /* CountlySessionReplaySensitiveTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplaySensitiveTextTests.swift; sourceTree = "<group>"; };
 		6636BC534B22D623187D01DF /* CountlySessionReplayPackingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayPackingTests.swift; sourceTree = "<group>"; };
 		6601522C9FB4BC12805315DF /* CountlySessionReplayRecordingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayRecordingTests.swift; sourceTree = "<group>"; };
 		26046DEA55F0F5C696285F08 /* CountlySessionReplayTestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlySessionReplayTestCase.swift; sourceTree = "<group>"; };
@@ -332,6 +339,7 @@
 		D2CFEF962545FBE80026B044 /* CountlyFeedbacksInternal.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CountlyFeedbacksInternal.m; sourceTree = "<group>"; };
 		EBD1642D826B471A80175BE3 /* CountlyWebViewManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyWebViewManagerTests.swift; sourceTree = "<group>"; };
 		265156CB5F59417EA14BAC2F /* CountlyWebViewManager+Tests.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "CountlyWebViewManager+Tests.h"; sourceTree = "<group>"; };
+		5E17C0DE2F0A4B6C8D9E1A02 /* sensitive-texts.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "sensitive-texts.json"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -392,6 +400,8 @@
 				7EEE06D649AF6F3628BAA068 /* CountlySessionReplayPrivacyTests.swift */,
 				5C1D06D649AF6F3628BAA0E2 /* CountlySessionReplayHiddenTouchTests.swift */,
 				9F47B1C8E2D34A60B7158CE4 /* CountlySessionReplayHiddenScreenTests.swift */,
+				5E17C0DE2F0A4B6C8D9E1A02 /* sensitive-texts.json */,
+				4C3F50B6280E436C8631AD98 /* CountlySessionReplaySensitiveTextTests.swift */,
 				6636BC534B22D623187D01DF /* CountlySessionReplayPackingTests.swift */,
 				6601522C9FB4BC12805315DF /* CountlySessionReplayRecordingTests.swift */,
 				26046DEA55F0F5C696285F08 /* CountlySessionReplayTestCase.swift */,
@@ -445,7 +455,9 @@
 				B674A74E55D58EBAA0CAF246 /* CountlySessionReplayInternal.h */,
 				88C40A65D3178C12043ED377 /* CountlySessionReplayInternal.m */,
 				AD68E16D75AABC436FFB3007 /* CountlySessionReplayRecorder.h */,
+				70AED2BC19034398A7818BC1 /* CountlySessionReplaySensitiveTexts.h */,
 				23AE685F661713541A6E09E4 /* CountlySessionReplayRecorder.m */,
+				A6CC2F3C09A94E01A18EB4F3 /* CountlySessionReplaySensitiveTexts.m */,
 				64B338303F5529C01C276503 /* CountlySessionReplayUploader.h */,
 				628F9E0331BD5A167E4DC257 /* CountlySessionReplayUploader.m */,
 				FCAEA1C6A800E5F1A45A3D82 /* CountlySessionReplaySwiftUI.swift */,
@@ -593,6 +605,7 @@
 				4463741FC0EEF1326BC77AB7 /* CountlySessionReplayConfig.h in Headers */,
 				44762DEB798D01B7ABAD6C31 /* CountlySessionReplayInternal.h in Headers */,
 				2D96302F6789A7E45FAC87B8 /* CountlySessionReplayRecorder.h in Headers */,
+				71C8923F21174590BD59C856 /* CountlySessionReplaySensitiveTexts.h in Headers */,
 				0F70DF54B6F2711C0FC78514 /* CountlySessionReplayUploader.h in Headers */,
 				2DAB4D416C1C5B604982C69A /* CountlySessionReplayMarkerView+Recorder.h in Headers */,
 				69ED25574DB06DA94136CE12 /* CountlySessionReplayMarkerView.h in Headers */,
@@ -684,6 +697,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A31CCC713ECED72FE32187C5 /* requests in Resources */,
+				5E17C0DE2F0A4B6C8D9E1A01 /* sensitive-texts.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -729,6 +743,7 @@
 				AE77152E4F9497F30E87D43B /* CountlySessionReplayPrivacyTests.swift in Sources */,
 				B3A1C52E4F9497F30E87D4C1 /* CountlySessionReplayHiddenTouchTests.swift in Sources */,
 				7D20E4B91C6A48F3A5E6C0D2 /* CountlySessionReplayHiddenScreenTests.swift in Sources */,
+				F7917DB2A0C8446F9138930E /* CountlySessionReplaySensitiveTextTests.swift in Sources */,
 				051223176DF7CDCE93B2FFEB /* CountlySessionReplayPackingTests.swift in Sources */,
 				F01E82B027D6CC74FF49DF1C /* CountlySessionReplayRecordingTests.swift in Sources */,
 				16FE5B9815BE5EEC2A112112 /* CountlySessionReplayTestCase.swift in Sources */,
@@ -802,6 +817,7 @@
 				D23858C80677231EAB363D33 /* CountlySessionReplayConfig.m in Sources */,
 				A02B0A3907751719BD5FA70E /* CountlySessionReplayInternal.m in Sources */,
 				385611EBA143605C3D3D02B9 /* CountlySessionReplayRecorder.m in Sources */,
+				CBEA765A56A74DBFAAFF4B51 /* CountlySessionReplaySensitiveTexts.m in Sources */,
 				149FCD5845F46369B7951E8B /* CountlySessionReplayUploader.m in Sources */,
 				4DAC8B09E089F9CB42C0BCA5 /* CountlySessionReplayMarkerView.m in Sources */,
 				8929EF07C86DAD651A27B3B7 /* CountlySessionReplayHooks.m in Sources */,

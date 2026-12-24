@@ -1,0 +1,496 @@
+// CountlySessionReplaySensitiveTexts.m
+//
+// This code is provided under the MIT License.
+//
+// Please visit www.count.ly for more information.
+
+#import "CountlySessionReplaySensitiveTexts.h"
+
+#if (TARGET_OS_IOS)
+#import <UIKit/UIKit.h>
+
+typedef NS_ENUM(NSInteger, CLYSRSensitiveKind)
+{
+    CLYSRSensitiveKindEmail = 0,
+    CLYSRSensitiveKindCard,
+    CLYSRSensitiveKindIBAN,
+    CLYSRSensitiveKindPhone,
+    CLYSRSensitiveKindCount,
+};
+
+// where a node keeps what is read here, and its flags
+static const NSUInteger kCountlySRSensitiveNodeID = 0;
+static const NSUInteger kCountlySRSensitiveNodeParent = 1;
+static const NSUInteger kCountlySRSensitiveNodeLeft = 3;
+static const NSUInteger kCountlySRSensitiveNodeText = 8;
+static const NSUInteger kCountlySRSensitiveNodeFlags = 9;
+static const NSInteger kCountlySRSensitiveFlagMasked = 2;
+static const NSInteger kCountlySRSensitiveFlagFound = 4096;
+
+// the first character of a found text says its kind, the rest go on: characters no text holds, as many as it had
+static const unichar kCountlySRSensitiveFirst = 0xFDD0;
+static const unichar kCountlySRSensitiveRest = 0xFDDF;
+static const unichar kCountlySRSensitiveEllipsis = 0x2026;
+// the digits a number that was cut short needs for its start to be hidden
+static const NSUInteger kCountlySRSensitiveCutDigits = 6;
+// how far apart the parts of one number are at most, in heights of their text
+static const CGFloat kCountlySRSensitiveMostGap = 2.5;
+// all ten digits in order are the ones a rolling counter turns through
+static NSString* const kCountlySRSensitiveCounter = @"0123456789";
+
+static NSString* const kCountlySRSpaces = @" \\u00a0\\u2007\\u2009\\u202f";
+static NSString* const kCountlySRDashes = @"\\-\\u2010-\\u2013";
+
+static BOOL CountlySRIsDigit(unichar c)
+{
+    return c >= '0' && c <= '9';
+}
+
+static BOOL CountlySRIsLetterOrDigit(unichar c)
+{
+    return CountlySRIsDigit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+/// The characters of a text that pass a test.
+static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
+{
+    NSMutableString* kept = [NSMutableString stringWithCapacity:text.length];
+    for (NSUInteger index = 0; index < text.length; index++)
+    {
+        unichar c = [text characterAtIndex:index];
+        if (passes(c))
+            [kept appendFormat:@"%C", c];
+    }
+
+    return kept;
+}
+
+@implementation CountlySessionReplaySensitiveTexts
+{
+    // the texts of the screen read last, with what was found in them marked
+    NSDictionary<NSString *, NSString *> *_known;
+}
+
+#pragma mark - Patterns
+
++ (NSRegularExpression *)pattern:(NSString *)pattern
+{
+    return [NSRegularExpression regularExpressionWithPattern:pattern options:0 error:nil];
+}
+
+/// By the name of each; the forms of a phone number are under "phones".
++ (NSDictionary<NSString *, id> *)patterns
+{
+    static NSDictionary* patterns;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^
+    {
+        NSString* gap = [NSString stringWithFormat:@"(?:[%1$@]?[%2$@./][%1$@]?|[%1$@])", kCountlySRSpaces, kCountlySRDashes];
+        NSString* ends = @"(?![\\p{L}\\p{N}@]|[.,:\\-]\\d)";
+        NSArray<NSString *>* forms = @[
+            // +90 532 123 45 67, +1 (555) 123-4567
+            @"\\+[0-9](?:GAP?\\(?[0-9]\\)?){7,14}",
+            // 0532 123 45 67, 0 (532) 123 45 67, 020 7946 0958
+            @"0(?:[0-9]{2,4}GAP|GAP?\\([0-9]{2,4}\\)GAP?)[0-9]{2,4}(?:GAP[0-9]{2,4}){1,4}",
+            // 01 42 68 53 00
+            @"0[1-9](?:GAP[0-9]{2}){4}",
+            // (555) 123-4567, 555 123 45 67, 1-555-123-4567
+            @"(?:1GAP)?(?:\\([2-9][0-9]{2}\\)GAP?|[2-9][0-9]{2}GAP)[0-9]{3}GAP[0-9]{2}GAP?[0-9]{2}",
+            // 05321234567
+            @"0[1-9][0-9]{8,9}",
+        ];
+        NSMutableArray* phones = NSMutableArray.new;
+        for (NSString* form in forms)
+            [phones addObject:[self pattern:[[form stringByReplacingOccurrencesOfString:@"GAP" withString:gap] stringByAppendingString:ends]]];
+
+        patterns = @{
+            // also one the app cut short ("jane@exam…")
+            @"email": [self pattern:@"[\\p{L}\\p{N}._%+*'\\-]{0,63}[\\p{L}\\p{N}_*+\\-]@(?:(?:[\\p{L}\\p{N}\\-]{1,63}\\.){1,8}\\p{L}[\\p{L}\\p{N}\\-]{0,62}|[\\p{L}\\p{N}][\\p{L}\\p{N}.\\-]{0,63}(?=\\u2026|\\.\\.))"],
+            @"iban": [self pattern:[NSString stringWithFormat:@"[A-Za-z]{2}[0-9]{2}(?:[%@%@\\n]?[A-Za-z0-9]){11,30}", kCountlySRSpaces, kCountlySRDashes]],
+            @"numbers": [self pattern:[NSString stringWithFormat:@"[0-9]+(?:[%@%@.\\n][0-9]+)*", kCountlySRSpaces, kCountlySRDashes]],
+            @"digits": [self pattern:@"[0-9]+"],
+            // the numbers a card can start with
+            @"cardStart": [self pattern:@"^(?:3[04-9]|4|5|6|2[2-7]|81|9792)"],
+            @"phones": phones,
+            // what a number or an IBAN can not come right after: it would be the end of something longer
+            @"inWord": [self pattern:@"[\\p{L}\\p{N}]$"],
+            @"inNumber": [self pattern:@"(?:[\\p{L}\\p{N}@#_]|[0-9][.,:\\-])$"],
+            // +12.345.678: an amount
+            @"grouped": [self pattern:@"^\\+?[0-9]{1,3}(?:([.,])[0-9]{3})(?:\\1[0-9]{3})*$"],
+        };
+    });
+
+    return patterns;
+}
+
++ (BOOL)text:(NSString *)text matches:(NSString *)name
+{
+    return [(NSRegularExpression *)self.patterns[name] firstMatchInString:text options:0 range:NSMakeRange(0, text.length)] != nil;
+}
+
+/// The matches of a pattern that do not come right after what the other one names.
++ (NSArray<NSValue *> *)rangesOf:(NSRegularExpression *)pattern notAfter:(NSString *)after inText:(NSString *)text
+{
+    NSMutableArray<NSValue *>* ranges = NSMutableArray.new;
+    NSUInteger from = 0;
+    while (from < text.length)
+    {
+        NSRange match = [pattern rangeOfFirstMatchInString:text options:0 range:NSMakeRange(from, text.length - from)];
+        if (match.location == NSNotFound || !match.length)
+            break;
+
+        NSUInteger before = MIN(match.location, 2);
+        if (after && [self text:[text substringWithRange:NSMakeRange(match.location - before, before)] matches:after])
+        {
+            from = match.location + 1;
+            continue;
+        }
+
+        [ranges addObject:[NSValue valueWithRange:match]];
+        from = NSMaxRange(match);
+    }
+
+    return ranges;
+}
+
+#pragma mark - Finding
+
+/// Whether the last digit of a card number checks the others (Luhn).
++ (BOOL)checksAsCard:(NSString *)digits
+{
+    NSInteger sum = 0;
+    for (NSUInteger index = 0; index < digits.length; index++)
+    {
+        NSInteger digit = [digits characterAtIndex:digits.length - 1 - index] - '0';
+        NSInteger twice = digit * 2;
+        sum += index % 2 == 0 ? digit : twice > 9 ? twice - 9 : twice;
+    }
+
+    return sum % 10 == 0;
+}
+
+/// Whether the two check digits of an IBAN are right.
++ (BOOL)checksAsIBAN:(NSString *)text
+{
+    NSString* turned = [[text substringFromIndex:4] stringByAppendingString:[text substringToIndex:4]].uppercaseString;
+    NSInteger rest = 0;
+    for (NSUInteger index = 0; index < turned.length; index++)
+    {
+        unichar c = [turned characterAtIndex:index];
+        NSInteger value = CountlySRIsDigit(c) ? c - '0' : c - 'A' + 10;
+        rest = (rest * (value > 9 ? 100 : 10) + value) % 97;
+    }
+
+    return rest == 1;
+}
+
+/// Adds a part of a text to hide, unless it is over one found before.
++ (void)add:(NSRange)range kind:(CLYSRSensitiveKind)kind to:(NSMutableArray<NSDictionary *> *)found
+{
+    for (NSDictionary* other in found)
+    {
+        if (NSIntersectionRange(range, [other[@"range"] rangeValue]).length)
+            return;
+    }
+
+    [found addObject:@{@"kind": @(kind), @"range": [NSValue valueWithRange:range]}];
+}
+
++ (void)findIBANsIn:(NSString *)text found:(NSMutableArray<NSDictionary *> *)found
+{
+    for (NSValue* match in [self rangesOf:self.patterns[@"iban"] notAfter:@"inWord" inText:text])
+    {
+        // it can run on into the words after it: the longest part that checks
+        for (NSRange range = match.rangeValue; range.length >= 15; range.length--)
+        {
+            NSUInteger end = NSMaxRange(range);
+            if (!CountlySRIsLetterOrDigit([text characterAtIndex:end - 1]) || (end < text.length && CountlySRIsLetterOrDigit([text characterAtIndex:end])))
+                continue;
+
+            NSString* plain = CountlySRKeeping([text substringWithRange:range], CountlySRIsLetterOrDigit);
+            if (plain.length >= 15 && CountlySRKeeping(plain, CountlySRIsDigit).length >= 10 && [self checksAsIBAN:plain])
+            {
+                [self add:range kind:CLYSRSensitiveKindIBAN to:found];
+                break;
+            }
+        }
+    }
+}
+
+/// Finds the card numbers in the runs of digits: each on its own, or in groups of which the first has four.
++ (void)findCardsIn:(NSString *)text found:(NSMutableArray<NSDictionary *> *)found
+{
+    for (NSValue* run in [self rangesOf:self.patterns[@"numbers"] notAfter:nil inText:text])
+    {
+        NSArray<NSTextCheckingResult *>* groups = [(NSRegularExpression *)self.patterns[@"digits"] matchesInString:text options:0 range:run.rangeValue];
+        for (NSUInteger first = 0; first < groups.count; first++)
+        {
+            NSUInteger last = [self lastGroupOfCardIn:text groups:groups first:first];
+            if (last == NSNotFound)
+                continue;
+
+            [self add:NSUnionRange(groups[first].range, groups[last].range) kind:CLYSRSensitiveKindCard to:found];
+            first = last;
+        }
+    }
+}
+
+/// The last group of the longest card number that starts with a group.
++ (NSUInteger)lastGroupOfCardIn:(NSString *)text groups:(NSArray<NSTextCheckingResult *> *)groups first:(NSUInteger)first
+{
+    NSRange start = groups[first].range;
+    if (start.length < 4 || ![self text:[text substringWithRange:start] matches:@"cardStart"])
+        return NSNotFound;
+
+    NSUInteger found = NSNotFound;
+    NSMutableString* all = NSMutableString.new;
+    for (NSUInteger index = first; index < groups.count && all.length < 19; index++)
+    {
+        // in groups, only the last can be short
+        if (index > first && (start.length > 6 || (index > first + 1 && groups[index - 1].range.length < 4)))
+            break;
+
+        [all appendString:[text substringWithRange:groups[index].range]];
+        if (all.length >= 13 && all.length <= 19 && [self checksAsCard:all])
+            found = index;
+    }
+
+    return found;
+}
+
++ (void)findPhonesIn:(NSString *)text found:(NSMutableArray<NSDictionary *> *)found
+{
+    for (NSRegularExpression* form in self.patterns[@"phones"])
+    {
+        for (NSValue* match in [self rangesOf:form notAfter:@"inNumber" inText:text])
+        {
+            NSString* number = [text substringWithRange:match.rangeValue];
+            NSUInteger digits = CountlySRKeeping(number, CountlySRIsDigit).length;
+            if (digits >= 8 && digits <= 15 && ![self text:number matches:@"grouped"] && ![number isEqualToString:kCountlySRSensitiveCounter])
+                [self add:match.rangeValue kind:CLYSRSensitiveKindPhone to:found];
+        }
+    }
+}
+
+#pragma mark - Hiding
+
+/// The text with its line breaks as spaces.
++ (NSString *)onOneLine:(NSString *)text
+{
+    NSMutableString* line = text.mutableCopy;
+    for (NSString* white in @[@"\n", @"\r", @"\t", @"\f"])
+        [line replaceOccurrencesOfString:white withString:@" " options:NSLiteralSearch range:NSMakeRange(0, line.length)];
+
+    return line;
+}
+
+/// Puts characters no text holds in place of what was found, as many as it had.
++ (void)mark:(NSRange)range kind:(CLYSRSensitiveKind)kind goesOn:(BOOL)goesOn inText:(NSMutableString *)text
+{
+    NSMutableString* marks = [NSMutableString stringWithCapacity:range.length];
+    for (NSUInteger index = 0; index < range.length; index++)
+        [marks appendFormat:@"%C", (unichar)(index == 0 && !goesOn ? kCountlySRSensitiveFirst + kind : kCountlySRSensitiveRest)];
+
+    [text replaceCharactersInRange:range withString:marks];
+}
+
++ (NSString *)markedText:(NSString *)text
+{
+    static NSCharacterSet* needed;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ needed = [NSCharacterSet characterSetWithCharactersInString:@"@0123456789"]; });
+    if ([text rangeOfCharacterFromSet:needed].location == NSNotFound)
+        return text;
+
+    NSString* line = [self onOneLine:text];
+    NSMutableArray<NSDictionary *>* found = NSMutableArray.new;
+    if ([line containsString:@"@"])
+    {
+        for (NSValue* match in [self rangesOf:self.patterns[@"email"] notAfter:nil inText:line])
+            [self add:match.rangeValue kind:CLYSRSensitiveKindEmail to:found];
+    }
+
+    [self findIBANsIn:line found:found];
+    [self findCardsIn:line found:found];
+    [self findPhonesIn:line found:found];
+    NSMutableString* marked = text.mutableCopy;
+    for (NSDictionary* part in found)
+        [self mark:[part[@"range"] rangeValue] kind:[part[@"kind"] integerValue] goesOn:NO inText:marked];
+
+    return marked;
+}
+
+/// The marked text as it is recorded: each part found as its kind, once. Says whether there is one.
++ (NSString *)labelledText:(NSString *)marked hasLabel:(BOOL *)hasLabel
+{
+    NSArray<NSString *>* labels = @[@"[email]", @"[card]", @"[iban]", @"[phone]"];
+    NSMutableString* text = NSMutableString.new;
+    NSUInteger open = 0;
+    for (NSUInteger index = 0; index <= marked.length; index++)
+    {
+        unichar c = index < marked.length ? [marked characterAtIndex:index] : kCountlySRSensitiveRest;
+        BOOL isFirst = c >= kCountlySRSensitiveFirst && c < kCountlySRSensitiveFirst + CLYSRSensitiveKindCount;
+        if (!isFirst && c != kCountlySRSensitiveRest)
+            continue;
+
+        [text appendString:[marked substringWithRange:NSMakeRange(open, index - open)]];
+        open = index + 1;
+        if (isFirst)
+        {
+            [text appendString:labels[c - kCountlySRSensitiveFirst]];
+            if (hasLabel)
+                *hasLabel = YES;
+        }
+    }
+
+    return text;
+}
+
++ (NSString *)textHidingSensitiveIn:(NSString *)text
+{
+    return [self labelledText:[self markedText:text] hasLabel:NULL];
+}
+
+/// A text that was cut, to its longest or with an ellipsis, without what can be the start of something sensitive.
++ (NSString *)withoutCutEnd:(NSString *)text longestText:(NSUInteger)longest
+{
+    BOOL hasEllipsis = text.length && [text characterAtIndex:text.length - 1] == kCountlySRSensitiveEllipsis;
+    // (one cut before an emoji of several characters is a little shorter)
+    if (!hasEllipsis && text.length + 12 < longest)
+        return text;
+
+    NSUInteger limit = hasEllipsis ? text.length - 1 : text.length;
+    NSUInteger end = limit;
+    NSUInteger digits = 0;
+    while (end > 0)
+    {
+        NSRange space = [text rangeOfCharacterFromSet:NSCharacterSet.whitespaceAndNewlineCharacterSet options:NSBackwardsSearch range:NSMakeRange(0, end)];
+        NSUInteger start = space.location == NSNotFound ? 0 : NSMaxRange(space);
+        NSUInteger inWord = CountlySRKeeping([text substringWithRange:NSMakeRange(start, end - start)], CountlySRIsDigit).length;
+        BOOL isCutWord = end == limit && !hasEllipsis;
+        if (start < end && !inWord && !isCutWord)
+            break;
+
+        digits += inWord;
+        end = start > 0 ? start - 1 : 0;
+    }
+
+    if (hasEllipsis && digits < kCountlySRSensitiveCutDigits)
+        return text;
+
+    return [[text substringToIndex:end] stringByAppendingString:hasEllipsis ? @"\u2026" : @""];
+}
+
+- (void)hideInScene:(NSMutableArray<NSArray *> *)scene longestText:(NSUInteger)longest
+{
+    NSMutableDictionary<NSString *, NSString *>* read = NSMutableDictionary.new;
+    NSMutableArray<NSNumber *>* places = NSMutableArray.new;
+    NSMutableArray<NSMutableString *>* texts = NSMutableArray.new;
+    [scene enumerateObjectsUsingBlock:^(NSArray* node, NSUInteger index, BOOL* stop)
+    {
+        NSString* text = node[kCountlySRSensitiveNodeText];
+        // what is masked already says nothing
+        if (![text isKindOfClass:NSString.class] || [node[kCountlySRSensitiveNodeFlags] integerValue] & kCountlySRSensitiveFlagMasked)
+            return;
+
+        Class own = CountlySessionReplaySensitiveTexts.class;
+        NSString* marked = self->_known[text] ?: [own withoutCutEnd:[own markedText:text] longestText:longest];
+        read[text] = marked;
+        [places addObject:@(index)];
+        [texts addObject:marked.mutableCopy];
+    }];
+    _known = read;
+
+    [self hideAcross:texts places:places scene:scene];
+    [texts enumerateObjectsUsingBlock:^(NSMutableString* marked, NSUInteger index, BOOL* stop)
+    {
+        NSUInteger place = places[index].unsignedIntegerValue;
+        BOOL hasLabel = NO;
+        NSString* text = [CountlySessionReplaySensitiveTexts labelledText:marked hasLabel:&hasLabel];
+        if ([text isEqualToString:scene[place][kCountlySRSensitiveNodeText]])
+            return;
+
+        NSMutableArray* node = scene[place].mutableCopy;
+        node[kCountlySRSensitiveNodeText] = text.length ? text : NSNull.null;
+        if (hasLabel)
+            node[kCountlySRSensitiveNodeFlags] = @([node[kCountlySRSensitiveNodeFlags] integerValue] | kCountlySRSensitiveFlagFound);
+
+        scene[place] = node;
+    }];
+}
+
+/// Finds the card numbers and IBANs that go on over several texts.
+- (void)hideAcross:(NSArray<NSMutableString *> *)texts places:(NSArray<NSNumber *> *)places scene:(NSArray<NSArray *> *)scene
+{
+    NSMutableString* all = NSMutableString.new;
+    NSMutableArray<NSNumber *>* starts = NSMutableArray.new;
+    for (NSString* text in texts)
+    {
+        [starts addObject:@(all.length)];
+        [all appendFormat:@"%@\n", [CountlySessionReplaySensitiveTexts onOneLine:text]];
+    }
+
+    NSMutableArray<NSDictionary *>* found = NSMutableArray.new;
+    [CountlySessionReplaySensitiveTexts findIBANsIn:all found:found];
+    [CountlySessionReplaySensitiveTexts findCardsIn:all found:found];
+    for (NSDictionary* part in found)
+    {
+        NSRange range = [part[@"range"] rangeValue];
+        NSMutableIndexSet* over = NSMutableIndexSet.new;
+        for (NSUInteger index = 0; index < texts.count; index++)
+        {
+            if (NSIntersectionRange(range, NSMakeRange(starts[index].unsignedIntegerValue, texts[index].length)).length)
+                [over addIndex:index];
+        }
+
+        if (over.count < 2)
+            continue;
+
+        // the parts are texts of their own, with nothing else in them
+        NSUInteger end = starts[over.lastIndex].unsignedIntegerValue + texts[over.lastIndex].length;
+        if (range.location != starts[over.firstIndex].unsignedIntegerValue || NSMaxRange(range) != end || ![self areOneNumber:[places objectsAtIndexes:over] scene:scene])
+            continue;
+
+        [over enumerateIndexesUsingBlock:^(NSUInteger index, BOOL* stop)
+        {
+            NSUInteger start = starts[index].unsignedIntegerValue;
+            NSRange inText = NSIntersectionRange(range, NSMakeRange(start, texts[index].length));
+            inText.location -= start;
+            [CountlySessionReplaySensitiveTexts mark:inText kind:[part[@"kind"] integerValue] goesOn:index != over.firstIndex inText:texts[index]];
+        }];
+    }
+}
+
+/// Whether texts stand beside each other as the parts of one number do, not as the cells of a table. The view around them
+/// does not tell: one that shows nothing itself is no node.
+- (BOOL)areOneNumber:(NSArray<NSNumber *> *)places scene:(NSArray<NSArray *> *)scene
+{
+    NSMutableDictionary<NSNumber *, NSArray *>* nodes = NSMutableDictionary.new;
+    for (NSArray* node in scene)
+        nodes[node[kCountlySRSensitiveNodeID]] = node;
+
+    CGRect before = CGRectNull;
+    for (NSNumber* place in places)
+    {
+        // where it is on the screen, but for how far it is scrolled
+        NSArray* node = scene[place.unsignedIntegerValue];
+        CGRect box = CGRectMake(0, 0, [node[kCountlySRSensitiveNodeLeft + 2] doubleValue], [node[kCountlySRSensitiveNodeLeft + 3] doubleValue]);
+        for (NSArray* current = node; current; current = nodes[current[kCountlySRSensitiveNodeParent]])
+            box = CGRectOffset(box, [current[kCountlySRSensitiveNodeLeft] doubleValue], [current[kCountlySRSensitiveNodeLeft + 1] doubleValue]);
+
+        if (!CGRectIsNull(before))
+        {
+            CGFloat height = MAX(before.size.height, box.size.height);
+            CGFloat gap = MAX(CGRectGetMinX(box) - CGRectGetMaxX(before), CGRectGetMinX(before) - CGRectGetMaxX(box));
+            if (fabs(CGRectGetMidY(before) - CGRectGetMidY(box)) > height / 2 || gap > height * kCountlySRSensitiveMostGap)
+                return NO;
+        }
+
+        before = box;
+    }
+
+    return YES;
+}
+
+@end
+#endif

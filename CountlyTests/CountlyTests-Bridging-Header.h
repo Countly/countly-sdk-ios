@@ -16,5 +16,6 @@
 #import "CountlySessionReplayRecorder.h"
 #import "CountlySessionReplayRecorder+Tests.h"
 #import "CountlySessionReplayUploader.h"
+#import "CountlySessionReplaySensitiveTexts.h"
 #import "CountlyConsentManager.h"
 #import "CountlyServerConfig.h"
