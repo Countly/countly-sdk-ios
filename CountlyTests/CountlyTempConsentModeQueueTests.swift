@@ -209,7 +209,7 @@ class CountlyTempConsentModeQueueTests: TempConsentModeTestCase {
      * Log lines gathered before the decision are uploaded after a yes and deleted with a no.
      *
      * 1- Record a visit undecided, decide, and let the server ask for log lines
-     * 2- Verify the lines of the visit are uploaded after a yes only
+     * 2- Record an event, and once all lines are uploaded, verify the lines of the visit are there after a yes only
      * </pre>
      */
     func test_gatheredLogLines_areUploadedOnlyWithAYes() {
@@ -221,13 +221,31 @@ class CountlyTempConsentModeQueueTests: TempConsentModeTestCase {
             decide(isGiven)
             waitForSettings(ServerConfigBuilder().tracking(true))
             if !isGiven { sdk.giveAllConsents() }
-            systemCalls("suspend")
-            waitForRequest("sdk_logs")
-            settle()
-
-            let lines = server.received("sdk_logs").map { "\($0.parameters)" }.joined()
-            XCTAssertEqual(isGiven, lines.contains("purchase"), "after a \(isGiven ? "yes" : "no")")
+            sdk.recordEvent("later")
+            let isGathering = TestUtils.waitUntil("a later line to be uploaded", timeout: patience) {
+                CountlyCommon.sharedInstance().flushSdkLogs()
+                return self.uploadedLines.contains("later")
+            }
+            XCTAssertTrue(isGathering, "no later line")
+            finishLogUploads()
+            XCTAssertEqual(isGiven, uploadedLines.contains("purchase"), "after a \(isGiven ? "yes" : "no")")
             endRun()
         }
     }
+
+    /// Returns once the server has every log line that is gathered so far.
+    private func finishLogUploads() {
+        // a delivery on another thread can hold lines that are in neither the buffer nor the request queue
+        let deliveries = CountlyCommon.sharedInstance().value(forKey: "sdkLogsDeliveryQueue") as? DispatchQueue
+        XCTAssertNotNil(deliveries)
+        deliveries?.sync {}
+        CountlyCommon.sharedInstance().flushSdkLogs()
+        let isFinished = TestUtils.waitUntil("the gathered lines to be uploaded", timeout: patience) {
+            !CountlyPersistency.sharedInstance().queueContainsSdkLogs()
+        }
+        XCTAssertTrue(isFinished, "gathered lines are still queued")
+    }
+
+    /// The gathered log lines the server has.
+    private var uploadedLines: String { server.received("sdk_logs").map { "\($0.parameters)" }.joined() }
 }

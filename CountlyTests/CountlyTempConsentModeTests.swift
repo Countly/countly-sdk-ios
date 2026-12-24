@@ -177,7 +177,9 @@ class CountlyTempConsentModeTests: TempConsentModeTestCase {
      *
      * 1- Start undecided and verify the SDK installed no crash handler
      * 2- Give all consents, keep the handler that is installed then, and change the user without merge
-     * 3- Pass a crash to the kept handler, record a handled error, give all consents, and verify only the error arrives
+     * 3- Once the session end of the previous user is sent, pass a crash to the kept handler, and verify nothing is
+     *    stored
+     * 4- Record a handled error, give all consents, and verify only the error arrives
      * </pre>
      */
     func test_undecided_aCrashLeavesNothing() throws {
@@ -189,6 +191,10 @@ class CountlyTempConsentModeTests: TempConsentModeTestCase {
 
         sdk.changeDeviceIDWithoutMerge("next_user")
         XCTAssertNil(NSGetUncaughtExceptionHandler(), "the next user is undecided")
+        let isSent = TestUtils.waitUntil("the session end of the previous user to be sent", timeout: patience) {
+            self.storedKinds() == []
+        }
+        XCTAssertTrue(isSent, "still stored: \(storedKinds())")
         handler(NSException(name: NSExceptionName("fatal"), reason: "passed on by another crash tool"))
         XCTAssertEqual([], storedKinds())
         XCTAssertEqual(0, CountlyPersistency.sharedInstance().takeAutomaticCrashReportCount())
@@ -300,6 +306,8 @@ private final class StartStepsLogger: NSObject, CountlyLoggerDelegate {
         guard Thread.isMainThread,
             let method = log.range(of: #"[-+]\[[^\]]+\]"#, options: .regularExpression)
         else { return }
+        // a late save of the run before can open the storage while that run halts, and the start finds it open then
+        guard log[method] != "-[CountlyPersistency init]" else { return }
         steps.insert(String(log[method]))
     }
 }

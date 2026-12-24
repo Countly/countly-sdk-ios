@@ -45,9 +45,14 @@ class TempConsentModeTestCase: XCTestCase {
 
     /// Leaves the SDK halted, with nothing stored and nothing received.
     private func eraseEverything() {
+        haltAndEraseStorage()
+        settle()
+        server.isReachable = true
+        // An answer that comes while the SDK halts can store settings, or open the storage again with what it held.
+        // A run that sends nothing ends without this.
         let config = plainConfig()
         config.manualSessionHandling = true
-        // an answer that is still on its way can store its settings after the halt
+        config.disableHealthCheck = true
         config.disableSDKBehaviorSettingsUpdates = true
         sdk.start(with: config)
         TestUtils.drainMainQueue()
@@ -107,11 +112,8 @@ class TempConsentModeTestCase: XCTestCase {
 
     /// Ends the run and erases everything, so that a test can start over.
     func endRun() {
-        haltAndEraseStorage()
-        settle()
         eraseEverything()
         server.answerSettings(ServerConfigBuilder())
-        server.isReachable = true
     }
 
     /// Ends the run as an app that is closed, which keeps what is stored, and starts the next one.
@@ -121,13 +123,15 @@ class TempConsentModeTestCase: XCTestCase {
         sdk.start(with: config)
     }
 
-    /// Stores what an app without the option records in a run while the server can not be reached, and ends that run.
+    /// Stores what an app without the option records in a run whose requests fail, and its behavior settings, and ends
+    /// that run.
     func leaveRequestsOfAnEarlierRun(_ errors: [String]) {
         server.isReachable = false
         let config = plainConfig()
         config.manualSessionHandling = true
         sdk.start(with: config)
         errors.forEach(recordError)
+        waitForSettings(ServerConfigBuilder())
         haltAndKeepStorage()
         settle()
         server.forgetReceived()
