@@ -12,64 +12,150 @@ permissions:
 
 jobs:
   build:
+    name: Announce
+    # A fork has no address to send to.
+    if: github.repository_owner == 'Countly'
     runs-on: ubuntu-latest
+    # Without a limit, a connection that never answers holds the job for six hours.
+    timeout-minutes: 15
+    strategy:
+      # Each channel has its own job, so "Re-run failed jobs" repeats only the notice that was refused.
+      fail-fast: false
+      matrix:
+        channel: [Slack, Discord]
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
-      RELEASE_URL: ${{ github.event.release.html_url || format('{0}/{1}/releases/tag/{2}', github.server_url, github.repository, inputs.tag) }}
     steps:
       # To check the github context
       - name: Dump Github context
         env:
           GITHUB_CONTEXT: ${{ toJSON(github) }}
         run: echo "$GITHUB_CONTEXT"
+      # GitHub passes a typed tag on with its spaces, which would break the checkout or the links.
+      - name: Check the typed tag
+        run: |
+          if [[ "$TAG" =~ [[:space:]] ]]; then
+            echo "::error::The tag has a space in it. Start the run again without it."
+            exit 1
+          fi
       - name: Check out the released tag
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ env.TAG }}
+          # A full tag ref, as a bare name checks out a branch of the same name instead.
+          ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
       # The notice carries the CHANGELOG.md section of the tag, so it keeps the changelog format whatever is typed into the release form.
       - name: Read the changelog section of the tag
         id: notes
         shell: python
         env:
-          RELEASE_BODY: ${{ github.event.release.body }}
-          CHANGELOG_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ env.TAG }}/CHANGELOG.md
+          GH_TOKEN: ${{ github.token }}
+          # Anyone can start a manual run, so it names the author of the release instead.
+          PUBLISHER: ${{ github.event_name == 'release' && github.actor || '' }}
         run: |
-          import os, re, secrets
+          import json, os, re, secrets, subprocess, sys
 
-          # Slack caps a message text block at 3000 characters; the rest is room for the Slack workflow's own text.
-          SLACK_LIMIT = 2800
+          # Slack drops a message over 3000 characters without an error, and the Discord action cuts its text at 2048.
+          # The rest is room for the text around the notes. Slack's part of it is written in the Slack workflow, not here, and must stay under 400 characters.
+          SLACK_LIMIT = 2400
+          DISCORD_LIMIT = 1750
 
 
           def clip(notes, limit, tail):
-              """The notes cut after the last whole line that fits in limit characters together with tail, which then ends them; notes that fit are returned unchanged."""
+              """The notes cut to fit in limit characters together with tail, which then ends them; notes that fit are returned unchanged.
+              They are cut after a whole line, or after a word when that would leave more than half of the room empty.
+              A code block that the cut would leave open is left out, unless that would leave more than half of the room empty."""
               if len(notes) <= limit:
                   return notes
-              kept = []
-              size = len(tail)
-              for line in notes.split("\n"):
-                  if size + len(line) + 1 > limit:
-                      break
-                  kept.append(line)
-                  size += len(line) + 1
-              return "\n".join(kept).rstrip() + "\n" + tail
+              room = limit - len(tail) - 1
+              cut = notes.rfind("\n", 0, room + 1)
+              if cut < room // 2:
+                  cut = notes.rfind(" ", room // 2, room + 1)
+              if cut < 0:
+                  cut = room
+              if notes.count("```", 0, cut) % 2:
+                  before_block = notes.rfind("\n", room // 2, notes.rfind("```", 0, cut))
+                  if before_block > 0:
+                      cut = before_block
+              return notes[:cut].rstrip() + "\n" + tail
+
+
+          def gh(*arguments):
+              """What GitHub's API answers: an empty text when there is no such thing (404), None when the call fails otherwise or takes over a minute. The reason is in the log then."""
+              try:
+                  done = subprocess.run(["gh", "api", *arguments], stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", timeout=60)
+              except subprocess.TimeoutExpired:
+                  print("GitHub gave no answer within a minute.")
+                  return None
+              print(done.stderr, end="")
+              if done.returncode == 0:
+                  return done.stdout.strip()
+              return "" if "(HTTP 404)" in done.stderr else None
+
+
+          def stop(message):
+              """Ends the run with an error, so nothing is announced."""
+              print(f"::error::{message}")
+              sys.exit(1)
 
 
           tag = os.environ["TAG"]
-          with open("CHANGELOG.md", encoding="utf-8") as handle:
-              changelog = handle.read().replace("\r\n", "\n")
-          match = re.search(rf"^## {re.escape(tag)}[ \t]*$(.*?)(?=^## |\Z)", changelog, re.MULTILINE | re.DOTALL)
+          repository = os.environ["GITHUB_REPOSITORY"]
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
+              event = json.load(handle)
+          # A new release is announced from its own event, as GitHub may not find it for some seconds.
+          # When the run is started again, the event still carries the old text, so GitHub is asked then, and for a manual run.
+          release = event.get("release") if os.environ["GITHUB_RUN_ATTEMPT"] == "1" else None
+          if not release:
+              answer = gh(f"repos/{repository}/releases/tags/{tag}")
+              # The event is for the times when GitHub does not answer. A 404 is an answer: the release was deleted since.
+              release = event.get("release") if answer is None else json.loads(answer or "null")
+          if not release:
+              stop(f"GitHub gave no published release {tag}, its answer is above. Nothing is announced.")
+          publisher = os.environ["PUBLISHER"] or release["author"]["login"]
+          if publisher.endswith("[bot]"):
+              # A workflow made the release, so the person behind it is the author of the tagged commit.
+              publisher = gh(f"repos/{repository}/commits/tags/{tag}", "--jq", ".author.login // empty") or publisher
+          changelog = ""
+          if os.path.exists("CHANGELOG.md"):
+              with open("CHANGELOG.md", encoding="utf-8-sig", errors="replace") as handle:
+                  changelog = handle.read()
+          # Only the next version ends a section, as its own text can hold a line that starts with "## ".
+          match = re.search(rf"^## {re.escape(tag)}[ \t]*$(.*?)(?=^##[ \t]*\[?[vV]?(?:\d+\.\d|XX\.)|\Z)", changelog, re.MULTILINE | re.DOTALL)
           notes = match.group(1).strip() if match else ""
+          # The full tag ref, as GitHub shows a branch of the same name for a bare tag name.
+          link = f'{os.environ["GITHUB_SERVER_URL"]}/{repository}/blob/refs/tags/{tag}/CHANGELOG.md'
           if not notes:
-              print(f'::warning::CHANGELOG.md has no "## {tag}" section, sending the release body instead.')
-              notes = os.environ.get("RELEASE_BODY", "").replace("\r\n", "\n").strip()
-          values = {"body": notes, "slack_body": clip(notes, SLACK_LIMIT, f"...\nFull changelog: {os.environ['CHANGELOG_URL']}")}
+              print(f"::warning::CHANGELOG.md has no notes for {tag}, sending the release text instead.")
+              notes = (release["body"] or "").replace("\r\n", "\n").strip()
+              link = release["html_url"]
+          if not notes:
+              stop(f"Release {tag} has no notes in CHANGELOG.md and no text. Fill in its text on GitHub and start this run again.")
+          values = {
+              "url": release["html_url"],
+              "link": link,
+              "publisher": publisher,
+              "slack_body": clip(notes, SLACK_LIMIT, f"...\nFull changelog: {link}"),
+              "discord_body": clip(notes, DISCORD_LIMIT, "..."),
+          }
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
               for key, value in values.items():
                   delimiter = f"EOF_{secrets.token_hex(16)}"
                   handle.write(f"{key}<<{delimiter}\n{value}\n{delimiter}\n")
+      # Without an address the Slack action sends nothing and still passes.
+      - name: Check the Slack address
+        if: matrix.channel == 'Slack'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "::error::The secret SLACK_RELEASE is missing, so Slack gets no notice."
+            exit 1
+          fi
       - name: Send custom JSON data to Slack workflow
         id: slack
+        if: matrix.channel == 'Slack'
+        timeout-minutes: 5
         uses: slackapi/slack-github-action@007b2c3c751a190b6f0f040e47ed024deaa72844 # v1.23.0
         with:
           # This data can be any valid JSON from a previous step in the GitHub Action
@@ -77,19 +163,24 @@ jobs:
             {
               "repository": "${{ github.repository }}",
               "tag_name": "${{ env.TAG }}",
-              "actor": "${{ github.actor }}",
+              "actor": "${{ steps.notes.outputs.publisher }}",
               "body": ${{ toJSON(steps.notes.outputs.slack_body) }},
-              "html_url": "${{ env.RELEASE_URL }}"
+              "html_url": "${{ steps.notes.outputs.url }}"
             }
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_RELEASE }}
       - name: Send custom JSON data to Discord
+        if: matrix.channel == 'Discord'
+        timeout-minutes: 5
         uses: sarisia/actions-status-discord@9904e3130b8905d5b973df25623f17672dcb3466 # v1.13.0
         with:
           webhook: ${{ secrets.DISCORD_WEBHOOK_URL }}
           nodetail: true
-          title: New ${{ github.repository }} version ${{ env.TAG }} published by ${{ github.actor }}
+          # By default the action hides a refused notice behind a green run.
+          nofail: false
+          title: New ${{ github.repository }} version ${{ env.TAG }} published by ${{ steps.notes.outputs.publisher }}
           description: |
-            Release URL: ${{ env.RELEASE_URL }}
-            Click [here](${{ github.server_url }}/${{ github.repository }}/blob/master/CHANGELOG.md) to view the change log.
-            `${{ steps.notes.outputs.body }}`
+            Release URL: ${{ steps.notes.outputs.url }}
+            Click [here](${{ steps.notes.outputs.link }}) to view the change log.
+
+            ${{ steps.notes.outputs.discord_body }}
