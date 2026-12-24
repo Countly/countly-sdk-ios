@@ -251,6 +251,8 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 - (NSString *)cly_truncatedKey:(NSString *)explanation;
 - (NSString *)cly_truncatedValue:(NSString *)explanation;
 - (NSString *)cly_truncatedPictureValue:(NSString *)explanation;
+/// The string cut to at most the given number of UTF-16 units, never inside a character, or the string itself when it is not longer.
+- (NSString *)cly_truncatedToLength:(NSUInteger)length;
 @end
 
 @interface NSArray (Countly)

@@ -53,6 +53,8 @@ NSString* const kCountlyCRKeyImageLoadAddress  = @"la";
 NSString* const kCountlyCRKeyImageBuildUUID    = @"id";
 NSString* const kCountlyCRKeyOB                = @"_ob";
 
+static const NSUInteger kCountlyMaxStackTraceLength = 20000;
+
 
 // Which mechanism, if any, currently has Countly's unhandled crash handlers installed. Tracking the
 // mechanism instead of a plain flag keeps two things correct: 'stopCrashReporting' only tears down the
@@ -240,6 +242,9 @@ static void CountlyForgetReplacedCrashHandlers(void)
         self.customCrashLogs = NSMutableArray.new;
         self.dateFormatter = NSDateFormatter.new;
         self.dateFormatter.dateFormat = @"yyyy-MM-dd HH:mm:ss.SSS";
+        self.crashLogLimit = kCountlyMaxBreadcrumbCount;
+        self.maxStackTraceLinesPerThread = kCountlyMaxStackTraceLinesPerThread;
+        self.maxStackTraceLineLength = kCountlyMaxStackTraceLineLength;
     }
 
     return self;
@@ -518,7 +523,8 @@ static void CountlyForgetReplacedCrashHandlers(void)
     if (stackTrace || segmentation)
     {
         NSMutableDictionary* userInfo = [NSMutableDictionary dictionaryWithDictionary:exception.userInfo];
-        userInfo[kCountlyExceptionUserInfoBacktraceKey] = stackTrace;
+        // the exception made below was never raised, so it has no call stack of its own
+        userInfo[kCountlyExceptionUserInfoBacktraceKey] = stackTrace ?: exception.callStackSymbols;
         if(segmentation) {
             NSDictionary* truncatedSegmentation = [segmentation cly_truncated:@"Exception segmentation"];
             NSDictionary* limitedSegmentation = [truncatedSegmentation cly_limited:@"Exception segmentation"];
@@ -585,7 +591,10 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
     NSArray* stackTrace = exception.userInfo[kCountlyExceptionUserInfoBacktraceKey];
     if (!stackTrace)
         stackTrace = exception.callStackSymbols;
-    
+    // an exception that was never raised has no call stack, and the server ignores a crash without a stack trace
+    if (stackTrace.count == 0)
+        stackTrace = NSThread.callStackSymbols;
+
     NSString* stackTraceJoined = [stackTrace componentsJoinedByString:@"\n"];
     
     BOOL matchesFilter = NO;
@@ -610,7 +619,11 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
     [userInfo removeObjectForKey:kCountlyExceptionUserInfoSegmentationOverrideKey];
     [custom addEntriesFromDictionary:userInfo];
     
-    CountlyCrashData* crashData = [CountlyCrashReporter.sharedInstance prepareCrashDataWithError:stackTraceJoined name:exception.name description:exception.description isFatal:isFatal customSegmentation:custom];
+    // the regular expression filter above sees the whole stack trace and message, the crash filter callback the ones that are sent
+    BOOL isCut = NO;
+    NSString* limitedStackTrace = [CountlyCrashReporter.sharedInstance limitedStackTrace:stackTraceJoined wasCut:&isCut];
+    NSString* limitedMessage = [CountlyCrashReporter.sharedInstance limitedMessage:exception.description wasCut:&isCut];
+    CountlyCrashData* crashData = [CountlyCrashReporter.sharedInstance prepareCrashDataWithError:limitedStackTrace name:exception.name description:limitedMessage isFatal:isFatal customSegmentation:custom];
     BOOL filterCrash = NO;
     if(CountlyCrashReporter.sharedInstance.crashFilterCallback) {
         // Directly passing the callback as we are doing prviouslt with download variant
@@ -624,8 +637,14 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
     }
     else
     {
-        NSMutableDictionary* crashReport = [crashData.crashMetrics mutableCopy];
+        // compared before the limits apply again, so _ob shows what the filter changed and never what the limits cut
+        [crashData calculateChangedFields];
+        crashData.stackTrace = [CountlyCrashReporter.sharedInstance limitedStackTrace:crashData.stackTrace wasCut:&isCut];
+        crashData.crashDescription = [CountlyCrashReporter.sharedInstance limitedMessage:crashData.crashDescription wasCut:&isCut];
+
+        NSMutableDictionary* crashReport = crashData.crashMetrics.cly_filterSupportedDataTypes;
         crashReport[kCountlyCRKeyError] = crashData.stackTrace;
+        // from the whole stack trace, which still names the app's own image when its lines are cut or the crash filter rewrote them
         crashReport[kCountlyCRKeyBinaryImages] = [CountlyCrashReporter.sharedInstance binaryImagesForStackTrace:stackTrace];
         crashReport[kCountlyCRKeyBuildUUID] = CountlyCrashReporter.sharedInstance.buildUUID ?: @"";
         crashReport[kCountlyCRKeyExecutableName] = CountlyCrashReporter.sharedInstance.executableName ?: @"";
@@ -634,20 +653,19 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         crashReport[kCountlyCRKeyType] = crashData.name;
         crashReport[kCountlyCRKeyNonfatal] = @(!crashData.fatal);
         
-        [crashData calculateChangedFields];
         NSNumber *obValue = [crashData getChangedFieldsAsInt];
         if(obValue && [obValue intValue] > 0) {
             crashReport[kCountlyCRKeyOB] = obValue;
         }
         
         if (crashData.crashSegmentation) {
-            NSDictionary* truncatedCrashSegmentation = [crashData.crashSegmentation cly_truncated:@"Crash segmentation"];
+            NSDictionary* truncatedCrashSegmentation = [crashData.crashSegmentation.cly_filterSupportedDataTypes cly_truncated:@"Crash segmentation"];
             NSDictionary* limitedCrashSegmentation = [truncatedCrashSegmentation cly_limited:@"Crash segmentation"];
             crashReport[kCountlyCRKeyCustom] = limitedCrashSegmentation;
         }
         
         if (crashData.breadcrumbs) {
-            crashReport[kCountlyCRKeyLogs] = [crashData.breadcrumbs componentsJoinedByString:@"\n"];
+            crashReport[kCountlyCRKeyLogs] = [[CountlyCrashReporter.sharedInstance limitedBreadcrumbs:crashData.breadcrumbs] componentsJoinedByString:@"\n"];
         }
 
         CLY_LOG_I(@"%s crash recorded, isFatal: [%@], isAutoDetected: [%@], customSegmentationKeyCount: [%lu], breadcrumbCount: [%lu]", __FUNCTION__, crashData.fatal ? @"YES" : @"NO", isAutoDetect ? @"YES" : @"NO", (unsigned long)crashData.crashSegmentation.count, (unsigned long)crashData.breadcrumbs.count);
@@ -663,6 +681,13 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         if (!isAutoDetect)
             [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:kCountlyContentTriggerKeyCrash viewName:nil viewEnd:NO properties:nil customEvent:NO];
 #endif
+
+        if (isCut)
+        {
+            // an automatically detected crash logs this only: the health tracker has stopped recording by then
+            CLY_LOG_W(@"%s stack trace or crash message is longer than the stack trace limits and is cut, maxStackTraceLinesPerThread: [%lu], maxStackTraceLineLength: [%lu]", __FUNCTION__, (unsigned long)CountlyCrashReporter.sharedInstance.maxStackTraceLinesPerThread, (unsigned long)CountlyCrashReporter.sharedInstance.maxStackTraceLineLength);
+            [CountlyHealthTracker.sharedInstance recordLogCode:@"w205"];
+        }
     }
 
     if (isAutoDetect)
@@ -794,8 +819,6 @@ void CountlySignalHandler(int signalCode)
     NSMutableDictionary* binaryImages = NSMutableDictionary.new;
 
     uint32_t imageCount = _dyld_image_count();
-    cpu_type_t cpuType;
-    cpu_subtype_t cpuSubType;
     for (uint32_t i = 0; i < imageCount; i++)
     {
         const char* imageNameChar = _dyld_get_image_name(i);
@@ -825,12 +848,6 @@ void CountlySignalHandler(int signalCode)
         BOOL is64bit = imageHeader->magic == MH_MAGIC_64 || imageHeader->magic == MH_CIGAM_64;
         uintptr_t ptr = (uintptr_t)imageHeader + (is64bit ? sizeof(struct mach_header_64) : sizeof(struct mach_header));
         NSString* imageUUID = nil;
-        if(imageHeader->cputype){
-            cpuType = imageHeader->cputype;
-        }
-        if (imageHeader->cpusubtype && (cpuSubType == 0 || imageHeader->cpusubtype > cpuSubType)) {
-            cpuSubType = imageHeader->cpusubtype;
-        }
 
         for (uint32_t j = 0; j < imageHeader->ncmds; j++)
         {
@@ -862,12 +879,62 @@ void CountlySignalHandler(int signalCode)
 
         binaryImages[imageName] = @{kCountlyCRKeyImageLoadAddress: imageLoadAddress, kCountlyCRKeyImageBuildUUID: imageUUID};
     }
-    
-    CountlyCrashReporter.sharedInstance.architecture = [CountlyDeviceInfo architectureNameForCPUType:cpuType subtype:cpuSubType];
+
+    // the first image is the main executable, which the build UUID and the executable name belong to as well
+    const struct mach_header* executableHeader = _dyld_get_image_header(0);
+    if (executableHeader)
+        CountlyCrashReporter.sharedInstance.architecture = [CountlyDeviceInfo architectureNameForCPUType:executableHeader->cputype subtype:executableHeader->cpusubtype];
 
     CLY_LOG_D(@"%s binary images resolved for the stack trace, loadedImageCount: [%u], matchedImageCount: [%lu]", __FUNCTION__, imageCount, (unsigned long)binaryImages.count);
 
     return [NSDictionary dictionaryWithDictionary:binaryImages];
+}
+
+/// The newest crashLogLimit of the given breadcrumbs, each cut to the value length limit.
+- (NSArray<NSString *> *)limitedBreadcrumbs:(NSArray<NSString *> *)breadcrumbs
+{
+    NSUInteger count = MIN(breadcrumbs.count, self.crashLogLimit);
+    NSMutableArray<NSString *>* limited = [NSMutableArray arrayWithCapacity:count];
+    // Swift hands the crash filter an untyped array, so an entry can be any object
+    for (id breadcrumb in [breadcrumbs subarrayWithRange:NSMakeRange(breadcrumbs.count - count, count)])
+        [limited addObject:[[breadcrumb description] cly_truncatedValue:@"Custom Crash log"]];
+
+    return limited;
+}
+
+/// The given stack trace within the stack trace limits: its first maxStackTraceLinesPerThread lines, each cut to
+/// maxStackTraceLineLength characters, and all of it cut to 20,000 characters. Sets wasCut to YES when anything was cut.
+- (NSString *)limitedStackTrace:(NSString *)stackTrace wasCut:(BOOL *)wasCut
+{
+    // an empty line at the end, which a joined stack trace often has, is no line the limits would cut
+    while ([stackTrace hasSuffix:@"\n"])
+        stackTrace = [stackTrace substringToIndex:stackTrace.length - 1];
+
+    if (stackTrace.length == 0)
+        return stackTrace;
+
+    NSArray<NSString *>* lines = [stackTrace componentsSeparatedByString:@"\n"];
+    lines = [lines subarrayWithRange:NSMakeRange(0, MIN(lines.count, self.maxStackTraceLinesPerThread))];
+    NSMutableArray<NSString *>* keptLines = [NSMutableArray arrayWithCapacity:lines.count];
+    for (NSString* line in lines)
+        [keptLines addObject:[line cly_truncatedToLength:self.maxStackTraceLineLength]];
+
+    NSString* limited = [[keptLines componentsJoinedByString:@"\n"] cly_truncatedToLength:kCountlyMaxStackTraceLength];
+    // every limit only removes characters, so a shorter result is a cut one
+    if (limited.length < stackTrace.length)
+        *wasCut = YES;
+
+    return limited;
+}
+
+/// The given crash message cut to maxStackTraceLineLength characters. Sets wasCut to YES when it was cut.
+- (NSString *)limitedMessage:(NSString *)message wasCut:(BOOL *)wasCut
+{
+    NSString* limited = [message cly_truncatedToLength:self.maxStackTraceLineLength];
+    if (limited.length < message.length)
+        *wasCut = YES;
+
+    return limited;
 }
 
 - (BOOL)isMatchingFilter:(NSString *)string
@@ -897,7 +964,8 @@ void CountlySignalHandler(int signalCode)
         CLY_LOG_D(@"%s crash data is being prepared with a nil stack trace, crashName: [%@], isFatal: [%@]", __FUNCTION__, name, isFatal ? @"YES" : @"NO");
     }
     
-    NSDictionary* truncatedSegmentation = [customSegmentation cly_truncated:@"Exception segmentation"];
+    // the user info of an exception can hold any object, and one that JSON can not represent would lose the whole report
+    NSDictionary* truncatedSegmentation = [customSegmentation.cly_filterSupportedDataTypes cly_truncated:@"Exception segmentation"];
     NSDictionary* limitedSegmentation = [truncatedSegmentation cly_limited:@"[CountlyCrashReporter] prepareCrashData"];
     
     return [[CountlyCrashData alloc] initWithStackTrace:error name:name description:description crashSegmentation:limitedSegmentation breadcrumbs:self.customCrashLogs crashMetrics:[self getCrashMetrics] fatal:isFatal];

@@ -1,6 +1,7 @@
 ## XX.XX.XX
 * ! Minor breaking change ! SDK behavior settings can now lift a consent requirement set with "requiresConsent", also while the SDK is running. Previously they could only turn the requirement on. The value given at start applies whenever the settings do not say whether consent is required, so leave the consent setting out of them when the app's own requirement has to hold.
 * ! Minor breaking change ! User properties saved while consent is required and not given for "users" are now discarded. Previously they were kept until the consent was given. The SDK also saves them on its own, such as before it records an event and when the app goes to the background, so set them after the consent is given. Properties given in the configuration are still sent when the configuration also gives the consent.
+* ! Minor breaking change ! Crash stack traces are now cut to "maxStackTraceLinesPerThread" lines (30 by default) of "maxStackTraceLineLength" characters (200 by default), and to 20,000 characters in total. Crash messages are cut to "maxStackTraceLineLength" characters too. Previously these limits had no effect, whether set at start or in SDK behavior settings. Set higher limits to keep longer stack traces. The crash filter callback receives the cut stack trace, and one it changes is cut again. PLCrashReporter reports are not cut.
 
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable: "true" on the iPhone Duo and "false" on other iPhones and iPads. Its key "CLYMetricKeyHasHinge" can be given in "customMetrics" to override it.
 
@@ -21,6 +22,12 @@
 * Mitigated an issue where events and user properties recorded while the app was in the background were sent for the next user when the device ID changed without merge before the app came back to the foreground.
 * Mitigated an issue where user property values were wrong when a modifier was called more than once for a property before a save. Increments now add up, multiplications multiply, "max" keeps the highest value, "min" the lowest and "setOnce" the first. A different change for a property that already has a pending one now saves the pending changes first, so both reach the server.
 * Mitigated an issue where one user property value that can not be sent, such as infinity or a list with a date in it, dropped all user properties waiting for the save. Such a value is now left out.
+* Mitigated an issue where a crash report was lost when the user info of its exception, the "crashSegmentation" given at start or a crash filter held a value of an unsupported type, such as a date. Only that value is left out now.
+* Mitigated an issue where an exception recorded with a segmentation but without a stack trace, or a Swift error recorded without one, did not appear on the server. It is now sent with the stack trace of the exception, or with the one of the recording call when it was never raised.
+* Mitigated an issue where a crash name changed by a crash filter was reported to the server as a changed description, and a changed description as a changed name.
+* Mitigated an issue where a "maxValueSizePicture" of 0 removed the picture URL of user profiles. A value below 1 is now ignored, as for the other limits.
+* Mitigated an issue where breadcrumbs a crash filter added were sent beyond the breadcrumb count and value length limits.
+* Mitigated an issue where a crash could be sent with an unknown or wrong architecture, depending on the images its stack trace named. It is now always the architecture of the app.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.

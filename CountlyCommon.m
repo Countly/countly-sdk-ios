@@ -492,17 +492,6 @@ static NSString* CountlySDKLogsLevelString(char levelChar)
     }
 }
 
-/// The message of a gathered line, cut to the longest message the server keeps.
-static NSString* CountlySDKLogsTrimmedMessage(NSString* logString)
-{
-    if (logString.length <= kCountlySDKLogsMaxMessageLength)
-        return logString;
-
-    // never split a surrogate pair, a lone surrogate would make the whole batch unserialisable
-    NSRange boundary = [logString rangeOfComposedCharacterSequenceAtIndex:kCountlySDKLogsMaxMessageLength];
-    return [logString substringToIndex:boundary.location];
-}
-
 /// Whether a line needing the given consent getter may be gathered now. Always when consent is not required, never before
 /// the SDK has started, and a line of no single feature (NSNull) needs both the events and the user details consent.
 static BOOL CountlySDKLogsConsentGiven(id consent)
@@ -570,7 +559,8 @@ static NSDictionary* CountlySDKLogsUploadableBatch(NSDictionary* batch)
         return;
 
     // built before taking the lock, which every logging thread contends for
-    NSString* message = CountlySDKLogsTrimmedMessage(logString);
+    // cut to the longest message the server keeps
+    NSString* message = [logString cly_truncatedToLength:kCountlySDKLogsMaxMessageLength];
     // every line keeps its consent so a later withdrawal can send it back to wait, init lines are decided when init finishes
     id consent = CountlySDKLogsConsentForLine(message) ?: NSNull.null;
     NSDictionary* line = @{
@@ -1887,6 +1877,16 @@ NSString* CountlyJSONFromObject(id object)
     }
 
     return self;
+}
+
+- (NSString *)cly_truncatedToLength:(NSUInteger)length
+{
+    if (self.length <= length)
+        return self;
+
+    // never split a surrogate pair, a lone surrogate would make the whole request unserialisable
+    NSRange boundary = [self rangeOfComposedCharacterSequenceAtIndex:length];
+    return [self substringToIndex:boundary.location];
 }
 
 @end
