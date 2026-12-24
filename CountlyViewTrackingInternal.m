@@ -471,6 +471,7 @@ static dispatch_once_t onceToken;
 }
 
 - (void)stopViewWithIDInternal:(NSString *) viewKey customSegmentation:(NSDictionary *)customSegmentation autoPaused:(BOOL) autoPaused{
+    CLY_HOLD_CONSENT_CHANGES();
     if (!viewKey || !viewKey.length)
     {
         CLY_LOG_W(@"%s view ID is null or empty, stop view by ID will be ignored", __FUNCTION__);
@@ -549,6 +550,7 @@ static dispatch_once_t onceToken;
 
 - (NSString*)startViewInternal:(NSString *)viewName customSegmentation:(NSDictionary *)customSegmentation isAutoStoppedView:(BOOL) isAutoStoppedView
 {
+    CLY_HOLD_CONSENT_CHANGES();
     if (!viewName || !viewName.length)
     {
         CLY_LOG_W(@"%s view name is null or empty, start view will be ignored", __FUNCTION__);
@@ -742,6 +744,7 @@ static dispatch_once_t onceToken;
 
 - (void)startStoppedViewsInternal
 {
+    CLY_HOLD_CONSENT_CHANGES();
     // Create an array to store keys for views that need to be removed
     NSMutableArray<NSString *> *keysToRemove = [NSMutableArray array];
     NSMutableArray<NSString *> *keysToStart = [NSMutableArray array];
@@ -1046,6 +1049,19 @@ static dispatch_once_t onceToken;
 {
     CLY_LOG_D(@"%s first view flag reset, the next started view will be marked as the session start view", __FUNCTION__);
     self.isFirstView = YES;
+}
+
+- (void)forgetViews
+{
+    CLY_LOG_D(@"%s every view is forgotten without an end event, view count: [%lu]", __FUNCTION__, (unsigned long)self.viewDataDictionary.count);
+
+    [self.viewDataDictionary removeAllObjects];
+    [self.restartedViewIDs removeAllObjects];
+    self.currentViewID = nil;
+    self.previousViewID = nil;
+    self.currentViewName = nil;
+    self.previousViewName = nil;
+    [self resetFirstView];
 }
 
 
