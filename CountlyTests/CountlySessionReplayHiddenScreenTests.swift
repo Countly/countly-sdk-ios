@@ -15,7 +15,7 @@ import XCTest
 final class CountlySessionReplayHiddenScreenTests: CountlySessionReplayTestCase {
 
     private let rules: [[String: Any]] = [
-        ["v": "Account*", "m": "text"], ["v": "AccountCard", "m": "all"], ["v": "Pin", "m": "a level to come"],
+        ["v": "Account*", "m": "text"], ["v": "AccountCard", "m": "all"], ["v": "Pin", "m": "a level to come"]
     ]
     private var replay: CountlySessionReplayInternal { CountlySessionReplayInternal.sharedInstance() }
     private let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
@@ -65,7 +65,8 @@ final class CountlySessionReplayHiddenScreenTests: CountlySessionReplayTestCase 
 
     func test_aScreenThatIsNotRecorded_leavesNothingOfWhatItShows_alsoWhenItWasDrawnBeforeItsName() throws {
         _ = try start("Welcome home", on: "Home", rules: rules)
-        wait(1.6)
+        // shown a moment after recording started, and long enough before the hidden screen to stay
+        wait(3)
         label.text = "Card 4242"
         wait(0.5)
         XCTAssertTrue(recorded().contains("4242"), "drawn under the name of the screen before")
@@ -102,7 +103,8 @@ final class CountlySessionReplayHiddenScreenTests: CountlySessionReplayTestCase 
     }
 
     func test_whatIsNoRule_isLeftOut_andAScreenWithoutANameHidesItsTexts() {
-        let read = CountlySessionReplayInternal.hiddenScreens(of: [5, [:], ["v": 7], ["v": ""], ["v": "Home"]] as [Any]) ?? []
+        let sent: [Any] = [5, [:], ["v": 7], ["v": ""], ["v": "Home"]]
+        let read = CountlySessionReplayInternal.hiddenScreens(of: sent) ?? []
         XCTAssertEqual(read.count, 1)
         XCTAssertEqual(CountlySessionReplayInternal.hiddenScreens(of: "Home")?.count, 0)
         XCTAssertEqual(CountlySessionReplayInternal.rules(read, hideOnScreenNamed: ["Home"]), .all)
