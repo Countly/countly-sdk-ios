@@ -92,8 +92,8 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         )
     }
 
-    /// An emoji counts as two characters, so a length limit can fall inside one, here in a breadcrumb and in the segmentation.
-    /// The emoji is left out then, because the report can not be sent with half of it.
+    /// An emoji counts as two characters, so a length limit can fall inside one, here in a breadcrumb and in the
+    /// segmentation. The emoji is left out then, because the report can not be sent with half of it.
     func testRecordHandledException_aLimitInsideAnEmojiKeepsTheReport() throws {
         let config = createBaseConfig()
         config.manualSessionHandling = true
