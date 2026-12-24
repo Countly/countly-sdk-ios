@@ -292,7 +292,7 @@ class CountlyTempConsentModeRequirementTests: TempConsentModeTestCase {
         config.disableHealthCheck = true
         sdk.start(with: config)
         CountlyPersistency.sharedInstance().recordAutomaticCrashReport()
-        sdk.halt(false)
+        haltAndKeepStorage()
 
         for next in [undecidedConfig(), plainConfig()] {
             CountlyHealthTracker.sharedInstance().setValue(false, forKey: "persistedStateLoaded")
@@ -305,7 +305,7 @@ class CountlyTempConsentModeRequirementTests: TempConsentModeTestCase {
                 settle()
                 XCTAssertEqual([], server.received("hc").map { $0.kind })
                 server.forgetReceived()
-                sdk.halt(false)
+                haltAndKeepStorage()
             }
         }
         waitForRequest("hc")

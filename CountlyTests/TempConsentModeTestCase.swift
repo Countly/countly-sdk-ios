@@ -13,6 +13,11 @@ class TempConsentModeTestCase: XCTestCase {
     var server: MockCountlyServer!
     private var urlSessionConfiguration: URLSessionConfiguration!
 
+    /// The saves of the request queue that the SDK does on another thread. A late one can write what the queue held
+    /// before over what is stored since.
+    private let backgroundSaves = DispatchGroup()
+    private var stopTrackingBackgroundSaves: (() -> Void)?
+
     var sdk: Countly { Countly.sharedInstance() }
 
     override func setUpWithError() throws {
@@ -23,6 +28,7 @@ class TempConsentModeTestCase: XCTestCase {
             TestAppActivation.isActive = true
         #endif
         NSSetUncaughtExceptionHandler(nil)
+        stopTrackingBackgroundSaves = try trackBackgroundSaves()
         server = MockCountlyServer()
         server.install()
         urlSessionConfiguration = URLSessionConfiguration.ephemeral
@@ -32,6 +38,7 @@ class TempConsentModeTestCase: XCTestCase {
 
     override func tearDownWithError() throws {
         if server != nil { eraseEverything() }
+        stopTrackingBackgroundSaves?()
         MockURLProtocol.replyEmptyToEveryRequest()
         try super.tearDownWithError()
     }
@@ -51,16 +58,33 @@ class TempConsentModeTestCase: XCTestCase {
         server.forgetReceived()
     }
 
-    /// Halts the SDK and returns once the erased request queue is stored. The SDK writes it on another thread, and a
-    /// start before that would read the requests of the run that ends here.
+    /// Halts the SDK and erases the request queue it stored.
     private func haltAndEraseStorage() {
         let file = queueFile
-        if let file = file { try? FileManager.default.removeItem(at: file) }
         sdk.halt(true)
-        let isErased = TestUtils.waitUntil("the erased queue to be stored", timeout: 10) {
-            self.requests(in: file) == []
+        backgroundSaves.wait()
+        if let file = file { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// Halts the SDK as an app that is closed, which keeps what is stored. The queue is stored once more in the end,
+    /// because a late save can have stored an older one.
+    func haltAndKeepStorage() {
+        let persistency = CountlyPersistency.sharedInstance()
+        sdk.halt(false)
+        backgroundSaves.wait()
+        persistency?.saveToFileSync()
+    }
+
+    /// Counts the saves that the SDK does on another thread, so that a test can wait for them. Returns a block that
+    /// ends this.
+    private func trackBackgroundSaves() throws -> () -> Void {
+        let method = try XCTUnwrap(
+            class_getInstanceMethod(CountlyPersistency.self, #selector(CountlyPersistency.saveToFile)))
+        let save: @convention(block) (CountlyPersistency) -> Void = { [backgroundSaves] persistency in
+            DispatchQueue.global().async(group: backgroundSaves) { persistency.saveToFileSync() }
         }
-        XCTAssertTrue(isErased, "the request queue was not erased")
+        let original = method_setImplementation(method, imp_implementationWithBlock(save))
+        return { method_setImplementation(method, original) }
     }
 
     // MARK: - Starting
@@ -92,7 +116,7 @@ class TempConsentModeTestCase: XCTestCase {
 
     /// Ends the run as an app that is closed, which keeps what is stored, and starts the next one.
     func startAgain(with config: CountlyConfig) {
-        sdk.halt(false)
+        haltAndKeepStorage()
         TestUtils.drainMainQueue()
         sdk.start(with: config)
     }
@@ -104,7 +128,7 @@ class TempConsentModeTestCase: XCTestCase {
         config.manualSessionHandling = true
         sdk.start(with: config)
         errors.forEach(recordError)
-        sdk.halt(false)
+        haltAndKeepStorage()
         settle()
         server.forgetReceived()
         server.isReachable = true
@@ -192,6 +216,7 @@ class TempConsentModeTestCase: XCTestCase {
 
     /// The requests in the queue file, as a run that starts now would find them.
     func storedRequests() -> [[String: Any]] {
+        backgroundSaves.wait()
         CountlyPersistency.sharedInstance().saveToFileSync()
         guard let requests = requests(in: queueFile) else { return [["unreadable": ""]] }
         return requests.map { TestUtils.parseQueryString($0) }
