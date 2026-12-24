@@ -59,6 +59,12 @@ static const NSUInteger kCountlySRMaxGradientStops = 12;
 static const NSUInteger kCountlySRMaxSiblingsCompared = 200;
 // a field that holds a secret is recorded with this many placeholders whatever its length, so a length never tells
 static const NSUInteger kCountlySRSecretMaskLength = 8;
+// a hidden box up to this size that grows, shrinks or moves this little is one that is pressed
+static const NSInteger kCountlySRPressedSize = 200;
+static const double kCountlySRPressedScale = 0.25;
+static const double kCountlySRPressedShift = 4;
+// where a node's opacity is in its style
+static const NSUInteger kCountlySRStyleOpacity = 8;
 // views this far outside the visible area are still read, so a scroll does not uncover blanks between two reads
 static const CGFloat kCountlySRCullBand = 100.0;
 
@@ -304,6 +310,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSMapTable<UIImage *, id> *_imageFills;
     // the view of a React Native text, which draws the text itself
     Class _paragraphClass;
+    // the nodes of the scene being read that are in something masked or blocked
+    NSMutableSet<NSNumber *> *_hiddenNodes;
 }
 
 - (instancetype)init
@@ -329,6 +337,7 @@ static NSString* CountlySRShadow(CALayer *layer)
         _pictureViewClasses = [self existingClasses:@[@"MKMapView", @"PKCanvasView"]];
         _mediaLayerClasses = [self existingClasses:@[@"CAMetalLayer", @"CAEAGLLayer", @"AVPlayerLayer", @"AVCaptureVideoPreviewLayer", @"AVSampleBufferDisplayLayer"]];
         _visibleCharacters = [NSRegularExpression regularExpressionWithPattern:@"\\S" options:0 error:nil];
+        _hiddenNodes = NSMutableSet.new;
         _keyboardKey = NSObject.new;
         _keyboardFrame = CGRectZero;
 
@@ -549,7 +558,9 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     CFTimeInterval started = CACurrentMediaTime();
 
     NSMutableArray<NSArray *>* scene = NSMutableArray.new;
+    [_hiddenNodes removeAllObjects];
     [self readWindowsInto:scene];
+    [self holdLooksOf:scene];
 
     NSMutableDictionary<NSNumber *, NSArray *>* current = [NSMutableDictionary dictionaryWithCapacity:scene.count];
     NSMutableArray<NSNumber *>* order = [NSMutableArray arrayWithCapacity:scene.count];
@@ -652,6 +663,72 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
 
     CGSize screen = [CountlySessionReplayRecorder screenSize];
     return @[@(timestamp), @(keyframe ? 1 : 0), @(lround(screen.width)), @(lround(screen.height)), upserts, removes];
+}
+
+/// Keeps the look of what is masked or blocked as it was first recorded: a key that looks pressed tells what is entered.
+/// Its texts, and where it is, still follow the screen.
+- (void)holdLooksOf:(NSMutableArray<NSArray *> *)scene
+{
+    if (!_hiddenNodes.count || !_lastScene)
+        return;
+
+    NSMutableSet<NSNumber *>* parents = NSMutableSet.new;
+    for (NSArray* node in scene)
+        [parents addObject:node[kCountlySRNodeParent]];
+
+    for (NSUInteger index = scene.count; index-- > 0;)
+    {
+        NSArray* node = scene[index];
+        NSNumber* nodeID = node[kCountlySRNodeID];
+        if (![_hiddenNodes containsObject:nodeID])
+            continue;
+
+        NSArray* before = _lastScene[nodeID];
+        if (before)
+        {
+            scene[index] = [self node:node withLookOf:before];
+            continue;
+        }
+
+        // a box that comes up in a button that was there is how it shows a press
+        NSArray* button = _lastScene[node[kCountlySRNodeParent]];
+        if (button && [button[2] integerValue] == CLYSRKindButton && [node[2] integerValue] == CLYSRKindSurface && node[8] == NSNull.null && ![parents containsObject:nodeID])
+            [scene removeObjectAtIndex:index];
+    }
+}
+
+/// A node with the kind, the style and the checked state it had, and with its box when that only changed as one that is
+/// pressed does.
+- (NSArray *)node:(NSArray *)node withLookOf:(NSArray *)before
+{
+    NSInteger kind = [node[2] integerValue], kindBefore = [before[2] integerValue];
+    BOOL isOtherContent = (node[8] == NSNull.null) != (before[8] == NSNull.null);
+    if (isOtherContent || (kind != kindBefore && (kind == CLYSRKindBlocked || kindBefore == CLYSRKindBlocked || kind == CLYSRKindScroll || kindBefore == CLYSRKindScroll)))
+        return node;
+
+    NSMutableArray* held = node.mutableCopy;
+    held[2] = before[2];
+    held[9] = @(([node[9] integerValue] & ~CLYSRFlagChecked) | ([before[9] integerValue] & CLYSRFlagChecked));
+
+    // one first seen while it faded in is shown in full once it is
+    NSString* opacity = node[7][kCountlySRStyleOpacity];
+    NSMutableArray* style = [before[7] mutableCopy];
+    if (opacity.doubleValue > [style[kCountlySRStyleOpacity] doubleValue])
+        style[kCountlySRStyleOpacity] = opacity;
+    held[7] = style;
+
+    BOOL isPressed = [node[8] isEqual:before[8]];
+    for (NSUInteger axis = 0; axis < 2; axis++)
+    {
+        double size = [node[5 + axis] doubleValue], sizeBefore = [before[5 + axis] doubleValue];
+        double shift = [node[3 + axis] doubleValue] + size / 2 - [before[3 + axis] doubleValue] - sizeBefore / 2;
+        isPressed = isPressed && MAX(size, sizeBefore) <= kCountlySRPressedSize && fabs(size - sizeBefore) <= sizeBefore * kCountlySRPressedScale && fabs(shift) <= kCountlySRPressedShift;
+    }
+
+    for (NSUInteger place = 3; isPressed && place < 7; place++)
+        held[place] = before[place];
+
+    return held.copy;
 }
 
 /// Whether a node that is still there sat under one that is gone, and so has to be sent again.
@@ -1847,6 +1924,30 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     return [self markerEffectOnRect:CGRectOffset(inWindow, _readWindow.frame.origin.x, _readWindow.frame.origin.y)];
 }
 
+/// Whether a layer of the window being read is within what a marker masks.
+- (BOOL)isLayerInMaskMarker:(CALayer *)layer
+{
+    if (!_maskRects.count)
+        return NO;
+
+    CGRect inWindow = [layer convertRect:layer.bounds toLayer:_readWindow.layer];
+    CGRect onScreen = CGRectOffset(inWindow, _readWindow.frame.origin.x, _readWindow.frame.origin.y);
+    for (NSValue* mask in _maskRects)
+    {
+        if (CGRectContainsRect(CGRectInset(mask.CGRectValue, -kCountlySRPressedShift, -kCountlySRPressedShift), onScreen))
+            return YES;
+    }
+
+    return NO;
+}
+
+/// Notes the nodes read since a place in the scene as ones in something masked or blocked.
+- (void)hideNodesOf:(NSArray<NSArray *> *)scene from:(NSUInteger)first
+{
+    for (NSUInteger index = first; index < scene.count; index++)
+        [_hiddenNodes addObject:scene[index][kCountlySRNodeID]];
+}
+
 - (BOOL)isViewUnderMarker:(UIView *)view
 {
     UIWindow* window = view.window;
@@ -2403,8 +2504,17 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     return views;
 }
 
-/// Reads a view as a node when it draws something or has to hold the nodes below it, then reads the views inside it.
+/// Reads a view and the views inside it, and notes what is masked or blocked, whose look is held.
 - (void)visit:(UIView *)view parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
+{
+    NSUInteger first = scene.count;
+    [self readView:view parent:parentID offset:offset clip:clip masked:masked scene:scene];
+    if (scene.count > first && (objc_getAssociatedObject(view, &kCountlySRMaskedKey) || objc_getAssociatedObject(view, &kCountlySRBlockedKey) || [self isLayerInMaskMarker:view.layer]))
+        [self hideNodesOf:scene from:first];
+}
+
+/// Reads a view as a node when it draws something or has to hold the nodes below it, then reads the views inside it.
+- (void)readView:(UIView *)view parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
 {
     if (scene.count >= kCountlySRMaxNodes || view.isHidden || [self isMaskOfSystem:view])
         return;
@@ -3209,9 +3319,18 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     }
 }
 
+/// Reads a layer and the layers inside it, and notes what a marker masks, whose look is held.
+- (void)visitLayer:(CALayer *)layer parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
+{
+    NSUInteger first = scene.count;
+    [self readLayer:layer parent:parentID offset:offset clip:clip masked:masked scene:scene];
+    if (scene.count > first && [self isLayerInMaskMarker:layer])
+        [self hideNodesOf:scene from:first];
+}
+
 /// Reads a layer SwiftUI drew into, which has no view, as a node when it draws something or has to hold the nodes
 /// below it, then the layers inside it. What it draws can not be read, only where it is and how it is painted.
-- (void)visitLayer:(CALayer *)layer parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
+- (void)readLayer:(CALayer *)layer parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
 {
     // a layer in an animation is read as it is drawn now
     CALayer* shown = layer.animationKeys.count ? layer.presentationLayer ?: layer : layer;

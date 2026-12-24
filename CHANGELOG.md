@@ -6,6 +6,7 @@
   * Typed text is never recorded, and a secure text field, a password or a code, is recorded with the same number of placeholders whatever its length.
   * Turn it on with "enableWithConfig:" of "CountlySessionReplay", before or after the SDK starts, and control it with "start", "stop", "sendRecordingWithReason:", "maskView:" and "blockView:".
   * Touches on the keyboard, and those that start on a masked or blocked view, are not recorded.
+  * What is masked keeps the look it was first recorded with, so that a key of a masked keypad does not tell that it is pressed. Its texts, as placeholders, and its place still follow the screen.
   * React Native screens built with its new architecture are recorded with their texts and borders.
   * SwiftUI screens are recorded as their layout: where texts, pictures, shapes and canvases are, and the colors of shapes and backgrounds, never what a text says unless the app gives it with "countlyText(_:)". This also holds on iOS 26 and later, where SwiftUI draws without views.
 * Added the "CountlySessionReplaySwiftUI" library with the "countlyMask()", "countlyBlock()" and "countlyText(_:)" view modifiers, and "CountlySessionReplayMarkerView", an invisible view that masks or blocks the part of the screen it covers, or records there a text the app gives. (Experimental!)

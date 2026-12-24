@@ -70,7 +70,8 @@ For content that is not one view, lay a `CountlySessionReplayMarkerView` over it
 `mode = .block` blocks, the part of the screen it covers, takes no touches and is hidden from accessibility.
 
 A touch that starts on something masked or blocked is not recorded, nor is the tap. Where a finger goes on a keypad can
-tell what is entered, so mask or block a keypad of your own as a whole, also when text masking is on.
+tell what is entered, so mask or block a keypad of your own as a whole, also when text masking is on. What is masked keeps
+the look it was first recorded with, so a key does not tell that it is pressed; its texts and its place still change.
 
 ### SwiftUI
 
