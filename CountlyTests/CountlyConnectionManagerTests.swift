@@ -574,4 +574,336 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         XCTAssertEqual(Date().timeIntervalSince1970 * 1000, Double(end), accuracy: 5000, "the end does")
         XCTAssertEqual(end - duration, start, "the start is the end minus the duration")
     }
+
+    // MARK: - Requests older than the drop age
+
+    /// The query strings the mock server received, in the order it received them.
+    private final class ReceivedRequests {
+        private let lock = NSLock()
+        private var queries: [String] = []
+
+        func append(_ query: String) {
+            lock.lock()
+            queries.append(query)
+            lock.unlock()
+        }
+
+        /// The probe values of the received requests, in the order they arrived.
+        var probes: [String] {
+            lock.lock()
+            defer { lock.unlock() }
+            return CountlyConnectionManagerTests.probes(queries)
+        }
+    }
+
+    /// Starts the SDK with a drop age of one hour against a mock server that answers with the given status and records
+    /// every request, then waits until nothing is queued or in flight, so only the requests a test queues are sent.
+    private func startForDropAge(storedRequestsLimit: Int = 1000, statusCode: Int = 200) -> ReceivedRequests {
+        let received = ReceivedRequests()
+        MockURLProtocol.requestHandler = { request in
+            received.append(CountlyServerConfigTests.capturedQueryString(request))
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: statusCode, httpVersion: nil, headerFields: nil)
+            return ("{\"result\":\"Success\"}".data(using: .utf8), response, nil)
+        }
+        addTeardownBlock { MockURLProtocol.replyEmptyToEveryRequest() }
+
+        let config = mockedConfig()
+        config.requestDropAgeHours = 1
+        config.storedRequestsLimit = UInt(storedRequestsLimit)
+        CountlyHealthTracker.sharedInstance().setValue(true, forKey: "healthCheckSent")
+        Countly.sharedInstance().start(with: config)
+        Countly.sharedInstance().flushQueues()
+        TestUtils.waitUntil("the requests made at start to be sent") {
+            CountlyPersistency.sharedInstance().remainingRequestCount() == 0
+                && CountlyConnectionManager.sharedInstance().connection == nil
+        }
+        CountlyHealthTracker.sharedInstance().clearAndSave()
+        CountlyHealthTracker.sharedInstance().hcQueue.sync {}
+        return received
+    }
+
+    /// Queues a request with the given probe value, recorded now or long before the drop age.
+    private func queueProbe(_ probe: String, old: Bool) {
+        let timestamp = old ? 1000 : Int64(Date().timeIntervalSince1970 * 1000)
+        CountlyPersistency.sharedInstance().add(
+            toQueue: "app_key=\(appKey)&device_id=drop_age_device&timestamp=\(timestamp)&probe=\(probe)")
+    }
+
+    /// Runs the work on a thread with a 512 KB stack, the size of every secondary thread an app gets, and waits for it.
+    private func runOnSecondaryThreadStack(_ work: @escaping () -> Void) {
+        let finished = DispatchSemaphore(value: 0)
+        let thread = Thread {
+            work()
+            finished.signal()
+        }
+        thread.stackSize = 512 * 1024
+        thread.start()
+        XCTAssertEqual(.success, finished.wait(timeout: .now() + 120), "the work on the secondary thread finishes")
+    }
+
+    /// How often a log code was counted since the counters were last cleared.
+    private func countedLogCode(_ code: String) -> Int {
+        let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
+        return tracker.hcQueue.sync { (tracker.logCodes[code] as? NSNumber)?.intValue ?? 0 }
+    }
+
+    /// The requests in the queue file the SDK last wrote, as a new start restores them.
+    private func savedQueue() -> [String]? {
+        return CountlyPersistency().value(forKey: "queuedRequests") as? [String]
+    }
+
+    /// Runs its work once, on the thread that logs a line with the given text, while the SDK does what it says.
+    private final class WorkAtLogLine: NSObject, CountlyLoggerDelegate {
+        private let text: String
+        private var work: (() -> Void)?
+
+        init(_ text: String, _ work: @escaping () -> Void) {
+            self.text = text
+            self.work = work
+        }
+
+        func internalLog(_ log: String, with level: CLYInternalLogLevel) {
+            guard log.contains(text), let work = work else { return }
+            self.work = nil
+            work()
+        }
+    }
+
+    /// Processes the queue once and runs the given work when the SDK logs a line with the given text meanwhile.
+    private func processQueue(whenLogging text: String, run work: @escaping () -> Void) {
+        let common: CountlyCommon = CountlyCommon.sharedInstance()
+        let logger = WorkAtLogLine(text, work)
+        let level = common.internalLogLevel
+        common.internalLogLevel = CLYInternalLogLevelDebug
+        common.loggerDelegate = logger
+        CountlyConnectionManager.sharedInstance().proceedOnQueue()
+        common.loggerDelegate = nil
+        common.internalLogLevel = level
+    }
+
+    /// The probe values of the given query strings, in order.
+    private static func probes(_ queries: [String]) -> [String] {
+        return queries.compactMap { TestUtils.parseQueryString($0)["probe"] as? String }
+    }
+
+    /**
+     * <pre>
+     * Thousands of requests older than the drop age at the head of the queue, as an app offline for longer than the
+     * drop age has, are dropped without growing the stack, on a secondary thread's 512 KB stack too.
+     *
+     * 1- Queue 5,000 old requests and a fresh one behind them, with a raised stored requests limit
+     * 2- Process the queue on a thread with a 512 KB stack
+     * 3- Verify only the fresh request is sent, each old one is counted as w330 and the queue ends empty
+     * </pre>
+     */
+    func test_oldRequests_thousandsAtTheHead_droppedWithoutGrowingTheStack() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge(storedRequestsLimit: 10_000)
+        for index in 0..<5000 {
+            queueProbe("old\(index)", old: true)
+        }
+        queueProbe("fresh", old: false)
+
+        runOnSecondaryThreadStack { CountlyConnectionManager.sharedInstance().proceedOnQueue() }
+
+        TestUtils.waitUntil("the fresh request to be sent and the queue to empty") {
+            received.probes == ["fresh"] && CountlyPersistency.sharedInstance().remainingRequestCount() == 0
+        }
+        XCTAssertEqual(["fresh"], received.probes, "no old request is sent")
+        XCTAssertEqual(0, CountlyPersistency.sharedInstance().remainingRequestCount())
+        XCTAssertEqual(5000, countedLogCode("w330"), "each dropped request is counted once")
+    }
+
+    /**
+     * <pre>
+     * Old requests between fresh ones are dropped, and the fresh ones are sent in the order they were queued.
+     *
+     * 1- Queue fresh, old, old, fresh, old, fresh
+     * 2- Process the queue
+     * 3- Verify the three fresh requests are sent in order, the three old ones are counted as w330 and the queue ends
+     *    empty
+     * </pre>
+     */
+    func test_oldRequests_betweenFreshOnes_freshOnesSentInOrder() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge()
+        queueProbe("fresh1", old: false)
+        queueProbe("old1", old: true)
+        queueProbe("old2", old: true)
+        queueProbe("fresh2", old: false)
+        queueProbe("old3", old: true)
+        queueProbe("fresh3", old: false)
+
+        CountlyConnectionManager.sharedInstance().proceedOnQueue()
+
+        TestUtils.waitUntil("the queue to empty") {
+            received.probes.count == 3 && CountlyPersistency.sharedInstance().remainingRequestCount() == 0
+        }
+        XCTAssertEqual(["fresh1", "fresh2", "fresh3"], received.probes)
+        XCTAssertEqual(0, CountlyPersistency.sharedInstance().remainingRequestCount())
+        XCTAssertEqual(3, countedLogCode("w330"))
+    }
+
+    /**
+     * <pre>
+     * A queue of only old requests ends empty in the same call, which then runs the queue flush runnables.
+     *
+     * 1- Queue three old requests and add a queue flush runnable
+     * 2- Process the queue
+     * 3- Verify when the call returns that the queue is empty, the runnable ran and nothing was sent
+     * </pre>
+     */
+    func test_oldRequests_only_queueEndsEmptyAndRunnablesRun() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge()
+        queueProbe("old1", old: true)
+        queueProbe("old2", old: true)
+        queueProbe("old3", old: true)
+        var runnableRuns = 0
+        CountlyConnectionManager.sharedInstance().addQueueFlushRunnable { runnableRuns += 1 }
+
+        CountlyConnectionManager.sharedInstance().proceedOnQueue()
+
+        XCTAssertEqual(0, CountlyPersistency.sharedInstance().remainingRequestCount())
+        XCTAssertEqual(1, runnableRuns, "the queue flush runnable runs once the queue is empty")
+        XCTAssertEqual(3, countedLogCode("w330"))
+        XCTAssertEqual([], received.probes, "no old request is sent")
+    }
+
+    /**
+     * <pre>
+     * A request queued while the queue is being finished, here by a queue flush runnable whose own call to process the
+     * queue is turned away, is still sent.
+     *
+     * 1- Queue two old requests and add a runnable that queues a fresh request and asks to process the queue
+     * 2- Process the queue
+     * 3- Verify the fresh request is sent and the queue ends empty
+     * </pre>
+     */
+    func test_oldRequests_requestQueuedWhileFinishing_isSent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge()
+        queueProbe("old1", old: true)
+        queueProbe("old2", old: true)
+        CountlyConnectionManager.sharedInstance().addQueueFlushRunnable {
+            self.queueProbe("queued_while_finishing", old: false)
+            CountlyConnectionManager.sharedInstance().proceedOnQueue()
+        }
+
+        CountlyConnectionManager.sharedInstance().proceedOnQueue()
+
+        TestUtils.waitUntil("the request queued while finishing to be sent") {
+            received.probes == ["queued_while_finishing"]
+                && CountlyPersistency.sharedInstance().remainingRequestCount() == 0
+        }
+        XCTAssertEqual(["queued_while_finishing"], received.probes)
+        XCTAssertEqual(0, CountlyPersistency.sharedInstance().remainingRequestCount())
+    }
+
+    /**
+     * <pre>
+     * An app that starts to terminate while old requests are dropped sends nothing more. The fresh request stays queued
+     * for the next start, which would otherwise send it a second time.
+     *
+     * 1- Queue two old requests and a fresh one
+     * 2- Process the queue, and terminate when the first old request is dropped
+     * 3- Verify nothing is sent and only the fresh request is still queued
+     * </pre>
+     */
+    func test_oldRequests_appTerminatesWhileTheyAreDropped_freshOneStaysQueued() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge()
+        queueProbe("old1", old: true)
+        queueProbe("old2", old: true)
+        queueProbe("fresh", old: false)
+        defer { CountlyConnectionManager.sharedInstance().isTerminating = false }
+
+        processQueue(whenLogging: "dropping the request at the head of the queue") {
+            CountlyConnectionManager.sharedInstance().isTerminating = true
+        }
+
+        XCTAssertNil(CountlyConnectionManager.sharedInstance().connection, "no request is on its way")
+        XCTAssertEqual([], received.probes)
+        XCTAssertEqual(["fresh"], Self.probes(TestUtils.getCurrentRQ() ?? []))
+    }
+
+    /**
+     * <pre>
+     * A request whose timestamp can not be read is not taken for an old one, so it is sent.
+     *
+     * 1- Queue an old request and one without a timestamp
+     * 2- Process the queue
+     * 3- Verify the one without a timestamp is sent and only the old one is counted as w330
+     * </pre>
+     */
+    func test_requestWithoutReadableTimestamp_isSent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge()
+        queueProbe("old", old: true)
+        CountlyPersistency.sharedInstance().add(
+            toQueue: "app_key=\(appKey)&device_id=drop_age_device&probe=no_timestamp")
+
+        CountlyConnectionManager.sharedInstance().proceedOnQueue()
+
+        TestUtils.waitUntil("the request without a timestamp to be sent") { received.probes == ["no_timestamp"] }
+        XCTAssertEqual(["no_timestamp"], received.probes)
+        XCTAssertEqual(1, countedLogCode("w330"))
+    }
+
+    /**
+     * <pre>
+     * A request held for the real device ID is sent when the ID is set while the queue is being processed, without
+     * waiting for the next trigger.
+     *
+     * 1- Queue a request with the temporary device ID
+     * 2- Process the queue, and set the real ID when the pass finds the temporary one
+     * 3- Verify the request is sent
+     * </pre>
+     */
+    func test_heldRequest_deviceIDSetWhileTheQueueIsProcessed_isSent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge()
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        CountlyPersistency.sharedInstance().add(
+            toQueue: "app_key=\(appKey)&device_id=\(CLYTemporaryDeviceID)&timestamp=\(now)&probe=held")
+
+        processQueue(whenLogging: "is the temporary device ID") {
+            CountlyPersistency.sharedInstance().replaceAllTemporaryDeviceIDsInQueue(withDeviceID: "real_device")
+            CountlyConnectionManager.sharedInstance().proceedOnQueue()
+        }
+
+        TestUtils.waitUntil("the held request to be sent") { received.probes == ["held"] }
+        XCTAssertEqual(["held"], received.probes)
+    }
+
+    /**
+     * <pre>
+     * After old requests are dropped the saved queue holds what is left, so they are not restored on the next start.
+     *
+     * 1- Start against a server that fails every request, queue two old requests and a fresh one, and save the queue
+     * 2- Process the queue
+     * 3- Verify the saved queue holds only the fresh request, which stays queued after its failed send
+     * </pre>
+     */
+    func test_oldRequests_dropped_savedQueueHoldsWhatIsLeft() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge(statusCode: 500)
+        queueProbe("old1", old: true)
+        queueProbe("old2", old: true)
+        queueProbe("fresh", old: false)
+        CountlyPersistency.sharedInstance().saveToFileSync()
+        XCTAssertEqual(3, savedQueue()?.count, "the queue is saved before it is processed")
+
+        CountlyConnectionManager.sharedInstance().proceedOnQueue()
+
+        TestUtils.waitUntil("the fresh request to be sent and the dropped ones to leave the saved queue") {
+            received.probes == ["fresh"] && savedQueue()?.count == 1
+        }
+        let saved = try XCTUnwrap(savedQueue())
+        XCTAssertEqual(["fresh"], Self.probes(saved))
+        XCTAssertEqual(["fresh"], received.probes)
+        XCTAssertEqual(
+            1, CountlyPersistency.sharedInstance().remainingRequestCount(), "the failed fresh request stays queued")
+    }
 }

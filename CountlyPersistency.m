@@ -339,6 +339,8 @@ static dispatch_once_t onceToken;
             NSPredicate* predicate = [NSPredicate predicateWithBlock:^BOOL(NSString* queryString, NSDictionary<NSString *, id> * bindings)
                                       {
                 BOOL isOldAgeRequest = [self isOldRequestInternal:queryString];
+                if (isOldAgeRequest && [CountlyPersistency isSdkLogRequest:queryString])
+                    [CountlyCommon.sharedInstance countEvictedSdkLogRequest:queryString];
                 return !isOldAgeRequest;
             }];
             
@@ -367,6 +369,13 @@ static dispatch_once_t onceToken;
 -(BOOL)isOldRequestInternal:(NSString *)queryString
 {
     double requestTimeStamp = [[queryString cly_valueForQueryStringKey:kCountlyQSKeyTimestamp] longLongValue]/1000.0;
+    if (requestTimeStamp <= 0)
+    {
+        // before iOS 17 the timestamp can not be read when a value is not percent encoded, and without it the age is not known
+        CLY_LOG_V(@"%s keeping a queued request, reason: its timestamp can not be read", __FUNCTION__);
+        return NO;
+    }
+
     double durationInSecods = NSDate.date.timeIntervalSince1970 - requestTimeStamp;
     double durationInHours = (durationInSecods/3600.0);
     BOOL isOldAgeRequest = durationInHours >= self.requestDropAgeHours;
@@ -456,7 +465,8 @@ static dispatch_once_t onceToken;
     if(clearStorage)
     {
         [self flushQueue];
-        [self saveToFile];
+        // saved before returning, a later save would replace what the next start queues with this empty queue
+        [self saveToFileSync];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:kCountlyContentTriggerGapsPersistencyKey];
     }
     else
