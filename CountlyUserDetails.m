@@ -10,7 +10,7 @@
 @property (nonatomic) NSMutableDictionary* customMods;
 @property (nonatomic) NSMutableDictionary* customProperties;
 
-- (BOOL)isValidDataType:(id) value;
+- (id)supportedValue:(id)value;
 @end
 
 NSString* const kCountlyLocalPicturePath = @"kCountlyLocalPicturePath";
@@ -48,6 +48,9 @@ static NSString* const kCountlyUDNamedFields[] = {
 };
 
 static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedFields) / sizeof(kCountlyUDNamedFields[0]);
+
+// The server stores a number longer than 16 characters, the minus sign included, as text and then refuses the whole update
+static const double kCountlyUDMaxCombinedNumber = 999999999999999;
 
 @implementation CountlyUserDetails
 
@@ -205,13 +208,15 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
         CLY_LOG_D(@"%s custom property key is filtered out by server config user property filter, key: [%@], omitting call", __FUNCTION__, key);
         return;
     }
-    if (![self isValidDataType:value]) {
+    id supportedValue = [self supportedValue:value];
+    if (!supportedValue) {
         CLY_LOG_W(@"%s custom property value type is not supported, key: [%@], type: [%@], omitting call",
                   __FUNCTION__, key, NSStringFromClass([value class]));
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w700"];
         CLY_LOG_D(@"%s rejected custom property value detail, key: [%@], value: [%@]", __FUNCTION__, key, value);
         return;
     }
+    value = supportedValue;
     NSString* truncatedLog = [NSString stringWithFormat:@"%s",__FUNCTION__];
     if ([value isKindOfClass:[NSString class]]) {
         BOOL isPicture = [key isEqualToString:kCountlyUDKeyPicture] || [key isEqualToString:kCountlyUDKeyPicturePath];
@@ -219,10 +224,11 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
                           : [(NSString *)value cly_truncatedValue:truncatedLog];
     }
     NSString *truncatedKey = [key cly_truncatedKey:truncatedLog];
+    [self saveIfModifierPendingForAnyOf:@[truncatedKey]];
     self.customProperties[truncatedKey] = value;
     CLY_LOG_D(@"%s custom user property stored, key: [%@], totalCustomProperties: [%lu]", __FUNCTION__, truncatedKey, (unsigned long)self.customProperties.count);
     CLY_LOG_D(@"%s stored custom user property value detail, key: [%@], value: [%@]", __FUNCTION__, truncatedKey, value);
-    // No auto-flush — legacy `set:` preserves pre-existing event-flush timing.
+    // Legacy `set:` does not flush events on its own, only a save made above for a pending modifier sends them.
 }
 
 - (void)setOnce:(NSString *)key value:(NSString *)value
@@ -258,8 +264,9 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
     }
 
     NSString *truncatedKey = [key cly_truncatedKey:@"unSet"];
+    [self saveIfModifierPendingForAnyOf:@[truncatedKey]];
     self.customProperties[truncatedKey] = NSNull.null;
-    // No auto-flush — legacy `unSet:` preserves pre-existing event-flush timing.
+    // Legacy `unSet:` does not flush events on its own, only a save made above for a pending modifier sends them.
 }
 
 - (void)increment:(NSString *)key
@@ -426,13 +433,15 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
         CLY_LOG_D(@"%s modifier key is filtered out by server config user property filter, key: [%@], omitting call", __FUNCTION__, key);
         return;
     }
-    if (![self isValidDataType:value]) {
+    id supportedValue = [self supportedValue:value];
+    if (!supportedValue) {
         CLY_LOG_W(@"%s modifier value type is not supported, modifier: [%@], key: [%@], type: [%@], omitting call",
                   __FUNCTION__, mod, key, NSStringFromClass([value class]));
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w700"];
         CLY_LOG_D(@"%s rejected modifier value detail, modifier: [%@], key: [%@], value: [%@]", __FUNCTION__, mod, key, value);
         return;
     }
+    value = supportedValue;
     NSString* truncatedLog = [NSString stringWithFormat:@"%s",__FUNCTION__];
 
     // If the value is NSString, apply truncation rules
@@ -441,28 +450,167 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
     }
 
     NSString* truncatedKey = [[key description] cly_truncatedKey:truncatedLog];
-    if (![mod isEqualToString:@"$pull"] &&
-        ![mod isEqualToString:@"$push"] &&
-        ![mod isEqualToString:@"$addToSet"]) {
-        self.customMods[truncatedKey] = @{mod: value};
-    } else if (self.customMods[truncatedKey] && self.customMods[truncatedKey][mod]) {
-        id existing = self.customMods[truncatedKey][mod];
-        NSMutableArray *array = [existing isKindOfClass:[NSArray class]] ? [existing mutableCopy] : [NSMutableArray arrayWithObject:existing];
-        if ([value isKindOfClass:[NSArray class]]) {
-            [array addObjectsFromArray:value];
-        } else {
-            [array addObject:value];
-        }
-        self.customMods[truncatedKey] = @{mod: array};
-    } else {
-        self.customMods[truncatedKey] = @{mod: value};
+    id pending = self.customMods[truncatedKey][mod];
+    id combined = pending ? [self combinedModifier:mod pending:pending value:value] : nil;
+    if (combined) {
+        value = combined;
+    } else if (self.customMods[truncatedKey] || [self hasPendingCustomValue:truncatedKey]) {
+        [self saveBeforeChangingKey:truncatedKey];
     }
+    self.customMods[truncatedKey] = @{mod: value};
     CLY_LOG_D(@"%s modification stored, modifier: [%@], key: [%@], totalModifications: [%lu]", __FUNCTION__, mod, truncatedKey, (unsigned long)self.customMods.count);
     CLY_LOG_D(@"%s stored modification value detail, modifier: [%@], key: [%@], value: [%@]", __FUNCTION__, mod, truncatedKey, value);
-    // Note: legacy modifier methods (setOnce/push/pull/etc.) deliberately do
-    // NOT auto-flush events — preserves pre-existing request-timing behavior
-    // for callers still on the legacy API. Auto-flush is opt-in via the new
-    // -setProperty:/setProperties: path.
+    // Legacy modifier methods (setOnce, push, pull and so on) deliberately do not flush events on their own, which keeps
+    // the request timing of apps on the legacy API. Only a save made above for a different change sends them.
+}
+
+/**
+ * Combines a modifier with the pending change of the same modifier for a key: increments add up, multiplications
+ * multiply, $max keeps the highest value and $min the lowest, $setOnce keeps the first value, and $push, $addToSet
+ * and $pull collect the values in call order.
+ *
+ * @param mod The modifier, such as $inc
+ * @param pending The pending value of the modifier
+ * @param value The new value
+ * @return The combined value, or nil when the values can not be combined, so the pending change is saved first
+ */
+- (id)combinedModifier:(NSString *)mod pending:(id)pending value:(id)value
+{
+    if ([mod isEqualToString:kCountlyUDKeyModifierPush] ||
+        [mod isEqualToString:kCountlyUDKeyModifierAddToSet] ||
+        [mod isEqualToString:kCountlyUDKeyModifierPull])
+    {
+        NSMutableArray *values = [pending isKindOfClass:NSArray.class] ? [pending mutableCopy] : [NSMutableArray arrayWithObject:pending];
+        if ([value isKindOfClass:NSArray.class])
+            [values addObjectsFromArray:value];
+        else
+            [values addObject:value];
+        return values;
+    }
+
+    if ([mod isEqualToString:kCountlyUDKeyModifierSetOnce])
+        return pending;
+
+    if (![pending isKindOfClass:NSNumber.class] || ![value isKindOfClass:NSNumber.class])
+        return nil;
+
+    NSNumber *current = pending;
+    NSNumber *number = value;
+
+    if ([mod isEqualToString:kCountlyUDKeyModifierMax])
+        return [current compare:number] == NSOrderedAscending ? number : current;
+
+    if ([mod isEqualToString:kCountlyUDKeyModifierMin])
+        return [current compare:number] == NSOrderedDescending ? number : current;
+
+    BOOL isIncrement = [mod isEqualToString:kCountlyUDKeyModifierIncrement];
+    double result = isIncrement ? current.doubleValue + number.doubleValue : current.doubleValue * number.doubleValue;
+    if (!(fabs(result) <= kCountlyUDMaxCombinedNumber))
+        return nil;
+
+    if ([self isFractionalNumber:current] || [self isFractionalNumber:number])
+        return @(result);
+
+    // Whole numbers are combined as whole numbers, so the request carries 3 and not 3.0
+    if (isIncrement)
+        return @(current.longLongValue + number.longLongValue);
+    return @(current.longLongValue * number.longLongValue);
+}
+
+/**
+ * Whether a number holds a floating point value, also for a decimal number.
+ *
+ * @param number The number
+ * @return YES for a float or a double
+ */
+- (BOOL)isFractionalNumber:(NSNumber *)number
+{
+    const char *type = number.objCType;
+    return strcmp(type, @encode(double)) == 0 || strcmp(type, @encode(float)) == 0;
+}
+
+/**
+ * Whether a plain value waits to be saved for a custom property.
+ *
+ * @param key The custom property
+ * @return YES when a value set for the key has not been saved yet
+ */
+- (BOOL)hasPendingCustomValue:(NSString *)key
+{
+    if (self.customProperties[key])
+        return YES;
+
+    return [[self storedKeysOfCustom:self.custom] containsObject:key];
+}
+
+/**
+ * The keys of a value given for the custom property, in the length in which they are sent.
+ *
+ * @param custom The value, which is not a dictionary when the custom property is cleared
+ * @return The keys, empty when there are none
+ */
+- (NSArray<NSString *> *)storedKeysOfCustom:(id)custom
+{
+    if (![custom isKindOfClass:NSDictionary.class])
+        return @[];
+
+    NSUInteger limit = CountlyCommon.sharedInstance.maxKeyLength;
+    NSMutableArray<NSString *> *keys = NSMutableArray.new;
+    for (id key in (NSDictionary *)custom)
+    {
+        NSString *name = [key description];
+        [keys addObject:name.length > limit ? [name substringToIndex:limit] : name];
+    }
+    return keys;
+}
+
+/**
+ * Makes room for plain values when a modifier waits for one of their keys: the pending changes are saved first, as the
+ * server takes one change per property in a request.
+ *
+ * @param keys The custom properties that get a plain value
+ */
+- (void)saveIfModifierPendingForAnyOf:(NSArray<NSString *> *)keys
+{
+    for (NSString *key in keys)
+    {
+        if (self.customMods[key])
+        {
+            [self saveBeforeChangingKey:key];
+            break;
+        }
+    }
+    [self.customMods removeObjectsForKeys:keys];
+}
+
+/**
+ * Saves the pending changes before a change that can not be combined with them. Before the start of the SDK nothing can
+ * be saved, and without the consent a save discards every pending change, so then the new change only replaces the
+ * pending one of its own key.
+ *
+ * @param key The custom property that is about to change
+ */
+- (void)saveBeforeChangingKey:(NSString *)key
+{
+    if (!CountlyCommon.sharedInstance.hasStarted || !CountlyConsentManager.sharedInstance.consentForUserDetails)
+        return;
+
+    CLY_LOG_D(@"%s the pending change of the key can not be combined with the new one, the pending changes will be saved first, key: [%@]", __FUNCTION__, key);
+    [self save];
+}
+
+/**
+ * Sets the custom dictionary. A pending change of one of its keys would win over the value given here, so a pending
+ * modifier is saved first and a pending value is replaced.
+ *
+ * @param custom The custom properties, or @c NSNull to clear them
+ */
+- (void)setCustom:(id<CountlyUserDetailsNullableDictionary>)custom
+{
+    NSArray<NSString *> *keys = [self storedKeysOfCustom:custom];
+    [self saveIfModifierPendingForAnyOf:keys];
+    [self.customProperties removeObjectsForKeys:keys];
+    _custom = [(id)custom copy];
 }
 
 /**
@@ -481,7 +629,8 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
     CLY_LOG_I(@"%s user properties will be applied, keys: [%@], count: [%lu]", __FUNCTION__, data.allKeys, (unsigned long)data.count);
 
     NSString* truncatedLog = [NSString stringWithFormat:@"%s",__FUNCTION__];
-    BOOL anyChange = NO;
+    NSMutableDictionary *namedValues = NSMutableDictionary.new;
+    NSMutableDictionary *customValues = NSMutableDictionary.new;
 
     for (NSString *key in data) {
         id value = data[key];
@@ -501,8 +650,7 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
         for (NSUInteger i = 0; i < kCountlyUDNamedFieldsCount; i++) {
             if ([kCountlyUDNamedFields[i] isEqualToString:key]) {
                 isNamed = YES;
-                if ([self assignNamedField:key value:value])
-                    anyChange = YES;
+                namedValues[key] = value;
                 break;
             }
         }
@@ -513,16 +661,26 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
                 continue;
             }
             NSString* truncatedKey = [[key description] cly_truncatedKey:truncatedLog];
-            if ([self isValidDataType:value]) {
-                self.customProperties[truncatedKey] = value;
-                CLY_LOG_D(@"%s stored user property value detail, key: [%@], value: [%@]", __FUNCTION__, truncatedKey, value);
-                anyChange = YES;
+            id supportedValue = [self supportedValue:value];
+            if (supportedValue) {
+                customValues[truncatedKey] = supportedValue;
+                CLY_LOG_D(@"%s stored user property value detail, key: [%@], value: [%@]", __FUNCTION__, truncatedKey, supportedValue);
             } else {
                 CLY_LOG_D(@"%s provided value type is not supported, key: [%@], type: [%@], omitting entry", __FUNCTION__,
                       key, NSStringFromClass([value class]));
                 CLY_LOG_D(@"%s rejected user property entry value detail, key: [%@], value: [%@]", __FUNCTION__, key, value);
             }
         }
+    }
+
+    // nothing of this call is stored yet, so it goes out in one request
+    [self saveIfModifierPendingForAnyOf:customValues.allKeys];
+
+    BOOL anyChange = customValues.count > 0;
+    [self.customProperties addEntriesFromDictionary:customValues];
+    for (NSString *key in namedValues) {
+        if ([self assignNamedField:key value:namedValues[key]])
+            anyChange = YES;
     }
 
     CLY_LOG_D(@"%s user properties processing finished, anyChange: [%@]", __FUNCTION__, anyChange ? @"YES" : @"NO");
@@ -651,13 +809,21 @@ static const NSUInteger kCountlyUDNamedFieldsCount = sizeof(kCountlyUDNamedField
     [CountlyConnectionManager.sharedInstance sendEvents];
 }
 
-- (BOOL)isValidDataType:(id) value {
-    if ([value isKindOfClass:[NSNumber class]] ||
-        [value isKindOfClass:[NSString class]] ||
-        ([value isKindOfClass:[NSArray class]] && (value = [(NSArray *)value cly_filterSupportedDataTypes]))) {
-        return YES;
+/**
+ * A user property value as it can be sent. One value that has no JSON form would make the whole request impossible.
+ *
+ * @param value The value given by the app
+ * @return The value, a list without its unsupported elements, or nil when the value is not supported
+ */
+- (id)supportedValue:(id)value
+{
+    if ([value isKindOfClass:NSArray.class])
+    {
+        NSArray *supportedElements = [(NSArray *)value cly_filterSupportedDataTypes];
+        // an empty list would clear the list of the user, so it is sent only when the app gave an empty one
+        return supportedElements.count > 0 || [(NSArray *)value count] == 0 ? supportedElements : nil;
     }
-    return NO;
+    return CountlyIsSupportedNumber(value) || [value isKindOfClass:NSString.class] ? value : nil;
 }
 
 // Set a single user property. It can be either a custom one or one of the predefined ones.

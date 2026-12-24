@@ -124,6 +124,7 @@ void CountlyPrint(NSString *stringToPrint);
 NSString* CountlyJSONFromObject(id object);
 /// Returns the object when JSON can represent it, with every half of a cut emoji in its strings replaced, and nil otherwise.
 id _Nullable CountlyJSONRepresentable(id _Nullable object);
+BOOL CountlyIsSupportedNumber(id value);
 /// Runs the block right away when called on the main thread, so the state it reads is the state at the call, and queues it there otherwise.
 void CountlyRunOnMainThread(dispatch_block_t block);
 
