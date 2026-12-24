@@ -2,6 +2,8 @@
 * ! Minor breaking change ! SDK behavior settings can now lift a consent requirement set with "requiresConsent", also while the SDK is running. Previously they could only turn the requirement on. The value given at start applies whenever the settings do not say whether consent is required, so leave the consent setting out of them when the app's own requirement has to hold.
 * ! Minor breaking change ! User properties saved while consent is required and not given for "users" are now discarded. Previously they were kept until the consent was given. The SDK also saves them on its own, such as before it records an event and when the app goes to the background, so set them after the consent is given. Properties given in the configuration are still sent when the configuration also gives the consent.
 
+* Added the "_has_hinge" metric on iOS, which tells whether the device is foldable: "true" on the iPhone Duo and "false" on other iPhones and iPads. Its key "CLYMetricKeyHasHinge" can be given in "customMetrics" to override it.
+
 * Mitigated an issue where events sent by content were recorded without their duration, which left the average visible time of in-app messages and the average completion time of surveys empty.
 * Mitigated an issue where the orientation was recorded once, when the SDK started, instead of at every session begin. With manual sessions or after a device ID change, later sessions had no orientation event.
 * Mitigated an issue where content and feedback widgets were drawn with an extra shadow under them, which also darkened the backdrop of legacy modal content.
