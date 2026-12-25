@@ -498,8 +498,8 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * A session the app handles itself ends for the user who began it, when a device ID change without merge removes the
-     * consents.
+     * A session the app handles itself ends for the user who began it, when a device ID change without merge removes
+     * the consents.
      *
      * 1- Require consent, give it for sessions, and begin a session
      * 2- Change the device ID without merge and verify the session end has the device ID of the first user

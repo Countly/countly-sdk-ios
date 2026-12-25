@@ -18,6 +18,9 @@
 * Mitigated an issue where a device ID change without merge kept the consents of the previous user while consent was not required. They applied to the new user once SDK behavior settings required consent again.
 * Mitigated an issue where user properties set without the consent for "users" were sent for the next user after a device ID change without merge, once that user gave the consent.
 * Mitigated an issue where user properties set without the consent for "users" held back the recorded events, which were then sent for the next user after a device ID change without merge.
+* Mitigated an issue where the breadcrumbs of a recorded error were sent again with every later crash report.
+* Mitigated an issue where "getWidgetData" asked the server for the data of a feedback widget without the "feedback" consent.
+* Mitigated an issue where, with consent required, the end of a manually handled session was sent for the next user after a device ID change without merge.
 * Mitigated an issue where events and user properties recorded while the app was in the background were sent for the next user when the device ID changed without merge before the app came back to the foreground.
 * Mitigated an issue where user property values were wrong when a modifier was called more than once for a property before a save. Increments now add up, multiplications multiply, "max" keeps the highest value, "min" the lowest and "setOnce" the first. A different change for a property that already has a pending one now saves the pending changes first, so both reach the server.
 * Mitigated an issue where one user property value that can not be sent, such as infinity or a list with a date in it, dropped all user properties waiting for the save. Such a value is now left out.
