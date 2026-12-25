@@ -929,6 +929,7 @@ static dispatch_once_t onceToken;
         [CountlyDeviceInfo.sharedInstance initializeDeviceID:deviceID];
 
         [CountlyConnectionManager.sharedInstance sendOldDeviceID:oldDeviceID];
+        [CountlySessionReplayHooksCurrent() deviceIDMerged:oldDeviceID into:deviceID];
     }
     else
     {

@@ -23,6 +23,9 @@ extern NSString* const kCountlyReservedEventRecordingStart;
 /// The session replay consent was given or withdrawn.
 - (void)consentChanged:(BOOL)given;
 
+/// The user goes on with another device ID, and the server merges the one they had into it. Can be called on any thread.
+- (void)deviceIDMerged:(NSString *)oldDeviceID into:(NSString *)newDeviceID;
+
 /// An event or a view was recorded. Can be called on any thread.
 - (void)eventRecorded:(NSString *)key segmentation:(nullable NSDictionary *)segmentation;
 

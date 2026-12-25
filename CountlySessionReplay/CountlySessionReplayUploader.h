@@ -11,7 +11,8 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /// Sends recording chunks to the server one at a time and in order, apart from the request queue, so a chunk never
-/// holds up events. Waiting chunks are kept on disk and sent after a restart.
+/// holds up events. Waiting chunks are kept on disk and sent after a restart. A recording the server puts off waits on
+/// its own, while the others go on.
 @interface CountlySessionReplayUploader : NSObject
 
 /// @param directory where waiting chunks are kept, nil keeps them in memory only
@@ -22,6 +23,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// @param deviceID the device ID of the user who was recorded, nil while it is temporary; the chunk is sent under it
 /// @param meta the fields of the recording, the same for each of its chunks
 - (void)addChunk:(NSData *)chunk deviceID:(nullable NSString *)deviceID recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta;
+
+/// The server merges a user into another one: the chunks waiting under the first device ID are sent under the second,
+/// also chunks recorded before the merge that are queued after it.
+- (void)mergeDeviceID:(NSString *)oldDeviceID into:(NSString *)newDeviceID;
 
 /// Deletes every chunk waiting to be sent, also from disk, and cancels the one being sent. Takes chunks again at once.
 - (void)removeWaitingChunks;

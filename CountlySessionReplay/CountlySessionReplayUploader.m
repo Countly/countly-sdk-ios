@@ -29,6 +29,7 @@ static const NSTimeInterval kCountlySRRetryNotReady = 10;
 static const NSTimeInterval kCountlySRRetryNetworkError = 30;
 static const NSTimeInterval kCountlySRRetryDefault = 60;
 static const NSTimeInterval kCountlySRRetryMax = 3600;
+static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
 
 @implementation CountlySessionReplayUploader
 {
@@ -39,6 +40,12 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     BOOL _isStopped;
     NSUInteger _generation;
     NSURLSessionTask *_sendingTask;
+    NSDictionary *_sendingJob;
+    // until when each recording the server put off waits, by its ID
+    NSMutableDictionary<NSString *, NSDate *> *_putOffUntil;
+    NSUInteger _wakeCount;
+    // the device IDs merged into another one in this run
+    NSMutableDictionary<NSString *, NSString *> *_mergedInto;
 }
 
 - (instancetype)initWithDirectory:(NSURL *)directory
@@ -48,6 +55,8 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
         _directory = directory;
         _queue = dispatch_queue_create("ly.count.sessionreplay.upload", DISPATCH_QUEUE_SERIAL);
         _jobs = NSMutableArray.new;
+        _putOffUntil = NSMutableDictionary.new;
+        _mergedInto = NSMutableDictionary.new;
 
         dispatch_async(_queue, ^
         {
@@ -94,19 +103,20 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     job[kCountlySRJobMeta] = metaData;
     job[kCountlySRJobChunk] = chunk;
     job[kCountlySRJobCreated] = @((long long)(NSDate.date.timeIntervalSince1970 * 1000));
-    // the chunk belongs to the user who was recorded, also when the device ID changes before it is sent
-    if (deviceID.length)
-        job[kCountlySRJobDeviceID] = deviceID;
 
     dispatch_async(_queue, ^
     {
         if (self->_isStopped)
             return;
 
+        // the chunk belongs to the user who was recorded, also when the device ID changes before it is sent
+        if (deviceID.length)
+            job[kCountlySRJobDeviceID] = self->_mergedInto[deviceID] ?: deviceID;
+
         while (self->_jobs.count >= kCountlySRMaxJobs)
         {
             // the oldest waiting chunk makes room, unless it is the one being sent
-            NSUInteger oldest = self->_isSending ? 1 : 0;
+            NSUInteger oldest = self->_sendingJob && self->_jobs.firstObject == self->_sendingJob ? 1 : 0;
             if (oldest >= self->_jobs.count)
                 break;
 
@@ -117,6 +127,27 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
         [self persistJob:job];
         [self->_jobs addObject:job];
         [self sendNext];
+    });
+}
+
+- (void)mergeDeviceID:(NSString *)oldDeviceID into:(NSString *)newDeviceID
+{
+    dispatch_async(_queue, ^
+    {
+        for (NSString* deviceID in [self->_mergedInto allKeysForObject:oldDeviceID])
+            self->_mergedInto[deviceID] = newDeviceID;
+
+        self->_mergedInto[oldDeviceID] = newDeviceID;
+        [self->_mergedInto removeObjectForKey:newDeviceID];
+
+        for (NSMutableDictionary* job in self->_jobs)
+        {
+            if (![job[kCountlySRJobDeviceID] isEqual:oldDeviceID])
+                continue;
+
+            job[kCountlySRJobDeviceID] = newDeviceID;
+            [self rewriteJobFile:job];
+        }
     });
 }
 
@@ -141,6 +172,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
 
         self->_generation++;
         self->_isSending = NO;
+        self->_sendingJob = nil;
         [self->_jobs removeAllObjects];
     });
 }
@@ -153,6 +185,9 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     _isSending = NO;
     [_sendingTask cancel];
     _sendingTask = nil;
+    _sendingJob = nil;
+    [_mergedInto removeAllObjects];
+    [_putOffUntil removeAllObjects];
     while (_jobs.count)
         [self forgetJobAtIndex:0];
 }
@@ -228,6 +263,19 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     }
 }
 
+/// Stores the device ID of a waiting chunk again, after it changed.
+- (void)rewriteJobFile:(NSDictionary *)job
+{
+    NSURL* file = job[kCountlySRJobFile];
+    NSMutableDictionary* stored = file ? [self readJobFile:file] : nil;
+    if (!stored)
+        return;
+
+    stored[kCountlySRJobDeviceID] = job[kCountlySRJobDeviceID];
+    NSData* data = [NSPropertyListSerialization dataWithPropertyList:stored format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
+    [data writeToURL:file atomically:YES];
+}
+
 /// The data of a waiting chunk, from memory or from its file.
 - (NSData *)chunkOfJob:(NSDictionary *)job
 {
@@ -259,11 +307,63 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
         if ([_jobs[index][kCountlySRJobRecordingID] isEqualToString:recordingID])
             [self forgetJobAtIndex:index];
     }
+
+    [_putOffUntil removeObjectForKey:recordingID];
+}
+
+/// Removes the chunks that waited for too long.
+- (void)forgetOldJobs
+{
+    long long oldest = (long long)((NSDate.date.timeIntervalSince1970 - kCountlySRMaxAge) * 1000);
+    for (NSInteger index = (NSInteger)_jobs.count - 1; index >= 0; index--)
+    {
+        if ([_jobs[index][kCountlySRJobCreated] longLongValue] >= oldest)
+            continue;
+
+        CLY_LOG_W(@"%s a recording chunk waited for too long and is dropped, sequence: [%@]", __FUNCTION__, _jobs[index][kCountlySRJobSequence]);
+        [self forgetJobAtIndex:index];
+    }
 }
 
 #pragma mark - Sending
 
-/// Tries the first waiting chunk again after a delay, unless the queue was emptied meanwhile.
+/// The first waiting chunk of a recording the server did not put off, nil when every recording waits.
+- (NSMutableDictionary *)nextJob
+{
+    NSDate* now = NSDate.date;
+    for (NSString* recordingID in _putOffUntil.allKeys)
+    {
+        if ([_putOffUntil[recordingID] compare:now] != NSOrderedDescending)
+            [_putOffUntil removeObjectForKey:recordingID];
+    }
+
+    for (NSMutableDictionary* job in _jobs)
+    {
+        if (!_putOffUntil[job[kCountlySRJobRecordingID]])
+            return job;
+    }
+
+    return nil;
+}
+
+/// Goes on when the first recording that was put off can be sent. A chunk of another recording is sent meanwhile.
+- (void)wakeForPutOffRecordings
+{
+    NSDate* first = nil;
+    for (NSDate* until in _putOffUntil.allValues)
+        first = first ? [first earlierDate:until] : until;
+
+    // only the last wake counts, so they do not pile up
+    NSUInteger wake = ++_wakeCount;
+    NSTimeInterval delay = MAX(0.01, first.timeIntervalSinceNow);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), _queue, ^
+    {
+        if (wake == self->_wakeCount)
+            [self sendNext];
+    });
+}
+
+/// Goes on with the waiting chunks after a delay, unless the queue was emptied meanwhile.
 - (void)retryAfter:(NSTimeInterval)delay
 {
     NSUInteger generation = _generation;
@@ -277,16 +377,26 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     });
 }
 
-/// Sends the first waiting chunk, unless one is being sent. Without the session replay consent nothing is sent, also
+/// Sends the first chunk that can go, unless one is being sent. Without the session replay consent nothing is sent, also
 /// not the chunks an earlier run left: they are tried again later, after the request that tells the server the consent.
 /// Upload queue only.
 - (void)sendNext
 {
-    if (_isStopped || _isSending || !_jobs.count)
+    if (_isStopped || _isSending)
         return;
 
+    [self forgetOldJobs];
+    if (!_jobs.count)
+        return;
+
+    NSMutableDictionary* job = [self nextJob];
+    if (!job)
+    {
+        [self wakeForPutOffRecordings];
+        return;
+    }
+
     _isSending = YES;
-    NSMutableDictionary* job = _jobs.firstObject;
 
     CountlyConnectionManager* connection = CountlyConnectionManager.sharedInstance;
     NSString* deviceID = job[kCountlySRJobDeviceID];
@@ -303,7 +413,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     NSData* chunk = [self chunkOfJob:job];
     if (!chunk)
     {
-        [self forgetJobAtIndex:0];
+        [self forgetJobAtIndex:[_jobs indexOfObjectIdenticalTo:job]];
         _isSending = NO;
         [self sendNext];
         return;
@@ -321,7 +431,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     NSURL* URL = [NSURL URLWithString:[NSString stringWithFormat:@"%@%@?%@", connection.host, kCountlySREndpointChunk, query]];
     if (!URL)
     {
-        [self forgetJobAtIndex:0];
+        [self forgetJobAtIndex:[_jobs indexOfObjectIdenticalTo:job]];
         _isSending = NO;
         [self sendNext];
         return;
@@ -362,9 +472,19 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
             }
 
             self->_sendingTask = nil;
+            self->_sendingJob = nil;
             if (delay > 0)
             {
                 CLY_LOG_D(@"%s recording chunk will be sent again, sequence: [%@], statusCode: [%ld], retryInSeconds: [%.0f]", __FUNCTION__, sequence, (long)status, delay);
+                if (status == 409 || status == 429)
+                {
+                    // only this recording has to wait
+                    self->_putOffUntil[recordingID] = [NSDate dateWithTimeIntervalSinceNow:delay];
+                    self->_isSending = NO;
+                    [self sendNext];
+                    return;
+                }
+
                 [self retryAfter:delay];
                 return;
             }
@@ -378,8 +498,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
             else
             {
                 CLY_LOG_D(@"%s recording chunk sent, sequence: [%@], bytes: [%lu]", __FUNCTION__, sequence, (unsigned long)chunk.length);
-                if (self->_jobs.firstObject == job)
-                    [self forgetJobAtIndex:0];
+                [self forgetJobAtIndex:[self->_jobs indexOfObjectIdenticalTo:job]];
             }
 
             self->_isSending = NO;
@@ -388,6 +507,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
     }];
     // IMMEDIATE REQUEST to find them better in search
     _sendingTask = task;
+    _sendingJob = job;
     [task resume];
 }
 

@@ -512,6 +512,19 @@ static NSString* CountlySRToday(void)
     });
 }
 
+- (void)deviceIDMerged:(NSString *)oldDeviceID into:(NSString *)newDeviceID
+{
+    CountlyRunOnMainThread(^
+    {
+        // through the pack queue, as the removal of the waiting chunks goes, so the two keep their order
+        CountlySessionReplayUploader* uploader = self->_uploader;
+        dispatch_async(self->_packQueue, ^
+        {
+            [uploader mergeDeviceID:oldDeviceID into:newDeviceID];
+        });
+    });
+}
+
 - (void)ensureCapture
 {
     CountlyRunOnMainThread(^{ [self applyCaptureState]; });

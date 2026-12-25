@@ -114,8 +114,9 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
     }
 
     /// Queues a small chunk of one recording.
-    func addChunk(_ uploader: CountlySessionReplayUploader, sequence: Int, deviceID: String = "device") {
-        uploader.addChunk(Data([1, 2, 3]), deviceID: deviceID, recordingID: "r1", stream: "s1", sequence: sequence,
+    func addChunk(_ uploader: CountlySessionReplayUploader, sequence: Int, deviceID: String = "device",
+                  recordingID: String = "r1") {
+        uploader.addChunk(Data([1, 2, 3]), deviceID: deviceID, recordingID: recordingID, stream: "s1", sequence: sequence,
                           isFinal: false, chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"])
     }
 
