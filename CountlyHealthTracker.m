@@ -518,18 +518,20 @@ void CountlyHealthTrackerResumeRecordingAfterCrash(void)
     return [self healthCheckRequestWithHealthCheck:[self healthCheckSnapshot]];
 }
 
-/// The health check request carrying the given health check parameter. Its metrics hold only the app version, the one the
-/// developer set through the custom metrics when there is one, as in the metrics of a session. The metrics are left out while
+/// The health check request carrying the given health check parameter. Its app version is the one the developer set through the
+/// custom metrics when there is one, as in the metrics of a session. The metrics hold only that version and are left out while
 /// consent is required and the metrics consent is not given; the health check itself needs no consent.
 - (NSURLRequest *)healthCheckRequestWithHealthCheck:(NSDictionary *)healthCheck {
+    NSString *appVersion = CountlyDeviceInfo.sharedInstance.customMetrics[CLYMetricKeyAppVersion] ?: CountlyDeviceInfo.appVersion;
     NSString *queryString = [CountlyConnectionManager.sharedInstance queryEssentials];
+    queryString = [queryString stringByAppendingFormat:@"&%@=%@", kCountlyAppVersionKey, appVersion.cly_URLEscaped];
 
     // fully escaped, as the error message is a server response that can hold '&', '=' or '+'
     queryString = [queryString stringByAppendingFormat:@"&%@=%@", @"hc", [healthCheck cly_JSONify]];
     if (CountlyConsentManager.sharedInstance.consentForMetrics)
     {
         NSMutableDictionary *metrics = NSMutableDictionary.new;
-        metrics[CLYMetricKeyAppVersion] = CountlyDeviceInfo.sharedInstance.customMetrics[CLYMetricKeyAppVersion] ?: CountlyDeviceInfo.appVersion;
+        metrics[CLYMetricKeyAppVersion] = appVersion;
         queryString = [queryString stringByAppendingFormat:@"&%@=%@", @"metrics", [metrics cly_JSONify]];
     }
 

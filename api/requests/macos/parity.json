@@ -177,6 +177,7 @@
   {
     "params" : {
       "app_key" : "parity-app-key",
+      "av" : "<masked>",
       "device_id" : "parity-device-001",
       "dow" : "<masked>",
       "hc" : {
