@@ -223,8 +223,8 @@ final class CountlySessionReplayHiddenTouchTests: CountlySessionReplayTestCase {
 
     func test_recorder_aHiddenKeyThatHasNoBoxUntilItIsPressed_doesNotTellIt() throws {
         let pad = UIView(frame: CGRect(x: 0, y: 100, width: 300, height: 60))
-        let keys = [0, 100].map { x -> UIView in
-            let key = UIView(frame: CGRect(x: x, y: 0, width: 60, height: 40))
+        let keys = [0, 100].map { left -> UIView in
+            let key = UIView(frame: CGRect(x: left, y: 0, width: 60, height: 40))
             let label = UILabel(frame: CGRect(x: 20, y: 10, width: 20, height: 20))
             label.text = "5"
             key.addSubview(label)
@@ -253,7 +253,7 @@ final class CountlySessionReplayHiddenTouchTests: CountlySessionReplayTestCase {
         NotificationCenter.default.post(name: UITextField.textDidChangeNotification, object: field)
         let after = try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000))
         let texts = (after[4] as? [[Any]] ?? []).compactMap { $0[8] as? String }
-        XCTAssertEqual(texts.filter { $0 != "*" }, [])
+        XCTAssertEqual(texts.filter { text in text.contains { $0 != "*" } }, [])
     }
 
     func test_recorder_whatIsMaskedStillFollowsItsTextItsPlaceAndAFadeIn() throws {

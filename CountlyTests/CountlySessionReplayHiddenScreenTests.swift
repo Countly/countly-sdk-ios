@@ -110,7 +110,8 @@ final class CountlySessionReplayHiddenScreenTests: CountlySessionReplayTestCase 
         for screen in screens {
             let pattern = try XCTUnwrap(screen["pattern"] as? String)
             let name = try XCTUnwrap(screen["name"] as? String)
-            XCTAssertEqual(CountlySessionReplayInternal.isScreenNamed(name, inPattern: pattern), screen["holds"] as? Bool, "\(pattern) and \(name)")
+            let isNamed = CountlySessionReplayInternal.isScreenNamed(name, inPattern: pattern)
+            XCTAssertEqual(isNamed, screen["holds"] as? Bool, "\(pattern) and \(name)")
         }
     }
 

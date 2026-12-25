@@ -38,7 +38,8 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         MockURLProtocol.requestHandler = { request in
             let (status, reply) = self.isChunkUpload(request) ? answer(request) : (200, "{\"result\":\"Success\"}")
             let url = request.url ?? URL(fileURLWithPath: "/")
-            return (Data(reply.utf8), HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil), nil)
+            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)
+            return (Data(reply.utf8), response, nil)
         }
     }
 
@@ -114,13 +115,16 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         defer { uploader.stopRemovingChunks(true) }
 
         addChunk(uploader, sequence: 0)
-        XCTAssertTrue(TestUtils.waitUntil("the chunk is sent again", timeout: 5) { tries == 2 && chunkFiles(directory).isEmpty })
+        XCTAssertTrue(TestUtils.waitUntil("the chunk is sent again", timeout: 5) {
+            tries == 2 && chunkFiles(directory).isEmpty
+        })
     }
 
     /// A chunk recorded for an app, with this much hidden of every screen.
     private func addChunk(_ uploader: CountlySessionReplayUploader, recordingID: String, appKey: String, hides: Int) {
-        uploader.addChunk(Data([1]), deviceID: "device", recordingID: recordingID, stream: "s1", sequence: 0, isFinal: false,
-                          chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"], owner: ["app_key": appKey, "privacy": ["hides": hides]])
+        uploader.addChunk(Data([1]), deviceID: "device", recordingID: recordingID, stream: "s1",
+                          sequence: 0, isFinal: false, chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"],
+                          owner: ["app_key": appKey, "privacy": ["hides": hides]])
     }
 
     func test_whatHidesLess_isDropped_andAChunkOfAnotherAppWaits() throws {
@@ -143,7 +147,8 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let week: Int64 = 7 * 24 * 3_600_000
         for (recordingID, created) in [("old", now - week - 60_000), ("young", now - week + 60_000)] {
-            let job: [String: Any] = ["rid": recordingID, "stream": "s1", "seq": 0, "meta": Data("{}".utf8), "chunk": Data([1, 2, 3]),
+            let job: [String: Any] = ["rid": recordingID, "stream": "s1", "seq": 0, "meta": Data("{}".utf8),
+                                      "chunk": Data([1, 2, 3]),
                                       "created": created, "device_id": "device"]
             let data = try PropertyListSerialization.data(fromPropertyList: job, format: .binary, options: 0)
             try data.write(to: directory.appendingPathComponent("\(recordingID).srjob"))

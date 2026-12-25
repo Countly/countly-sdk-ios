@@ -35,7 +35,8 @@ public extension View {
     ///   - alwaysShown: Whether it is recorded also where every text is masked. What is masked or blocked, and the
     ///     screens the SDK behavior settings name, stay hidden. Not by default.
     func countlyText(_ text: String?, alwaysShown: Bool = false) -> some View {
-        overlay(CountlySessionReplayMarker(mode: .text, isEnabled: !(text ?? "").isEmpty, text: text, showsText: alwaysShown))
+        overlay(CountlySessionReplayMarker(mode: .text, isEnabled: !(text ?? "").isEmpty, text: text,
+                                           showsText: alwaysShown))
     }
 }
 
