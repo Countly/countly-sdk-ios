@@ -270,7 +270,7 @@ static NSString* CountlySRToday(void)
     for (NSString* one in [self namesOfScreen:name])
     {
         // "/checkout/*" is also "/checkout"
-        if ([self name:one matchesScopePattern:plain] || [one isEqualToString:root])
+        if ([self name:one matchesScopePattern:plain] || (root && [one isEqualToString:root]))
             return YES;
     }
 
@@ -722,19 +722,19 @@ static NSString* CountlySRToday(void)
 - (NSArray<NSString *> *)namesShownAt:(long long)now
 {
     CountlyViewTrackingInternal* views = CountlyViewTrackingInternal.sharedInstance;
-    UIViewController* top = CountlyCommon.sharedInstance.topViewController;
-    [self followNamedScreen:top at:now];
-
     NSMutableArray<UIViewController *>* shown = NSMutableArray.new;
-    if (top)
-        [shown addObject:top];
-
     for (UIWindow* window in _recorder.windows)
     {
         if (!window.isHidden)
             [CountlySessionReplayInternal addControllersShownIn:window.rootViewController to:shown];
     }
 
+    // without a key window, the one that came up last
+    UIViewController* top = CountlyCommon.sharedInstance.topViewController ?: shown.lastObject;
+    if (top && ![shown containsObject:top])
+        [shown addObject:top];
+
+    [self followNamedScreen:top at:now];
     NSMutableOrderedSet<NSString *>* names = NSMutableOrderedSet.new;
     if (!top && views.namedScreen.length)
         [names addObject:views.namedScreen];
