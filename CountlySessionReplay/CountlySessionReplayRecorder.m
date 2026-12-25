@@ -614,6 +614,7 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     }
     else
     {
+        [_sensitiveTexts begin];
         [self readWindowsInto:scene];
         if (self.hidesOfTexts != CLYSRHidesNothing)
             [_sensitiveTexts hideInScene:scene longestText:kCountlySRMaxText showsEnd:self.showsEnd];
@@ -2770,8 +2771,12 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
         alignment = field.textAlignment;
         if (field.text.length)
         {
-            // what was typed is never read, only how long it is, and not even that for a secret
-            NSUInteger shown = [self isSecretField:field] ? kCountlySRSecretMaskLength : MIN(field.text.length, kCountlySRMaxText);
+            // what was typed is never recorded, only how long it is, and not even that for a secret
+            BOOL isSecret = [self isSecretField:field];
+            NSUInteger shown = isSecret ? kCountlySRSecretMaskLength : MIN(field.text.length, kCountlySRMaxText);
+            if (!isSecret && _hidesHere < CLYSRHidesText)
+                [_sensitiveTexts noteTyped:field.text hint:field.textContentType];
+
             text = [@"" stringByPaddingToLength:shown withString:@"*" startingAtIndex:0];
             flags |= CLYSRFlagMasked;
         }
@@ -2808,6 +2813,9 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
             flags |= CLYSRFlagField;
             if (textView.text.length)
             {
+                if (_hidesHere < CLYSRHidesText)
+                    [_sensitiveTexts noteTyped:textView.text hint:textView.textContentType];
+
                 text = [@"" stringByPaddingToLength:MIN(textView.text.length, kCountlySRMaxText) withString:@"*" startingAtIndex:0];
                 flags |= CLYSRFlagMasked;
             }

@@ -43,15 +43,26 @@ final class CountlySessionReplaySensitiveTextTests: CountlySessionReplayTestCase
         texts.enumerated().map { [$0 + 1, 0, 1, $0 * (40 + gap), 0, 40, 20, [String](), $1, 0] as [Any] }
     }
 
-    private func textsAfterHiding(_ nodes: [[Any]]) -> [String?] {
+    private func textsAfterHiding(_ nodes: [[Any]], typed: String = "", hint: String? = nil) -> [String?] {
         let scene = NSMutableArray(array: nodes)
-        CountlySessionReplaySensitiveTexts().hide(inScene: scene, longestText: 300, showsEnd: false)
+        let texts = CountlySessionReplaySensitiveTexts()
+        texts.begin()
+        texts.noteTyped(typed, hint: hint)
+        texts.hide(inScene: scene, longestText: 300, showsEnd: false)
         return scene.map { ($0 as? [Any])?[8] as? String }
     }
 
     func test_aCardInFourBoxes_isHiddenInAllOfThem_andATableIsNot() {
         XCTAssertEqual(textsAfterHiding(row(["Card", "4111", "1111", "1111", "1111"], gap: 30)), ["Card", "[card]", nil, nil, nil])
         XCTAssertEqual(textsAfterHiding(row(["4111", "1111", "1111", "1111"], gap: 90)), ["4111", "1111", "1111", "1111"])
+    }
+
+    func test_aCopyOfWhatIsTyped_isHiddenWholeOrInParts_andNoOtherText() {
+        let card = ["Card 4111-1111-111", "1111", "Total 1111", "2026", "411111111112"].enumerated().map { node($0 + 1, 0, $1) }
+        XCTAssertEqual(textsAfterHiding(card, typed: "41111111111"), ["Card [card]", "[card]", "Total 1111", "2026", "411111111112"])
+        let email = [node(1, 0, "Hello Jan!"), node(2, 0, "January")]
+        XCTAssertEqual(textsAfterHiding(email, typed: "jan", hint: UITextContentType.emailAddress.rawValue), ["Hello [email]!", "January"])
+        XCTAssertEqual(textsAfterHiding([node(1, 0, "Pay 12500 TL")], typed: "12500"), ["Pay 12500 TL"])
     }
 
     func test_theStartOfANumberThatWasCut_isHidden() throws {

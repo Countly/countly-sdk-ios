@@ -45,6 +45,14 @@ static NSString* const kCountlySRSensitiveCounter = @"0123456789";
 static NSString* const kCountlySRSpaces = @" \\u00a0\\u2007\\u2009\\u202f";
 static NSString* const kCountlySRDashes = @"\\-\\u2010-\\u2013";
 
+// the first digits of a card number name its bank, no person
+static const NSUInteger kCountlySRTypedLeastDigits = 9;
+static const NSUInteger kCountlySRTypedLeastEmail = 3;
+static const NSUInteger kCountlySRTypedLongest = 80;
+// how long an IBAN is, by its country
+static NSString* const kCountlySRIBANLengths = @"AD24AE23AL28AT20AZ28BA20BE16BG22BH22BR29BY28CH21CR22CY28CZ24DE22DK18DO28EE20EG29ES24FI18FO18FR27GB22GE22GI23GL18GR27GT28HR21HU28IE22IL23IQ23IS26IT27JO30KW30KZ20LB28LC32"
+    @"LI21LT20LU20LV21LY25MC27MD24ME22MK19MR27MT31MU30NL18NO15PK24PL28PS29PT25QA29RO24RS22SA24SC31SE24SI19SK24SM27ST25SV28TN24TR26UA29VA22VG24XK20";
+
 static BOOL CountlySRIsDigit(unichar c)
 {
     return c >= '0' && c <= '9';
@@ -53,6 +61,48 @@ static BOOL CountlySRIsDigit(unichar c)
 static BOOL CountlySRIsLetterOrDigit(unichar c)
 {
     return CountlySRIsDigit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+/// Whether a character shows nothing.
+static BOOL CountlySRIsUnseen(unichar c)
+{
+    return c == 0x00AD || (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x2069) || c == 0xFEFF;
+}
+
+static BOOL CountlySRIsBlank(unichar c)
+{
+    return c == ' ' || c == 0x00A0 || c == 0x2007 || c == 0x2009 || c == 0x202F;
+}
+
+/// A digit of another script, or a sign of another width, as the usual one.
+static unichar CountlySRPlain(unichar c)
+{
+    static const unichar zeros[] = { 0x0660, 0x06F0, 0x0966, 0x09E6, 0x0E50, 0xFF10 };
+    for (NSUInteger index = 0; index < sizeof(zeros) / sizeof(zeros[0]); index++)
+    {
+        if (c >= zeros[index] && c <= zeros[index] + 9)
+            return '0' + c - zeros[index];
+    }
+
+    return c >= 0xFF01 && c <= 0xFF5E ? c - 0xFEE0 : c;
+}
+
+/// Whether a character of a typed value says something: a letter, a digit or a sign of an email.
+static BOOL CountlySRIsTyped(unichar c)
+{
+    return c == '@' || c == '.' || c == '_' || c == '+' || [NSCharacterSet.alphanumericCharacterSet characterIsMember:c];
+}
+
+/// How long an IBAN that starts with a country is, or 0 for none.
+static NSUInteger CountlySRIBANLength(NSString* text)
+{
+    for (NSUInteger index = 0; text.length >= 2 && index < kCountlySRIBANLengths.length; index += 4)
+    {
+        if ([[kCountlySRIBANLengths substringWithRange:NSMakeRange(index, 2)] isEqualToString:[text substringToIndex:2]])
+            return [kCountlySRIBANLengths substringWithRange:NSMakeRange(index + 2, 2)].integerValue;
+    }
+
+    return 0;
 }
 
 /// The characters of a text that pass a test.
@@ -73,6 +123,8 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
 {
     // the texts of the screen read last, with what was found in them marked
     NSDictionary<NSString *, NSString *> *_known;
+    // what the fields of the screen being read hold that is sensitive: its kind, and its text without what is between its parts
+    NSMutableArray<NSDictionary *> *_typed;
 }
 
 #pragma mark - Patterns
@@ -98,11 +150,25 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
             @"0(?:[0-9]{2,4}GAP|GAP?\\([0-9]{2,4}\\)GAP?)[0-9]{2,4}(?:GAP[0-9]{2,4}){1,4}",
             // 01 42 68 53 00
             @"0[1-9](?:GAP[0-9]{2}){4}",
+            // 8 (912) 345-67-89
+            @"8GAP?\\(?[0-9]{3}\\)?GAP?[0-9]{3}GAP[0-9]{2}GAP[0-9]{2}",
             // (555) 123-4567, 555 123 45 67, 1-555-123-4567
             @"(?:1GAP)?(?:\\([2-9][0-9]{2}\\)GAP?|[2-9][0-9]{2}GAP)[0-9]{3}GAP[0-9]{2}GAP?[0-9]{2}",
             // 05321234567
             @"0[1-9][0-9]{8,9}",
+            // 0171 2345678, 01632 960001
+            @"0[1-9][0-9]{1,4}GAP[0-9]{5,8}",
+            // (11) 98765-4321
+            @"\\([0-9]{2}\\)GAP?[0-9]{4,5}GAP[0-9]{4}",
+            // 98765 43210
+            @"[6-9][0-9]{4}GAP[0-9]{5}",
+            // 138 0013 8000
+            @"1[3-9][0-9]GAP[0-9]{4}GAP[0-9]{4}",
+            // 612 34 56 78
+            @"[67][0-9]{2}(?:GAP[0-9]{2}){3}",
         ];
+        // one that is still being typed, at the end of its text or before the marks for what is missing ("4111 1111 1••• ••••")
+        NSString* restToType = @"(?=[\\s\\u2022\\u25cf\\u00b7*_#xX\\-]*\\z)";
         NSMutableArray* phones = NSMutableArray.new;
         for (NSString* form in forms)
             [phones addObject:[self pattern:[[form stringByReplacingOccurrencesOfString:@"GAP" withString:gap] stringByAppendingString:ends]]];
@@ -116,6 +182,10 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
             // the numbers a card can start with
             @"cardStart": [self pattern:@"^(?:3[04-9]|4|5|6|2[2-7]|81|9792)"],
             @"phones": phones,
+            @"typedCard": [self pattern:[@"(?:[0-9]{4}(?:[ \\-][0-9]{4}){1,2}[ \\-][0-9]{1,4}|3[47][0-9]{2}[ \\-][0-9]{6}(?:[ \\-][0-9]{1,4})?)" stringByAppendingString:restToType]],
+            @"typedIBAN": [self pattern:[@"[A-Z]{2}[0-9]{2}(?: [A-Z0-9]{4})+(?: [A-Z0-9]{1,3})?" stringByAppendingString:restToType]],
+            @"typedEmail": [self pattern:@"[\\p{L}\\p{N}._%+*'\\-]{0,63}[\\p{L}\\p{N}_*+\\-]@(?:\\p{L}[\\p{L}\\p{N}.\\-]{0,63})?\\z"],
+            @"afterDigit": [self pattern:@"[0-9][ \\-]$"],
             // what a number or an IBAN can not come right after: it would be the end of something longer
             @"inWord": [self pattern:@"[\\p{L}\\p{N}]$"],
             @"inNumber": [self pattern:@"(?:[\\p{L}\\p{N}@#_]|[0-9][.,:\\-])$"],
@@ -239,14 +309,13 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
     }
 }
 
-/// The last group of the longest card number that starts with a group.
+/// The last group of the card number that starts with a group.
 + (NSUInteger)lastGroupOfCardIn:(NSString *)text groups:(NSArray<NSTextCheckingResult *> *)groups first:(NSUInteger)first
 {
     NSRange start = groups[first].range;
     if (start.length < 4 || ![self text:[text substringWithRange:start] matches:@"cardStart"])
         return NSNotFound;
 
-    NSUInteger found = NSNotFound;
     NSMutableString* all = NSMutableString.new;
     for (NSUInteger index = first; index < groups.count && all.length < 19; index++)
     {
@@ -255,11 +324,45 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
             break;
 
         [all appendString:[text substringWithRange:groups[index].range]];
+        // (what comes after it can check too)
         if (all.length >= 13 && all.length <= 19 && [self checksAsCard:all])
-            found = index;
+            return index;
     }
 
-    return found;
+    return NSNotFound;
+}
+
+/// Finds the start of a card number, an IBAN or an email that is still being typed.
++ (void)findTypedIn:(NSString *)text found:(NSMutableArray<NSDictionary *> *)found
+{
+    NSUInteger start = text.length > kCountlySRTypedLongest ? text.length - kCountlySRTypedLongest : 0;
+    NSArray<NSArray *>* forms = @[@[@"typedCard", @(CLYSRSensitiveKindCard)], @[@"typedIBAN", @(CLYSRSensitiveKindIBAN)], @[@"typedEmail", @(CLYSRSensitiveKindEmail)]];
+    for (NSArray* form in forms)
+    {
+        NSRange range = [(NSRegularExpression *)self.patterns[form[0]] rangeOfFirstMatchInString:text options:0 range:NSMakeRange(start, text.length - start)];
+        if (range.location == NSNotFound)
+            continue;
+
+        NSString* match = [text substringWithRange:range];
+        NSUInteger before = MIN(range.location, 2);
+        NSString* ahead = [text substringWithRange:NSMakeRange(range.location - before, before)];
+        BOOL isOne = ![self text:ahead matches:@"inWord"];
+        if ([form[1] integerValue] == CLYSRSensitiveKindCard)
+        {
+            NSUInteger digits = CountlySRKeeping(match, CountlySRIsDigit).length;
+            isOne = isOne && digits >= kCountlySRTypedLeastDigits && digits < 16 && [self text:match matches:@"cardStart"] && ![self text:ahead matches:@"afterDigit"];
+        }
+        else if ([form[1] integerValue] == CLYSRSensitiveKindIBAN)
+        {
+            isOne = isOne && CountlySRKeeping(match, CountlySRIsLetterOrDigit).length < CountlySRIBANLength(match);
+        }
+
+        if (!isOne)
+            continue;
+
+        [self add:range kind:[form[1] integerValue] to:found];
+        return;
+    }
 }
 
 + (void)findPhonesIn:(NSString *)text found:(NSMutableArray<NSDictionary *> *)found
@@ -288,6 +391,44 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
     return line;
 }
 
+/// A text as it reads: no characters that show nothing, one space for several, and digits and signs of other scripts and
+/// widths as the usual ones. Gives where in the text each of its characters is, or nil when nothing changed.
++ (NSString *)textAsRead:(NSString *)text places:(NSData **)places
+{
+    NSMutableData* at = [NSMutableData dataWithLength:text.length * sizeof(NSUInteger)];
+    NSUInteger* place = at.mutableBytes;
+    NSMutableString* read = [NSMutableString stringWithCapacity:text.length];
+    BOOL isChanged = NO;
+    unichar last = 0;
+    for (NSUInteger index = 0; index < text.length; index++)
+    {
+        unichar c = [text characterAtIndex:index];
+        if (CountlySRIsUnseen(c) || (CountlySRIsBlank(c) && CountlySRIsBlank(last)))
+        {
+            isChanged = YES;
+            continue;
+        }
+
+        last = CountlySRPlain(c);
+        isChanged = isChanged || last != c;
+        place[read.length] = index;
+        CFStringAppendCharacters((__bridge CFMutableStringRef)read, &last, 1);
+    }
+
+    *places = isChanged ? at : nil;
+    return isChanged ? read : text;
+}
+
+/// Where in a text a part of it as it reads is.
++ (NSRange)rangeOf:(NSRange)range places:(NSData *)places
+{
+    if (!places || !range.length)
+        return range;
+
+    const NSUInteger* place = places.bytes;
+    return NSMakeRange(place[range.location], place[NSMaxRange(range) - 1] + 1 - place[range.location]);
+}
+
 /// Puts characters no text holds in place of what was found, as many as it had.
 + (void)mark:(NSRange)range kind:(CLYSRSensitiveKind)kind goesOn:(BOOL)goesOn inText:(NSMutableString *)text
 {
@@ -303,10 +444,11 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
     static NSCharacterSet* needed;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{ needed = [NSCharacterSet characterSetWithCharactersInString:@"@0123456789"]; });
-    if ([text rangeOfCharacterFromSet:needed].location == NSNotFound)
+    NSData* places = nil;
+    NSString* line = [self textAsRead:[self onOneLine:text] places:&places];
+    if ([line rangeOfCharacterFromSet:needed].location == NSNotFound)
         return text;
 
-    NSString* line = [self onOneLine:text];
     NSMutableArray<NSDictionary *>* found = NSMutableArray.new;
     if ([line containsString:@"@"])
     {
@@ -316,10 +458,11 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
 
     [self findIBANsIn:line found:found];
     [self findCardsIn:line found:found];
+    [self findTypedIn:line found:found];
     [self findPhonesIn:line found:found];
     NSMutableString* marked = text.mutableCopy;
     for (NSDictionary* part in found)
-        [self mark:[part[@"range"] rangeValue] kind:[part[@"kind"] integerValue] goesOn:NO inText:marked];
+        [self mark:[self rangeOf:[part[@"range"] rangeValue] places:places] kind:[part[@"kind"] integerValue] goesOn:NO inText:marked];
 
     return marked;
 }
@@ -436,6 +579,84 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
     return [[text substringToIndex:end] stringByAppendingString:hasEllipsis ? @"\u2026" : @""];
 }
 
+- (void)begin
+{
+    _typed = NSMutableArray.new;
+}
+
+- (void)noteTyped:(NSString *)value hint:(NSString *)hint
+{
+    Class own = CountlySessionReplaySensitiveTexts.class;
+    NSData* places = nil;
+    NSString* start = value.length > kCountlySRTypedLongest ? [value substringToIndex:kCountlySRTypedLongest] : value;
+    NSString* text = CountlySRKeeping([own textAsRead:start places:&places], CountlySRIsTyped).lowercaseString;
+    NSUInteger digits = CountlySRKeeping(text, CountlySRIsDigit).length;
+    NSUInteger signs = [text componentsSeparatedByString:@"+"].count - 1;
+    BOOL isNumber = digits >= kCountlySRTypedLeastDigits && digits + signs == text.length;
+    BOOL isCardStart = isNumber && [own text:text matches:@"cardStart"];
+    BOOL isPhone = [hint isEqualToString:UITextContentTypeTelephoneNumber];
+    NSUInteger at = [text rangeOfString:@"@"].location;
+    NSInteger kind = -1;
+    if ([hint isEqualToString:UITextContentTypeEmailAddress] || (at != NSNotFound && at > 0))
+        kind = CLYSRSensitiveKindEmail;
+    else if ([hint isEqualToString:UITextContentTypeCreditCardNumber] || (isCardStart && !isPhone))
+        kind = CLYSRSensitiveKindCard;
+    else if (isPhone || isNumber)
+        kind = CLYSRSensitiveKindPhone;
+    else if (digits >= kCountlySRTypedLeastDigits && CountlySRIBANLength(text.uppercaseString) && CountlySRIsDigit([text characterAtIndex:2]) && CountlySRIsDigit([text characterAtIndex:3]))
+        kind = CLYSRSensitiveKindIBAN;
+
+    // the first few characters say nothing yet, and are in many texts
+    if (kind >= 0 && text.length >= (kind == CLYSRSensitiveKindEmail ? kCountlySRTypedLeastEmail : kCountlySRTypedLeastDigits))
+        [_typed addObject:@{@"kind": @(kind), @"text": text}];
+}
+
+/// Marks what is a copy of what was typed in a text: whole, or as one of its parts ("1111").
+- (void)markTypedIn:(NSMutableString *)text
+{
+    Class own = CountlySessionReplaySensitiveTexts.class;
+    NSData* places = nil;
+    NSString* read = [own textAsRead:text places:&places];
+    NSMutableString* all = NSMutableString.new;
+    NSMutableArray<NSNumber *>* at = NSMutableArray.new;
+    for (NSUInteger index = 0; index < read.length; index++)
+    {
+        unichar c = [read characterAtIndex:index];
+        NSString* lower = CountlySRIsTyped(c) ? [NSString stringWithCharacters:&c length:1].lowercaseString : @"";
+        if (lower.length != 1)
+            continue;
+
+        [all appendString:lower];
+        [at addObject:@([own rangeOf:NSMakeRange(index, 1) places:places].location)];
+    }
+
+    NSCharacterSet* letters = NSCharacterSet.alphanumericCharacterSet;
+    BOOL isPart = all.length >= 4 && CountlySRKeeping(all, CountlySRIsDigit).length == all.length;
+    for (NSDictionary* one in _typed)
+    {
+        CLYSRSensitiveKind kind = [one[@"kind"] integerValue];
+        NSString* typed = one[@"text"];
+        if (isPart && kind != CLYSRSensitiveKindEmail && [typed containsString:all])
+        {
+            NSUInteger start = at.firstObject.unsignedIntegerValue;
+            [own mark:NSMakeRange(start, at.lastObject.unsignedIntegerValue + 1 - start) kind:kind goesOn:NO inText:text];
+            return;
+        }
+
+        NSRange found = [all rangeOfString:typed options:NSLiteralSearch];
+        while (found.location != NSNotFound)
+        {
+            NSUInteger start = at[found.location].unsignedIntegerValue;
+            NSUInteger end = at[NSMaxRange(found) - 1].unsignedIntegerValue + 1;
+            BOOL isInWord = (start > 0 && [letters characterIsMember:[text characterAtIndex:start - 1]]) || (end < text.length && [letters characterIsMember:[text characterAtIndex:end]]);
+            if (!isInWord)
+                [own mark:NSMakeRange(start, end - start) kind:kind goesOn:NO inText:text];
+
+            found = [all rangeOfString:typed options:NSLiteralSearch range:NSMakeRange(NSMaxRange(found), all.length - NSMaxRange(found))];
+        }
+    }
+}
+
 - (void)hideInScene:(NSMutableArray<NSArray *> *)scene longestText:(NSUInteger)longest showsEnd:(BOOL)showsEnd
 {
     NSMutableDictionary<NSString *, NSString *>* read = NSMutableDictionary.new;
@@ -455,6 +676,8 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
         [texts addObject:marked.mutableCopy];
     }];
     _known = read;
+    for (NSMutableString* text in _typed.count ? texts : @[])
+        [self markTypedIn:text];
 
     [self hideAcross:texts places:places scene:scene];
     [texts enumerateObjectsUsingBlock:^(NSMutableString* marked, NSUInteger index, BOOL* stop)
@@ -488,11 +711,13 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
     }
 
     NSMutableArray<NSDictionary *>* found = NSMutableArray.new;
-    [CountlySessionReplaySensitiveTexts findIBANsIn:all found:found];
-    [CountlySessionReplaySensitiveTexts findCardsIn:all found:found];
+    NSData* readPlaces = nil;
+    NSString* read = [CountlySessionReplaySensitiveTexts textAsRead:all places:&readPlaces];
+    [CountlySessionReplaySensitiveTexts findIBANsIn:read found:found];
+    [CountlySessionReplaySensitiveTexts findCardsIn:read found:found];
     for (NSDictionary* part in found)
     {
-        NSRange range = [part[@"range"] rangeValue];
+        NSRange range = [CountlySessionReplaySensitiveTexts rangeOf:[part[@"range"] rangeValue] places:readPlaces];
         NSMutableIndexSet* over = NSMutableIndexSet.new;
         for (NSUInteger index = 0; index < texts.count; index++)
         {
