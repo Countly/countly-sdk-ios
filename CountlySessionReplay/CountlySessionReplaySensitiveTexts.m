@@ -26,6 +26,10 @@ static const NSUInteger kCountlySRSensitiveNodeText = 8;
 static const NSUInteger kCountlySRSensitiveNodeFlags = 9;
 static const NSInteger kCountlySRSensitiveFlagMasked = 2;
 static const NSInteger kCountlySRSensitiveFlagFound = 4096;
+static const NSInteger kCountlySRSensitiveFlagPart = 8192;
+// a shorter text is a name or a number more often than not: no part of it shows
+static const NSUInteger kCountlySRPartLeastLength = 6;
+static const NSUInteger kCountlySRPartMostShown = 10;
 
 // the first character of a found text says its kind, the rest go on: characters no text holds, as many as it had
 static const unichar kCountlySRSensitiveFirst = 0xFDD0;
@@ -351,6 +355,57 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
     return [self labelledText:[self markedText:text] hasLabel:NULL];
 }
 
+/// A text of which only the start or the end shows: at most a third of it and ten characters, no digits, and nothing of a
+/// short one. What was found in it is still marked, and it is as long as it was.
++ (NSString *)partOfMarked:(NSString *)marked fromEnd:(BOOL)fromEnd
+{
+    static NSCharacterSet* spaces = nil;
+    static NSCharacterSet* numbers = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^
+    {
+        spaces = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+        numbers = NSCharacterSet.decimalDigitCharacterSet;
+    });
+
+    // (a character of two code units counts as one)
+    NSUInteger length = 0;
+    for (NSUInteger index = 0; index < marked.length; index++)
+    {
+        unichar c = [marked characterAtIndex:index];
+        length += [spaces characterIsMember:c] || CFStringIsSurrogateLowCharacter(c) ? 0 : 1;
+    }
+
+    NSUInteger shown = length < kCountlySRPartLeastLength ? 0 : MIN(kCountlySRPartMostShown, length / 3);
+    NSUInteger from = fromEnd ? length - shown : 0;
+    NSMutableString* text = NSMutableString.new;
+    NSUInteger at = 0;
+    for (NSUInteger index = 0; index < marked.length; index++)
+    {
+        unichar c = [marked characterAtIndex:index];
+        if ([spaces characterIsMember:c] || (c >= kCountlySRSensitiveFirst && c <= kCountlySRSensitiveRest))
+        {
+            [text appendFormat:@"%C", c];
+            at += [spaces characterIsMember:c] ? 0 : 1;
+            continue;
+        }
+
+        BOOL isPair = CFStringIsSurrogateHighCharacter(c) && index + 1 < marked.length;
+        NSString* character = [marked substringWithRange:NSMakeRange(index, isPair ? 2 : 1)];
+        BOOL isShown = at >= from && at < from + shown && ![numbers longCharacterIsMember:isPair ? CFStringGetLongCharacterForSurrogatePair(c, [marked characterAtIndex:index + 1]) : c];
+        [text appendString:isShown ? character : isPair ? @"**" : @"*"];
+        index += isPair ? 1 : 0;
+        at++;
+    }
+
+    return text;
+}
+
++ (NSString *)partOfText:(NSString *)text fromEnd:(BOOL)fromEnd
+{
+    return [self labelledText:[self partOfMarked:[self markedText:text] fromEnd:fromEnd] hasLabel:NULL];
+}
+
 /// A text that was cut, to its longest or with an ellipsis, without what can be the start of something sensitive.
 + (NSString *)withoutCutEnd:(NSString *)text longestText:(NSUInteger)longest
 {
@@ -381,7 +436,7 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
     return [[text substringToIndex:end] stringByAppendingString:hasEllipsis ? @"\u2026" : @""];
 }
 
-- (void)hideInScene:(NSMutableArray<NSArray *> *)scene longestText:(NSUInteger)longest
+- (void)hideInScene:(NSMutableArray<NSArray *> *)scene longestText:(NSUInteger)longest showsEnd:(BOOL)showsEnd
 {
     NSMutableDictionary<NSString *, NSString *>* read = NSMutableDictionary.new;
     NSMutableArray<NSNumber *>* places = NSMutableArray.new;
@@ -406,7 +461,9 @@ static NSString* CountlySRKeeping(NSString* text, BOOL (*passes)(unichar))
     {
         NSUInteger place = places[index].unsignedIntegerValue;
         BOOL hasLabel = NO;
-        NSString* text = [CountlySessionReplaySensitiveTexts labelledText:marked hasLabel:&hasLabel];
+        BOOL showsPart = ([scene[place][kCountlySRSensitiveNodeFlags] integerValue] & kCountlySRSensitiveFlagPart) != 0;
+        NSString* recorded = showsPart ? [CountlySessionReplaySensitiveTexts partOfMarked:marked fromEnd:showsEnd] : marked;
+        NSString* text = [CountlySessionReplaySensitiveTexts labelledText:recorded hasLabel:&hasLabel];
         if ([text isEqualToString:scene[place][kCountlySRSensitiveNodeText]])
             return;
 

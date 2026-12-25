@@ -21,6 +21,8 @@ typedef NS_ENUM(NSInteger, CLYSRHides)
     CLYSRHidesNothing = 0,
     /// What reads as an email, a card number, an IBAN or a phone number.
     CLYSRHidesSensitive,
+    /// Every text but for its start or its end.
+    CLYSRHidesPart,
     /// Every text.
     CLYSRHidesText,
     /// All of it: the screen is not recorded.
@@ -31,11 +33,11 @@ typedef NS_ENUM(NSInteger, CLYSRHides)
 /// Positions are relative to the parent node, and a scroll view keeps its own offset.
 @interface CountlySessionReplayRecorder : NSObject
 
-/// Replaces every visible text with same length placeholders.
-@property (nonatomic) BOOL maskAllText;
+/// What is hidden of the texts of every screen.
+@property (nonatomic) CLYSRHides hidesEverywhere;
 
-/// Hides what reads as an email, a card number, an IBAN or a phone number in the texts, and says only which it was.
-@property (nonatomic) BOOL maskSensitiveText;
+/// Where a part of a text shows, it is the end, not the start.
+@property (nonatomic) BOOL showsEnd;
 
 /// What the project hides on the screen shown now.
 @property (nonatomic) CLYSRHides hides;
@@ -43,8 +45,8 @@ typedef NS_ENUM(NSInteger, CLYSRHides)
 /// What is hidden of the texts of the screen shown now, by the project or for that screen.
 @property (nonatomic, readonly) CLYSRHides hidesOfTexts;
 
-/// Whether every text is masked but for what the app marked as shown. The rule of a screen allows no exception.
-@property (nonatomic, readonly) BOOL canShowMarked;
+/// The same of a text the app marked as shown: what is hidden everywhere no longer is, but for what is sensitive.
+@property (nonatomic, readonly) CLYSRHides hidesOfShownTexts;
 
 /// Time spent reading the screen since the last packed chunk, in milliseconds.
 @property (nonatomic, readonly) double captureMs;

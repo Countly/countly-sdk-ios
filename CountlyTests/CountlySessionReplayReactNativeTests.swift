@@ -106,7 +106,7 @@ final class CountlySessionReplayReactNativeTests: CountlySessionReplayTestCase {
         window.isHidden = false
         let recorder = CountlySessionReplayRecorder()
         recorder.windowsOverride = [window]
-        recorder.maskAllText = true
+        recorder.hidesEverywhere = .text
         let frame = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
 
         XCTAssertEqual(nodes(frame, kind: 1).count, 1)

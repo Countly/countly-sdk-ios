@@ -54,6 +54,8 @@ typedef NS_OPTIONS(NSInteger, CLYSRFlag)
     CLYSRFlagKeyboard = 32,
     /// The box stands for a whole screen the project does not record.
     CLYSRFlagHiddenScreen = 2048,
+    // only the start or the end of the text shows
+    CLYSRFlagPart = 8192,
 };
 
 static const NSUInteger kCountlySRMaxNodes = 1500;
@@ -290,8 +292,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSArray<NSValue *> *_visibleBlockRects;
     NSArray<CountlySessionReplayMarkerView *> *_blockMarkers;
     BOOL _hasMarkerNotLaidOut;
-    // whether every text is masked where the view being read is, by the settings or for the screen
-    BOOL _masksEveryText;
+    // what is hidden of the texts where the view being read is
+    CLYSRHides _hidesHere;
     // how much the views above the one being read scale it
     CGSize _scale;
     // the size of the node that holds the views being read, as it is and as the player gets it
@@ -587,13 +589,12 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
 
 - (CLYSRHides)hidesOfTexts
 {
-    CLYSRHides always = self.maskAllText ? CLYSRHidesText : self.maskSensitiveText ? CLYSRHidesSensitive : CLYSRHidesNothing;
-    return MAX(always, self.hides);
+    return MAX(self.hidesEverywhere, self.hides);
 }
 
-- (BOOL)canShowMarked
+- (CLYSRHides)hidesOfShownTexts
 {
-    return self.maskAllText && self.hides < CLYSRHidesText;
+    return MAX(MIN(self.hidesEverywhere, CLYSRHidesSensitive), self.hides);
 }
 
 - (NSArray *)captureFrame:(BOOL)keyframe timestamp:(long long)timestamp
@@ -609,8 +610,8 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     else
     {
         [self readWindowsInto:scene];
-        if (self.hidesOfTexts == CLYSRHidesSensitive || self.canShowMarked)
-            [_sensitiveTexts hideInScene:scene longestText:kCountlySRMaxText];
+        if (self.hidesOfTexts != CLYSRHidesNothing)
+            [_sensitiveTexts hideInScene:scene longestText:kCountlySRMaxText showsEnd:self.showsEnd];
 
         [self holdLooksOf:scene];
     }
@@ -1003,7 +1004,7 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     CGSize screen = [CountlySessionReplayRecorder screenSize];
     CGRect screenRect = CGRectMake(0, 0, screen.width, screen.height);
     [self collectMarkersInWindows:windows];
-    _masksEveryText = self.hidesOfTexts >= CLYSRHidesText;
+    _hidesHere = self.hidesOfTexts;
     _lowestWindow = nil;
     // the size of texts the person chose changes how high a line is
     _usualLine = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledValueForValue:kCountlySRUsualLine];
@@ -2582,12 +2583,12 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
 - (void)visit:(UIView *)view parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
 {
     NSUInteger first = scene.count;
-    BOOL masksAround = _masksEveryText;
-    if (_masksEveryText && self.canShowMarked && [self isMarkedAsShown:view])
-        _masksEveryText = NO;
+    CLYSRHides hidesAround = _hidesHere;
+    if (hidesAround != CLYSRHidesNothing && [self isMarkedAsShown:view])
+        _hidesHere = self.hidesOfShownTexts;
 
     [self readView:view parent:parentID offset:offset clip:clip masked:masked scene:scene];
-    _masksEveryText = masksAround;
+    _hidesHere = hidesAround;
     if (scene.count > first && (objc_getAssociatedObject(view, &kCountlySRMaskedKey) || objc_getAssociatedObject(view, &kCountlySRBlockedKey) || [self isLayerInMaskMarker:view.layer]))
         [self hideNodesOf:scene from:first];
 }
@@ -2632,7 +2633,9 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     CGFloat blur = [self blurOfLayer:view.layer];
     masked = masked || blur >= kCountlySRUnreadableBlur;
     // a marker masks only what overlaps it, so its effect is not passed on to the views inside
-    BOOL masksText = masked || _masksEveryText || markerEffect == CLYSRMarkerEffectMask;
+    BOOL masksText = masked || _hidesHere >= CLYSRHidesText || markerEffect == CLYSRMarkerEffectMask;
+    // only a part of the text will show
+    NSInteger partFlag = !masksText && _hidesHere == CLYSRHidesPart ? CLYSRFlagPart : 0;
 
     CLYSRKind kind = CLYSRKindSurface;
     NSInteger flags = 0;
@@ -2685,6 +2688,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
             text = [self cutText:marker.text];
             font = [self fontFittingText:text inSize:bounds.size];
             textColor = UIColor.labelColor;
+            flags |= partFlag;
             if (masksText)
             {
                 text = [self maskedText:text];
@@ -2772,6 +2776,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
             NSDictionary* look = [field.attributedPlaceholder attributesAtIndex:0 effectiveRange:NULL];
             textColor = look[NSForegroundColorAttributeName] ?: UIColor.placeholderTextColor;
             font = look[NSFontAttributeName] ?: font;
+            flags |= partFlag;
             if (masksText)
                 flags |= CLYSRFlagMasked;
         }
@@ -2818,6 +2823,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
                 place = filled;
 
             text = [self cutText:textView.text];
+            flags |= partFlag;
             if (masksText)
             {
                 text = [self maskedText:text];
@@ -2896,6 +2902,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
         lineHeight = font.lineHeight;
         place = [self placeOfTextIn:label font:font lineHeight:&lineHeight];
         text = [self cutText:label.text];
+        flags |= partFlag;
         if (masksText)
         {
             text = [self maskedText:text];
@@ -2948,6 +2955,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
             lineHeight = [self lineHeightOf:font paragraph:paragraph];
             place = [self placeOfParagraph:styled in:view drawnBy:drawing alignment:alignment lineHeight:lineHeight];
             text = [self cutText:[self wordsOfParagraph:styled font:font]];
+            flags |= partFlag;
             if (masksText)
             {
                 text = [self maskedText:text];
@@ -3204,7 +3212,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     {
         text = nil;
         font = nil;
-        flags &= ~CLYSRFlagMasked;
+        flags &= ~(CLYSRFlagMasked | CLYSRFlagPart);
     }
 
     // a text with no alignment of its own is on the side the screen starts on
@@ -3245,7 +3253,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
         BOOL scrolls = kind == CLYSRKindScroll;
         holderSize = scrolls ? CGSizeZero : CGSizeMake(nodeFrame.size.width * parentScale.width, nodeFrame.size.height * parentScale.height);
         holderPixels = scrolls ? CGSizeZero : nodeBox.size;
-        NSInteger boxFlags = hasContent ? flags & ~CLYSRFlagMasked : flags;
+        NSInteger boxFlags = hasContent ? flags & ~(CLYSRFlagMasked | CLYSRFlagPart) : flags;
         NSMutableArray* node = [NSMutableArray arrayWithObjects:
             @(nodeID), @(parentID), @(kind),
             @(nodeBox.origin.x), @(nodeBox.origin.y), @(nodeBox.size.width), @(nodeBox.size.height),

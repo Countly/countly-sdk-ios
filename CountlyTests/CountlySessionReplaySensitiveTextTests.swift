@@ -45,7 +45,7 @@ final class CountlySessionReplaySensitiveTextTests: CountlySessionReplayTestCase
 
     private func textsAfterHiding(_ nodes: [[Any]]) -> [String?] {
         let scene = NSMutableArray(array: nodes)
-        CountlySessionReplaySensitiveTexts().hide(inScene: scene, longestText: 300)
+        CountlySessionReplaySensitiveTexts().hide(inScene: scene, longestText: 300, showsEnd: false)
         return scene.map { ($0 as? [Any])?[8] as? String }
     }
 
@@ -187,7 +187,68 @@ final class CountlySessionReplaySensitiveTextTests: CountlySessionReplayTestCase
         XCTAssertFalse(read().contains("prices"))
     }
 
+    /// The same for texts of which only a part shows.
+    func test_theSharedExamplesOfParts() throws {
+        struct Example: Decodable { let text: String; let start: String; let end: String }
+        struct Examples: Decodable { let texts: [Example] }
+        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "partial-texts", withExtension: "json"))
+        let examples = try JSONDecoder().decode(Examples.self, from: Data(contentsOf: file)).texts
+        XCTAssertGreaterThan(examples.count, 10)
+        for example in examples {
+            XCTAssertEqual(CountlySessionReplaySensitiveTexts.part(ofText: example.text, fromEnd: false), example.start)
+            XCTAssertEqual(CountlySessionReplaySensitiveTexts.part(ofText: example.text, fromEnd: true), example.end)
+        }
+    }
+
+    /// Only the start or the end of the texts shows, but of what the app marked, what is typed and what a rule hides.
+    func test_aPartOfTheTexts_showsWhereTheProjectAsksForIt() throws {
+        let marks = CountlySessionReplay.sharedInstance()
+        let whole = label("Shown in whole", 180)
+        let masked = label("Private words", 210)
+        let typed = UITextField(frame: CGRect(x: 0, y: 240, width: 300, height: 30))
+        typed.text = "Typed words"
+        let empty = UITextField(frame: CGRect(x: 0, y: 270, width: 300, height: 30))
+        empty.placeholder = "Search the shop"
+        let pay = button("Continue to payment")
+        pay.frame.origin.y = 310
+        let given = CountlySessionReplayMarkerView(frame: CGRect(x: 0, y: 400, width: 300, height: 30))
+        given.mode = .text
+        given.text = "Given by the app"
+        [label("Your order is on its way", 60), label("Balance 98765", 90), label("Write to jane@example.com", 120), whole, masked, typed, empty, pay, given].forEach(window.addSubview)
+        marks.showView(whole)
+        marks.maskView(masked)
+        window.isHidden = false
+        window.layoutIfNeeded()
+
+        let study = studyAnswer(collectsInteractions: true)
+        let config = startRecording(["rec_mask": "partial", "rec_st": study])
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.clicks)
+        let recorder = try XCTUnwrap(replay.value(forKey: "recorder") as? CountlySessionReplayRecorder)
+        recorder.windowsOverride = [window]
+        let read = { "\(recorder.captureFrame(true, timestamp: 1) ?? [])" }
+        let shown = read()
+        for text in ["Your or*** ** ** *** ***", "Bala*** *****", "Write to [email]", "Shown in whole", "Sear** *** ****", "Conti*** ** *******", "Give* ** *** ***"] {
+            XCTAssertTrue(shown.contains(text), "\(text): \(shown)")
+        }
+        for text in ["98765", "jane", "Private", "Typed"] {
+            XCTAssertFalse(shown.contains(text), "\(text): \(shown)")
+        }
+        replay.recordTap(point: CGPoint(x: 50, y: 320), view: pay, timestamp: 1)
+        XCTAssertEqual(actionEvents().last?.segmentation?["txt"] as? String, "Conti*** ** *******")
+
+        applyBehaviorSettings(["rec_mask": "partial", "rec_part": "end", "rec_st": study], config: config)
+        let kept = ["buffer", "waiting", "currentChunk"].map { "\(replay.value(forKey: $0) ?? "")" }.joined()
+        XCTAssertFalse(kept.contains("Your or"), "what showed before is dropped")
+        XCTAssertTrue(kept.contains("**** ***** ** ** its way"))
+        recorder.hides = .text
+        let ruled = read()
+        XCTAssertFalse(ruled.contains("way") || ruled.contains("whole"), ruled)
+    }
+
     func test_whatTheSettingsAskFor() {
+        let partial = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "partial"], maskAllText: false, now: 0)
+        XCTAssertEqual(partial[kCountlySRSettingMaskTextPart] as? Bool, true)
+        XCTAssertEqual(partial[kCountlySRSettingMaskAllText] as? Bool, false)
         let sensitive = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "sensitive"], maskAllText: false, now: 0)
         XCTAssertEqual(sensitive[kCountlySRSettingMaskSensitiveText] as? Bool, true)
         XCTAssertEqual(sensitive[kCountlySRSettingMaskAllText] as? Bool, false)

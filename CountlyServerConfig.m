@@ -163,6 +163,7 @@ NSString *const kRSessionReplayTriggerNonfatalCrash = @"rec_tcn";
 NSString *const kRSessionReplayTriggerEvents = @"rec_te";
 NSString *const kRSessionReplayTriggerViews = @"rec_tv";
 NSString *const kRSessionReplayMask = @"rec_mask";
+NSString *const kRSessionReplayShownPart = @"rec_part";
 NSString *const kRSessionReplayHiddenScreens = @"rec_scr";
 NSString *const kRSessionReplayStudy = @"rec_st";
 
@@ -771,6 +772,7 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         kRSessionReplayTriggerEvents: NSArray.class,
         kRSessionReplayTriggerViews: NSArray.class,
         kRSessionReplayMask: NSString.class,
+        kRSessionReplayShownPart: NSString.class,
         kRSessionReplayHiddenScreens: NSArray.class,
         kRSessionReplayStudy: NSDictionary.class,
     };

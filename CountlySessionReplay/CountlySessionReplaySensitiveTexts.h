@@ -18,9 +18,13 @@ NS_ASSUME_NONNULL_BEGIN
 /// A text that is on its own, with the kind of what was found in it in its place, such as "[email]".
 + (NSString *)textHidingSensitiveIn:(NSString *)text;
 
+/// A text that is on its own, of which only the start or the end shows, with what is sensitive in it as its kind.
++ (NSString *)partOfText:(NSString *)text fromEnd:(BOOL)fromEnd;
+
 /// Hides what is sensitive in the texts of a screen's nodes, also a number in several texts, as a card number in four
-/// boxes. A text of the longest length a node keeps was cut there, and can end in the start of a number.
-- (void)hideInScene:(NSMutableArray<NSArray *> *)scene longestText:(NSUInteger)longest;
+/// boxes. A text of the longest length a node keeps was cut there, and can end in the start of a number. Of a text of which
+/// only a part may show, the rest is hidden too.
+- (void)hideInScene:(NSMutableArray<NSArray *> *)scene longestText:(NSUInteger)longest showsEnd:(BOOL)showsEnd;
 
 @end
 

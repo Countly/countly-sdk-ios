@@ -189,7 +189,7 @@ final class CountlySessionReplayRecorderTests: CountlySessionReplayTestCase {
         let screen = CountlySessionReplayTestScreen.make()
         let recorder = CountlySessionReplayRecorder()
         recorder.windowsOverride = [screen.window]
-        recorder.maskAllText = true
+        recorder.hidesEverywhere = .text
 
         let frame = try XCTUnwrap(recorder.captureFrame(true, timestamp: 1000))
         let texts = nodes(frame, kind: 1).compactMap { $0[8] as? String }

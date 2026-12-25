@@ -62,7 +62,7 @@ final class CountlySessionReplayTextMarkerTests: CountlySessionReplayTestCase {
         XCTAssertNil(node(frame, id: recorder.nodeID(forObject: blocked).intValue), "a block hides the text")
         XCTAssertEqual(node(frame, id: recorder.nodeID(forObject: open).intValue)?[8] as? String, "Running Shoes")
 
-        recorder.maskAllText = true
+        recorder.hidesEverywhere = .text
         let strict = try XCTUnwrap(recorder.captureFrame(true, timestamp: 2000))
         XCTAssertEqual(node(strict, id: recorder.nodeID(forObject: open).intValue)?[8] as? String, "******* *****")
     }

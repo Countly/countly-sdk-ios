@@ -25,6 +25,8 @@ NSString* const kCountlySRSettingEvents = @"events";
 NSString* const kCountlySRSettingViews = @"views";
 NSString* const kCountlySRSettingMaskAllText = @"maskAllText";
 NSString* const kCountlySRSettingMaskSensitiveText = @"maskSensitiveText";
+NSString* const kCountlySRSettingMaskTextPart = @"maskTextPart";
+NSString* const kCountlySRSettingShowsEnd = @"showsEnd";
 // the screens the project hides more of: [{v: a name with * for anything, m: what is hidden}]
 NSString* const kCountlySRSettingHiddenScreens = @"hiddenScreens";
 NSString* const kCountlySRSettingStudy = @"study";
@@ -265,7 +267,7 @@ static NSString* CountlySRToday(void)
 /// does not know counts as all.
 + (NSArray<NSDictionary *> *)hiddenScreensOf:(id)value
 {
-    NSDictionary* levels = @{@"sensitive": @(CLYSRHidesSensitive), @"text": @(CLYSRHidesText)};
+    NSDictionary* levels = @{@"sensitive": @(CLYSRHidesSensitive), @"partial": @(CLYSRHidesPart), @"text": @(CLYSRHidesText)};
     NSMutableArray<NSDictionary *>* rules = NSMutableArray.new;
     for (NSDictionary* rule in [value isKindOfClass:NSArray.class] ? value : @[])
     {
@@ -333,6 +335,8 @@ static NSString* CountlySRToday(void)
         kCountlySRSettingViews: @[],
         kCountlySRSettingMaskAllText: @(maskAllText),
         kCountlySRSettingMaskSensitiveText: @([behaviorSettings[@"rec_mask"] isEqual:@"sensitive"]),
+        kCountlySRSettingMaskTextPart: @([behaviorSettings[@"rec_mask"] isEqual:@"partial"]),
+        kCountlySRSettingShowsEnd: @([behaviorSettings[@"rec_part"] isEqual:@"end"]),
         kCountlySRSettingHiddenScreens: [self hiddenScreensOf:behaviorSettings[@"rec_scr"]],
     }.mutableCopy;
 
@@ -361,7 +365,7 @@ static NSString* CountlySRToday(void)
 
     // a masking level this version does not know may ask to mask every text, as "strict" does
     NSString* maskLevel = behaviorSettings[@"rec_mask"];
-    if ([maskLevel isKindOfClass:NSString.class] && ![@[@"inputs", @"none", @"sensitive"] containsObject:maskLevel])
+    if ([maskLevel isKindOfClass:NSString.class] && ![@[@"inputs", @"none", @"sensitive", @"partial"] containsObject:maskLevel])
         settings[kCountlySRSettingMaskAllText] = @YES;
 
     NSDictionary* study = behaviorSettings[@"rec_st"];
@@ -532,7 +536,7 @@ static NSString* CountlySRToday(void)
 - (NSString *)recordedViewName
 {
     CLYSRHides hides = [self hidesOfTexts];
-    if (hides < CLYSRHidesText)
+    if (hides < CLYSRHidesPart)
         return hides == CLYSRHidesSensitive ? [CountlySessionReplaySensitiveTexts textHidingSensitiveIn:[self currentViewName]] : [self currentViewName];
 
     // views tracked automatically are named after their titles
@@ -544,10 +548,34 @@ static NSString* CountlySRToday(void)
     return top ? NSStringFromClass(top.class) : @"";
 }
 
+/// What settings hide of the texts of every screen.
++ (CLYSRHides)hidesEverywhereOf:(NSDictionary *)settings
+{
+    if ([settings[kCountlySRSettingMaskAllText] boolValue])
+        return CLYSRHidesText;
+
+    if ([settings[kCountlySRSettingMaskTextPart] boolValue])
+        return CLYSRHidesPart;
+
+    return [settings[kCountlySRSettingMaskSensitiveText] boolValue] ? CLYSRHidesSensitive : CLYSRHidesNothing;
+}
+
+/// Whether settings show a part of the texts, on some screen at least.
++ (BOOL)showsParts:(NSDictionary *)settings
+{
+    for (NSDictionary* rule in settings[kCountlySRSettingHiddenScreens])
+    {
+        if ([rule[@"m"] integerValue] == CLYSRHidesPart)
+            return YES;
+    }
+
+    return [settings[kCountlySRSettingMaskTextPart] boolValue];
+}
+
 /// What is hidden of the texts of the screen shown now.
 - (CLYSRHides)hidesOfTexts
 {
-    return [_settings[kCountlySRSettingMaskAllText] boolValue] ? CLYSRHidesText : MAX(_recorder.hidesOfTexts, [_settings[kCountlySRSettingMaskSensitiveText] boolValue] ? CLYSRHidesSensitive : CLYSRHidesNothing);
+    return MAX(_recorder.hidesOfTexts, [CountlySessionReplayInternal hidesEverywhereOf:_settings]);
 }
 
 /// What the project hides on the screen shown now. More is hidden at once, less only a moment later, as the screen left
@@ -728,19 +756,16 @@ static NSString* CountlySRToday(void)
         [self startCapture];
     }
 
-    BOOL maskAllText = [_settings[kCountlySRSettingMaskAllText] boolValue];
-    BOOL maskSensitiveText = [_settings[kCountlySRSettingMaskSensitiveText] boolValue];
-    BOOL hidesSensitiveNow = maskSensitiveText && !_recorder.maskSensitiveText && !_recorder.maskAllText;
-    _recorder.maskSensitiveText = maskSensitiveText;
-    if (maskAllText && !_recorder.maskAllText)
-        [self dropFramesWithUnmaskedText];
-    else if (hidesSensitiveNow)
-        [self dropFramesRead];
-    else if (![CountlySessionReplayInternal rules:_hiddenScreensUsed hideAsMuchAs:_settings[kCountlySRSettingHiddenScreens]])
+    CLYSRHides hidesEverywhere = [CountlySessionReplayInternal hidesEverywhereOf:_settings];
+    BOOL showsEnd = [_settings[kCountlySRSettingShowsEnd] boolValue];
+    BOOL showsOther = _recorder.hidesEverywhere < CLYSRHidesText && showsEnd != _recorder.showsEnd && [CountlySessionReplayInternal showsParts:_settings];
+    BOOL hidesMore = hidesEverywhere > _recorder.hidesEverywhere || showsOther;
+    _recorder.hidesEverywhere = hidesEverywhere;
+    _recorder.showsEnd = showsEnd;
+    if (hidesMore || ![CountlySessionReplayInternal rules:_hiddenScreensUsed hideAsMuchAs:_settings[kCountlySRSettingHiddenScreens]])
         [self dropFramesRead];
 
     _hiddenScreensUsed = _settings[kCountlySRSettingHiddenScreens];
-    _recorder.maskAllText = maskAllText;
     if (!_isBufferWanted)
         [_buffer removeAllObjects];
 
@@ -784,8 +809,8 @@ static NSString* CountlySRToday(void)
     _isEnding = NO;
     _generation++;
     _recorder = CountlySessionReplayRecorder.new;
-    _recorder.maskAllText = [_settings[kCountlySRSettingMaskAllText] boolValue];
-    _recorder.maskSensitiveText = [_settings[kCountlySRSettingMaskSensitiveText] boolValue];
+    _recorder.hidesEverywhere = [CountlySessionReplayInternal hidesEverywhereOf:_settings];
+    _recorder.showsEnd = [_settings[kCountlySRSettingShowsEnd] boolValue];
     _hiddenScreensUsed = _settings[kCountlySRSettingHiddenScreens];
     _hidesLessSince = 0;
     _lastActivity = CountlySRNow();
@@ -802,20 +827,12 @@ static NSString* CountlySRToday(void)
     [NSRunLoop.mainRunLoop addTimer:_sealTimer forMode:NSRunLoopCommonModes];
 }
 
-/// Masks every text from now on and drops the frames read before, which show it: the kept chunks, the chunks of the
-/// open triggered recordings and the current chunk, which starts again with a masked keyframe.
-- (void)dropFramesWithUnmaskedText
-{
-    CLY_LOG_D(@"%s every text is masked from now on, the frames read before are dropped, keptChunkCount: [%lu], openRecordingCount: [%lu]", __FUNCTION__, (unsigned long)_buffer.count, (unsigned long)_triggeredRecordings.count);
-
-    _recorder.maskAllText = YES;
-    [self dropFramesRead];
-}
-
 /// Drops every frame read so far: the kept chunks, the chunks of the open triggered recordings and the current chunk,
 /// which starts again with a keyframe.
 - (void)dropFramesRead
 {
+    CLY_LOG_D(@"%s more is hidden from now on, the frames read before are dropped, keptChunkCount: [%lu], openRecordingCount: [%lu]", __FUNCTION__, (unsigned long)_buffer.count, (unsigned long)_triggeredRecordings.count);
+
     [_waiting removeAllObjects];
     [_buffer removeAllObjects];
     for (NSMutableDictionary* recording in _triggeredRecordings)
@@ -1549,9 +1566,8 @@ static NSString* CountlySRToday(void)
 - (NSString *)labelOfView:(UIView *)view
 {
     // a label read from a view that holds other views, such as its accessibility label, can carry their text
-    CLYSRHides hides = [self hidesOfTexts];
-    BOOL isShown = hides < CLYSRHidesText || (_recorder.canShowMarked && [CountlySessionReplayRecorder isViewShown:view]);
-    if (!isShown || [CountlySessionReplayRecorder isViewMasked:view] || [CountlySessionReplayRecorder holdsHiddenText:view] || [_recorder isViewUnderMarker:view])
+    CLYSRHides hides = _recorder && [CountlySessionReplayRecorder isViewShown:view] ? _recorder.hidesOfShownTexts : [self hidesOfTexts];
+    if (hides >= CLYSRHidesText || [CountlySessionReplayRecorder isViewMasked:view] || [CountlySessionReplayRecorder holdsHiddenText:view] || [_recorder isViewUnderMarker:view])
         return nil;
 
     NSString* label = nil;
@@ -1561,10 +1577,13 @@ static NSString* CountlySRToday(void)
     if (!label.length)
         label = view.accessibilityLabel;
 
-    if (label.length && hides != CLYSRHidesNothing)
+    if (label.length && hides == CLYSRHidesSensitive)
         label = [CountlySessionReplaySensitiveTexts textHidingSensitiveIn:label];
 
     label = [[label componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].firstObject stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    if (label.length && hides == CLYSRHidesPart)
+        label = [CountlySessionReplaySensitiveTexts partOfText:label fromEnd:_recorder.showsEnd];
+
     if (!label.length)
         return nil;
 
