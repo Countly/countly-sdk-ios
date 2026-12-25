@@ -68,6 +68,11 @@ static const NSUInteger kCountlySRSecretMaskLength = 8;
 static const NSInteger kCountlySRPressedSize = 200;
 static const double kCountlySRPressedScale = 0.25;
 static const double kCountlySRPressedShift = 4;
+// a code that is typed has this many characters, and a field nobody sees is this small or see-through
+static const NSUInteger kCountlySRLeastCode = 4;
+static const NSUInteger kCountlySRLongestCode = 12;
+static const CGFloat kCountlySRUnseenSize = 2;
+static const CGFloat kCountlySRUnseenAlpha = 0.05;
 // where a node's opacity is in its style
 static const NSUInteger kCountlySRStyleOpacity = 8;
 // views this far outside the visible area are still read, so a scroll does not uncover blanks between two reads
@@ -322,6 +327,11 @@ static NSString* CountlySRShadow(CALayer *layer)
     Class _paragraphClass;
     // the nodes of the scene being read that are in something masked or blocked
     NSMutableSet<NSNumber *> *_hiddenNodes;
+    NSSet<NSNumber *> *_hiddenNodesBefore;
+    // the fields that were typed in: one nobody sees, or one for a one-time code, can have what it holds shown in cells
+    NSHashTable<UITextField *> *_typedFields;
+    // the views of the app's own that were typed in
+    NSHashTable<UIView *> *_typedViews;
 }
 
 - (instancetype)init
@@ -348,12 +358,16 @@ static NSString* CountlySRShadow(CALayer *layer)
         _mediaLayerClasses = [self existingClasses:@[@"CAMetalLayer", @"CAEAGLLayer", @"AVPlayerLayer", @"AVCaptureVideoPreviewLayer", @"AVSampleBufferDisplayLayer"]];
         _visibleCharacters = [NSRegularExpression regularExpressionWithPattern:@"\\S" options:0 error:nil];
         _hiddenNodes = NSMutableSet.new;
+        _typedFields = NSHashTable.weakObjectsHashTable;
+        _typedViews = NSHashTable.weakObjectsHashTable;
         _keyboardKey = NSObject.new;
         _hiddenScreenKey = NSObject.new;
         _sensitiveTexts = CountlySessionReplaySensitiveTexts.new;
         _keyboardFrame = CGRectZero;
 
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyboardWillChangeFrame:) name:UIKeyboardWillChangeFrameNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(textDidChange:) name:UITextFieldTextDidChangeNotification object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(textDidChange:) name:UITextFieldTextDidBeginEditingNotification object:nil];
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(keyboardDidHide:) name:UIKeyboardDidHideNotification object:nil];
     }
 
@@ -607,7 +621,8 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     CFTimeInterval started = CACurrentMediaTime();
 
     NSMutableArray<NSArray *>* scene = NSMutableArray.new;
-    [_hiddenNodes removeAllObjects];
+    _hiddenNodesBefore = _hiddenNodes;
+    _hiddenNodes = NSMutableSet.new;
     if (self.hides == CLYSRHidesAll)
     {
         [scene addObject:[self hiddenScreenNode]];
@@ -616,6 +631,7 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     {
         [_sensitiveTexts begin];
         [self readWindowsInto:scene];
+        [self hideCodeCellsIn:scene];
         if (self.hidesOfTexts != CLYSRHidesNothing)
             [_sensitiveTexts hideInScene:scene longestText:kCountlySRMaxText showsEnd:self.showsEnd];
 
@@ -739,6 +755,71 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     return @[@(timestamp), @1, @(lround(screen.width)), @(lround(screen.height)), @[[self hiddenScreenNode]], @[]];
 }
 
+- (void)textDidChange:(NSNotification *)notification
+{
+    if ([notification.object isKindOfClass:UITextField.class])
+        [_typedFields addObject:notification.object];
+}
+
+/// Whether nobody sees a field: the app shows what is typed in it another way.
++ (BOOL)isFieldUnseen:(UITextField *)field
+{
+    if (MIN(field.bounds.size.width, field.bounds.size.height) <= kCountlySRUnseenSize || (field.textColor && CGColorGetAlpha(field.textColor.CGColor) < kCountlySRUnseenAlpha))
+        return YES;
+
+    for (UIView* view = field; view; view = view.superview)
+    {
+        if (view.isHidden || view.alpha < kCountlySRUnseenAlpha)
+            return YES;
+    }
+
+    return NO;
+}
+
+/// Hides the cells an app shows a typed code in, a character in each. Every text of a single character is hidden, not only
+/// the code's own, as which of them is hidden would tell.
+- (void)hideCodeCellsIn:(NSMutableArray<NSArray *> *)scene
+{
+    NSMutableSet<NSString *>* codes = NSMutableSet.new;
+    for (UITextField* field in _typedFields)
+    {
+        NSUInteger length = field.text.length;
+        BOOL isCode = [field.textContentType isEqualToString:UITextContentTypeOneTimeCode];
+        if (length && length <= kCountlySRLongestCode && field.window && (isCode || [CountlySessionReplayRecorder isFieldUnseen:field]))
+            [codes addObject:field.text];
+    }
+
+    NSCharacterSet* spaces = NSCharacterSet.whitespaceAndNewlineCharacterSet;
+    for (NSUInteger index = 0; codes.count && index < scene.count; index++)
+    {
+        NSArray* node = scene[index];
+        NSInteger flags = [node[9] integerValue];
+        if (node[8] == NSNull.null || (flags & CLYSRFlagMasked))
+            continue;
+
+        NSString* text = [node[8] stringByTrimmingCharactersInSet:spaces];
+        BOOL isCharacter = text.length == 1 && [NSCharacterSet.alphanumericCharacterSet characterIsMember:[text characterAtIndex:0]];
+        NSString* plain = [[text componentsSeparatedByCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@" -"]] componentsJoinedByString:@""];
+        if (!isCharacter && !(plain.length >= kCountlySRLeastCode && [codes containsObject:plain]))
+            continue;
+
+        NSMutableArray* masked = node.mutableCopy;
+        masked[8] = [self maskedText:node[8]];
+        masked[9] = @((flags & ~CLYSRFlagPart) | CLYSRFlagMasked);
+        scene[index] = masked.copy;
+    }
+}
+
+/// Whether a view of the app's own was typed in, and so shows what is typed as its texts. A SwiftUI screen takes keys too,
+/// for all that is in it.
+- (BOOL)isTypedIn:(UIView *)view
+{
+    if (view.isFirstResponder && [view conformsToProtocol:@protocol(UIKeyInput)] && ![view isKindOfClass:UITextField.class] && ![view isKindOfClass:UITextView.class] && ![self isHostingView:view])
+        [_typedViews addObject:view];
+
+    return _typedViews.count && [_typedViews containsObject:view];
+}
+
 /// Keeps the look of what is masked or blocked as it was first recorded: a key that looks pressed tells what is entered.
 /// Its texts, and where it is, still follow the screen.
 - (void)holdLooksOf:(NSMutableArray<NSArray *> *)scene
@@ -746,29 +827,138 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     if (!_hiddenNodes.count || !_lastScene)
         return;
 
-    NSMutableSet<NSNumber *>* parents = NSMutableSet.new;
+    NSMutableDictionary<NSNumber *, NSArray *>* current = [NSMutableDictionary dictionaryWithCapacity:scene.count];
+    NSMutableArray<NSArray *>* stayed = NSMutableArray.new;
+    NSMutableArray<NSArray *>* fresh = NSMutableArray.new;
     for (NSArray* node in scene)
-        [parents addObject:node[kCountlySRNodeParent]];
+    {
+        current[node[kCountlySRNodeID]] = node;
+        if ([_hiddenNodes containsObject:node[kCountlySRNodeID]])
+            [_lastScene[node[kCountlySRNodeID]] ? stayed : fresh addObject:node];
+    }
+
+    NSMutableDictionary<NSNumber *, NSNumber *>* renamed = NSMutableDictionary.new;
+    NSMutableSet<NSNumber *>* dropped = NSMutableSet.new;
+    if (stayed.count && fresh.count)
+        [self findPressesIn:fresh over:stayed current:current renamed:renamed dropped:dropped];
 
     for (NSUInteger index = scene.count; index-- > 0;)
     {
         NSArray* node = scene[index];
-        NSNumber* nodeID = node[kCountlySRNodeID];
-        if (![_hiddenNodes containsObject:nodeID])
-            continue;
-
-        NSArray* before = _lastScene[nodeID];
-        if (before)
+        if ([dropped containsObject:node[kCountlySRNodeID]])
         {
-            scene[index] = [self node:node withLookOf:before];
+            [scene removeObjectAtIndex:index];
             continue;
         }
 
-        // a box that comes up in a button that was there is how it shows a press
-        NSArray* button = _lastScene[node[kCountlySRNodeParent]];
-        if (button && [button[2] integerValue] == CLYSRKindButton && [node[2] integerValue] == CLYSRKindSurface && node[8] == NSNull.null && ![parents containsObject:nodeID])
-            [scene removeObjectAtIndex:index];
+        if (renamed.count || dropped.count)
+            node = [self node:node withParentKeptIn:current renamed:renamed dropped:dropped];
+
+        NSArray* before = [_hiddenNodes containsObject:node[kCountlySRNodeID]] ? _lastScene[node[kCountlySRNodeID]] : nil;
+        scene[index] = before ? [self node:node withLookOf:before] : node;
     }
+}
+
+/// Finds, among what is new in something hidden, the views made again for their other look, in the place of ones that are
+/// gone, and what comes up over something small that was there, which is how that shows a press: a box, or the letter of a
+/// key drawn large.
+- (void)findPressesIn:(NSArray<NSArray *> *)fresh over:(NSArray<NSArray *> *)stayed current:(NSDictionary<NSNumber *, NSArray *> *)current
+              renamed:(NSMutableDictionary<NSNumber *, NSNumber *> *)renamed dropped:(NSMutableSet<NSNumber *> *)dropped
+{
+    NSMutableArray<NSValue *>* boxes = NSMutableArray.new;
+    for (NSArray* node in stayed)
+        [boxes addObject:[NSValue valueWithCGRect:[self boxOfNode:_lastScene[node[kCountlySRNodeID]] in:_lastScene]]];
+
+    NSMutableArray<NSNumber *>* gone = NSMutableArray.new;
+    // (many new ones are another screen)
+    for (NSNumber* nodeID in fresh.count <= stayed.count ? _hiddenNodesBefore : NSSet.new)
+    {
+        if (_lastScene[nodeID] && !current[nodeID])
+            [gone addObject:nodeID];
+    }
+
+    for (NSArray* node in fresh)
+    {
+        CGRect box = [self boxOfNode:node in:current];
+        for (NSNumber* nodeID in gone)
+        {
+            NSArray* before = _lastScene[nodeID];
+            CGRect boxBefore = [self boxOfNode:before in:_lastScene];
+            if ((node[8] == NSNull.null) != (before[8] == NSNull.null) || ![CountlySessionReplayRecorder isBox:box pressedFrom:boxBefore])
+                continue;
+
+            renamed[node[kCountlySRNodeID]] = nodeID;
+            [_hiddenNodes addObject:nodeID];
+            [boxes addObject:[NSValue valueWithCGRect:boxBefore]];
+            [gone removeObject:nodeID];
+            break;
+        }
+    }
+
+    for (NSArray* node in fresh)
+    {
+        NSString* text = node[8] == NSNull.null ? nil : [node[8] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        BOOL isMark = text ? text.length == 1 : [node[2] integerValue] == CLYSRKindSurface;
+        CGRect box = [self boxOfNode:node in:current];
+        if (!isMark || renamed[node[kCountlySRNodeID]] || MIN(box.size.width, box.size.height) > kCountlySRPressedSize)
+            continue;
+
+        for (NSValue* value in boxes)
+        {
+            // over something as small as a key, or as a row of a list, by half of the smaller one or more
+            CGRect other = value.CGRectValue;
+            CGRect both = CGRectIntersection(box, other);
+            CGFloat area = CGRectIsNull(both) ? 0 : both.size.width * both.size.height;
+            if (MIN(other.size.width, other.size.height) <= kCountlySRPressedSize && area > 0 && area * 2 >= MIN(box.size.width * box.size.height, other.size.width * other.size.height))
+            {
+                [dropped addObject:node[kCountlySRNodeID]];
+                break;
+            }
+        }
+    }
+}
+
+/// A node under the nearest node that is recorded, in its place there, and with the ID it had.
+- (NSArray *)node:(NSArray *)read withParentKeptIn:(NSDictionary<NSNumber *, NSArray *> *)current renamed:(NSDictionary<NSNumber *, NSNumber *> *)renamed dropped:(NSSet<NSNumber *> *)dropped
+{
+    NSMutableArray* node = read.mutableCopy;
+    NSNumber* parent = read[kCountlySRNodeParent];
+    while ([dropped containsObject:parent])
+    {
+        NSArray* around = current[parent];
+        for (NSUInteger place = 3; place < 5; place++)
+            node[place] = @([node[place] integerValue] + [around[place] integerValue]);
+
+        parent = around[kCountlySRNodeParent];
+    }
+
+    node[kCountlySRNodeID] = renamed[read[kCountlySRNodeID]] ?: read[kCountlySRNodeID];
+    node[kCountlySRNodeParent] = renamed[parent] ?: parent;
+    return node.copy;
+}
+
+/// Where a node is on the screen, but for how far it is scrolled.
+- (CGRect)boxOfNode:(NSArray *)node in:(NSDictionary<NSNumber *, NSArray *> *)nodes
+{
+    CGRect box = CGRectMake(0, 0, [node[5] doubleValue], [node[6] doubleValue]);
+    for (NSArray* at = node; at; at = nodes[at[kCountlySRNodeParent]])
+        box = CGRectOffset(box, [at[3] doubleValue], [at[4] doubleValue]);
+
+    return box;
+}
+
+/// Whether a box changed no more than that of one that is pressed.
++ (BOOL)isBox:(CGRect)box pressedFrom:(CGRect)before
+{
+    CGFloat sizes[] = { box.size.width, box.size.height }, sizesBefore[] = { before.size.width, before.size.height };
+    CGFloat shifts[] = { CGRectGetMidX(box) - CGRectGetMidX(before), CGRectGetMidY(box) - CGRectGetMidY(before) };
+    for (NSUInteger axis = 0; axis < 2; axis++)
+    {
+        if (MAX(sizes[axis], sizesBefore[axis]) > kCountlySRPressedSize || fabs(sizes[axis] - sizesBefore[axis]) > sizesBefore[axis] * kCountlySRPressedScale || fabs(shifts[axis]) > kCountlySRPressedShift)
+            return NO;
+    }
+
+    return YES;
 }
 
 /// A node with the kind, the style and the checked state it had, and with its box when that only changed as one that is
@@ -791,14 +981,9 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
         style[kCountlySRStyleOpacity] = opacity;
     held[7] = style;
 
-    BOOL isPressed = [node[8] isEqual:before[8]];
-    for (NSUInteger axis = 0; axis < 2; axis++)
-    {
-        double size = [node[5 + axis] doubleValue], sizeBefore = [before[5 + axis] doubleValue];
-        double shift = [node[3 + axis] doubleValue] + size / 2 - [before[3 + axis] doubleValue] - sizeBefore / 2;
-        isPressed = isPressed && MAX(size, sizeBefore) <= kCountlySRPressedSize && fabs(size - sizeBefore) <= sizeBefore * kCountlySRPressedScale && fabs(shift) <= kCountlySRPressedShift;
-    }
-
+    CGRect box = CGRectMake([node[3] doubleValue], [node[4] doubleValue], [node[5] doubleValue], [node[6] doubleValue]);
+    CGRect boxBefore = CGRectMake([before[3] doubleValue], [before[4] doubleValue], [before[5] doubleValue], [before[6] doubleValue]);
+    BOOL isPressed = [node[8] isEqual:before[8]] && [CountlySessionReplayRecorder isBox:box pressedFrom:boxBefore];
     for (NSUInteger place = 3; isPressed && place < 7; place++)
         held[place] = before[place];
 
@@ -2637,7 +2822,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     UITraitCollection* traits = view.traitCollection;
     masked = masked || _hasMarkerNotLaidOut || objc_getAssociatedObject(view, &kCountlySRMaskedKey) != nil;
     CGFloat blur = [self blurOfLayer:view.layer];
-    masked = masked || blur >= kCountlySRUnreadableBlur;
+    masked = masked || blur >= kCountlySRUnreadableBlur || [self isTypedIn:view];
     // a marker masks only what overlaps it, so its effect is not passed on to the views inside
     BOOL masksText = masked || _hidesHere >= CLYSRHidesText || markerEffect == CLYSRMarkerEffectMask;
     // only a part of the text will show
