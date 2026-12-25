@@ -127,22 +127,6 @@
       "av" : "<masked>",
       "device_id" : "parity-device-001",
       "dow" : "<masked>",
-      "hour" : "<masked>",
-      "method" : "sc",
-      "sdk_name" : "objc-native-ios",
-      "sdk_version" : "<masked>",
-      "t" : "0",
-      "timestamp" : "<masked>",
-      "tz" : "<masked>"
-    },
-    "path" : "/o/sdk"
-  },
-  {
-    "params" : {
-      "app_key" : "parity-app-key",
-      "av" : "<masked>",
-      "device_id" : "parity-device-001",
-      "dow" : "<masked>",
       "hc" : {
         "bom" : "<masked>",
         "cbom" : "<masked>",
@@ -164,5 +148,21 @@
       "tz" : "<masked>"
     },
     "path" : "/i"
+  },
+  {
+    "params" : {
+      "app_key" : "parity-app-key",
+      "av" : "<masked>",
+      "device_id" : "parity-device-001",
+      "dow" : "<masked>",
+      "hour" : "<masked>",
+      "method" : "sc",
+      "sdk_name" : "objc-native-ios",
+      "sdk_version" : "<masked>",
+      "t" : "0",
+      "timestamp" : "<masked>",
+      "tz" : "<masked>"
+    },
+    "path" : "/o/sdk"
   }
 ]

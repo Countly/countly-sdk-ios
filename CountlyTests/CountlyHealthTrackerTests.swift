@@ -1010,7 +1010,8 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
         XCTAssertEqual(counted(tracker).usage["sessions"]?["update:a"], 1)
     }
 
-    /// The health check request carries the app version as every other request does, the one of the custom metrics when there is one.
+    /// The health check request carries the app version as every other request does, the one of the custom metrics when
+    /// there is one.
     func testHealthCheckRequestCarriesTheAppVersion() {
         let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
         let config = createBaseConfig()
