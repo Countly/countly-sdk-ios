@@ -1,6 +1,23 @@
 ## XX.XX.XX
 * ! Minor breaking change ! SDK behavior settings can now lift a consent requirement set with "requiresConsent", also while the SDK is running. Previously they could only turn the requirement on. The value given at start applies whenever the settings do not say whether consent is required, so leave the consent setting out of them when the app's own requirement has to hold.
 * ! Minor breaking change ! User properties saved while consent is required and not given for "users" are now discarded. Previously they were kept until the consent was given. The SDK also saves them on its own, such as before it records an event and when the app goes to the background, so set them after the consent is given. Properties given in the configuration are still sent when the configuration also gives the consent.
+* Added Session Replay as a separate library, "CountlySessionReplay" in the Swift package and the "Countly/SessionReplay" subspec, released with the SDK under the same tags. An app that does not add it carries none of its code. (Experimental!)
+  * It records what the app's screens show as boxes, colors and text, never as pictures of the screen, together with touches, and sends a recording for a Behaviour study or when a trigger set in the SDK behavior settings fires.
+  * Typed text is never recorded, and a secure text field, a password or a code, is recorded with the same number of placeholders whatever its length.
+  * Turn it on with "enableWithConfig:" of "CountlySessionReplay", before or after the SDK starts, and control it with "start", "stop", "sendRecordingWithReason:", "maskView:" and "blockView:".
+  * Record the texts of a view where every text is masked with "showView:". Typed text, masked and blocked views and the screens the SDK behavior settings name stay hidden, and an email, a card number, an IBAN or a phone number is recorded only as what it is.
+  * Touches on the keyboard, and those that start on a masked or blocked view, are not recorded.
+  * What is masked keeps the look it was first recorded with, so that a key of a masked keypad does not tell that it is pressed. Its texts, as placeholders, and its place still follow the screen.
+  * On the screens the SDK behavior settings name, every text is hidden, or nothing is recorded but an empty box.
+  * When the SDK behavior settings ask for it, for the app or for a screen, an email, a card number, an IBAN or a phone number in the texts of the screen, or in the label of a tapped control, is recorded only as what it is, such as "[email]". Other personal data, such as names, is not found.
+  * When the SDK behavior settings ask for it, for the app or for a screen, only the start or the end of a text is recorded: at most a third of it and ten characters, no digits, and nothing of a text under six characters.
+  * Recordings are sent with the parameter tampering protection checksum when "secretSalt" is set.
+  * React Native screens built with its new architecture are recorded with their texts and borders.
+  * SwiftUI screens are recorded as their layout: where texts, pictures, shapes and canvases are, and the colors of shapes and backgrounds, never what a text says unless the app gives it with "countlyText(_:)". This also holds on iOS 26 and later, where SwiftUI draws without views.
+* Added the "CountlySessionReplaySwiftUI" library with the "countlyMask()", "countlyBlock()" and "countlyText(_:)" view modifiers, and "CountlySessionReplayMarkerView", an invisible view that masks or blocks the part of the screen it covers, or records there a text the app gives. (Experimental!)
+* Added the "CLYConsentSessionReplay" consent. Session Replay records only after it is given, also when consents are not required. The consent state sent to the server now includes "session_replay".
+* Added the "CLYConsentClicks" consent. The taps a Behaviour study records need it on top of "CLYConsentSessionReplay", and the consent state sent to the server includes it.
+* Added the "rsid" parameter to the requests created while the screen is recorded.
 
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable: "true" on the iPhone Duo and "false" on other iPhones and iPads. Its key "CLYMetricKeyHasHinge" can be given in "customMetrics" to override it.
 

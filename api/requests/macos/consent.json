@@ -6,6 +6,7 @@
       "consent" : {
         "apm" : false,
         "attribution" : false,
+        "clicks" : false,
         "content" : false,
         "crashes" : false,
         "events" : false,
@@ -14,6 +15,7 @@
         "metrics" : false,
         "push" : false,
         "remote-config" : false,
+        "session_replay" : false,
         "sessions" : false,
         "users" : false,
         "views" : false
@@ -54,6 +56,7 @@
       "consent" : {
         "apm" : false,
         "attribution" : false,
+        "clicks" : false,
         "content" : false,
         "crashes" : false,
         "events" : true,
@@ -62,6 +65,7 @@
         "metrics" : false,
         "push" : false,
         "remote-config" : false,
+        "session_replay" : false,
         "sessions" : true,
         "users" : false,
         "views" : false
@@ -143,6 +147,7 @@
       "consent" : {
         "apm" : false,
         "attribution" : false,
+        "clicks" : false,
         "content" : false,
         "crashes" : false,
         "events" : false,
@@ -151,6 +156,7 @@
         "metrics" : false,
         "push" : false,
         "remote-config" : false,
+        "session_replay" : false,
         "sessions" : true,
         "users" : false,
         "views" : false

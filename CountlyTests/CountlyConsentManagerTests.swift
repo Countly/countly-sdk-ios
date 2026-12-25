@@ -31,6 +31,22 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
      * 3. Location is properly handled with empty value
      * 4. After giveAllConsent call, consent request sent as all given
      */
+    func test_clicksConsent_isAFeatureOfItsOwn() {
+        let config = TestUtils.createBaseConfig()
+        config.requiresConsent = true
+        config.consents = [CLYConsent.clicks]
+        Countly.sharedInstance().start(with: config)
+
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().consentForClicks)
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForEvents, "clicks gives no other feature")
+        let consentRequest = (TestUtils.getCurrentRQ() ?? []).first { $0.contains("consent=") } ?? ""
+        let sent = TestUtils.parseQueryString(consentRequest)["consent"] as? [String: Int]
+        XCTAssertEqual(sent?["clicks"], 1)
+
+        Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.clicks)
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForClicks)
+    }
+
     func test_giveAllConsents() {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = true
@@ -52,7 +68,9 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
             "sessions": 0,
             "attribution": 0,
             "views": 0,
-            "metrics": 0
+            "metrics": 0,
+            "clicks": 0,
+            "session_replay": 0
         ]
 
         TestUtils.validateRequest(["consent": consents], 0)
@@ -397,6 +415,38 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(true), to: config)
         XCTAssertEqual([[], ["crashes", "events"], []], queuedConsentStates(), "the next user has given no consent")
         XCTAssertFalse(CountlyConsentManager.sharedInstance().hasAnyConsent())
+    }
+
+    /**
+     * <pre>
+     * A lifted requirement gives session replay no consent, and the next user gets neither its consent nor the
+     * clicks one.
+     *
+     * 1- Start with built in behavior settings that require consent, then lift the requirement
+     * 2- Verify session replay has no consent
+     * 3- Require consent again, give both, lift the requirement and change the device ID without merge
+     * 4- Require consent again and verify neither is given
+     * </pre>
+     */
+    func test_consentRequirementLifted_neverGivesSessionReplayItsConsent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        config.sdkBehaviorSettings = ServerConfigBuilder().consentRequired(true).build()
+        startWithFailingRequests(config)
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForSessionReplay)
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(true), to: config)
+        Countly.sharedInstance().giveConsent(forFeatures: [CLYConsent.sessionReplay, CLYConsent.clicks])
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().consentForSessionReplay, "a given consent stays")
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(true), to: config)
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForSessionReplay)
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForClicks)
     }
 
     /**

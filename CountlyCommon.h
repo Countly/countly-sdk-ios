@@ -30,6 +30,7 @@
 #import "Resettable.h"
 #import "CountlyCrashData.h"
 #import "CountlyContentBuilderInternal.h"
+#import "CountlySessionReplayHooks.h"
 #import "CountlyExperimentalConfig.h"
 #import "CountlyHealthTracker.h"
 #import "CountlyConnectionTest.h"

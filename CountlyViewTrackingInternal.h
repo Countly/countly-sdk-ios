@@ -6,6 +6,8 @@
 
 #import <Foundation/Foundation.h>
 
+@class UIViewController;
+
 extern NSString* const kCountlyReservedEventView;
 
 extern NSString* const kCountlyCurrentView;
@@ -24,6 +26,11 @@ extern NSString* const kCountlyVTKeyName;
 
 @property (nonatomic) BOOL isManualViewRestartActive;
 
+/// The name the app gave the screen last, also when it is not recorded as a view, and how many it has given. It stays on
+/// the device: Session Replay hides screens by it.
+@property (nonatomic, readonly) NSString* namedScreen;
+@property (nonatomic, readonly) NSUInteger namedScreenCount;
+
 + (instancetype)sharedInstance;
 
 // Automatic view tracking is only implemented for iOS and tvOS, so the guard must not include
@@ -32,6 +39,8 @@ extern NSString* const kCountlyVTKeyName;
 - (void)startAutoViewTracking;
 - (void)stopAutoViewTracking;
 @property (nonatomic) BOOL isAutoViewTrackingActive;
+/// The name automatic view tracking gives a view controller.
+- (NSString *)titleForViewController:(UIViewController *)viewController;
 #endif
 
 - (void)setGlobalViewSegmentation:(NSDictionary *)segmentation;

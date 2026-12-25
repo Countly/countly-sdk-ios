@@ -27,6 +27,7 @@ NSString* const kCountlyIsCustomDeviceIDKey = @"kCountlyIsCustomDeviceIDKey";
 NSString* const kCountlyRemoteConfigKey = @"kCountlyRemoteConfigKey";
 NSString* const kCountlyServerConfigPersistencyKey = @"kCountlyServerConfigPersistencyKey";
 NSString* const kCountlyContentTriggerGapsPersistencyKey = @"kCountlyContentTriggerGapsPersistencyKey";
+NSString* const kCountlySessionReplayDayPersistencyKey = @"kCountlySessionReplayDayPersistencyKey";
 NSString* const kCountlyPLCrashCaptureSuppressedSinceKey = @"kCountlyPLCrashCaptureSuppressedSinceKey";
 
 
@@ -458,6 +459,7 @@ static dispatch_once_t onceToken;
         [self flushQueue];
         [self saveToFile];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:kCountlyContentTriggerGapsPersistencyKey];
+        [NSUserDefaults.standardUserDefaults removeObjectForKey:kCountlySessionReplayDayPersistencyKey];
     }
     else
     {
@@ -801,6 +803,17 @@ static dispatch_once_t onceToken;
 - (void)storeContentTriggerGaps:(NSDictionary *)gaps
 {
     [NSUserDefaults.standardUserDefaults setObject:gaps forKey:kCountlyContentTriggerGapsPersistencyKey];
+}
+
+- (NSDictionary *)retrieveSessionReplayDay
+{
+    NSDictionary* day = [NSUserDefaults.standardUserDefaults objectForKey:kCountlySessionReplayDayPersistencyKey];
+    return [day isKindOfClass:NSDictionary.class] ? day : NSDictionary.new;
+}
+
+- (void)storeSessionReplayDay:(NSDictionary *)day
+{
+    [NSUserDefaults.standardUserDefaults setObject:day forKey:kCountlySessionReplayDayPersistencyKey];
 }
 
 - (NSDictionary *)retrieveHealthCheckTrackerState

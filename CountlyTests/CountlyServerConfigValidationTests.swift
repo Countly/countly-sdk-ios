@@ -622,7 +622,9 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         countly.start(with: cfg)
         XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent,
                        "a stored 'cr' false lifts the developer's requirement")
-        XCTAssertEqual([], TestUtils.getCurrentRQ()?.filter { $0.contains("consent=") }, "no consent state is sent")
+        let consents = TestUtils.getCurrentRQ()?.filter { $0.contains("consent=") } ?? []
+        XCTAssertEqual(consents.count, 1, "only session replay needs its consent while none is required")
+        XCTAssertTrue(consents.first?.contains("&consent=%7B%22session_replay%22%3Atrue%7D&") == true)
         release.signal()
 
         TestUtils.waitUntil("the developer's requirement to return") {
@@ -630,8 +632,11 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         }
         XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
                       "without 'cr' the developer's requirement applies again")
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().consentForSessionReplay,
+                      "session replay keeps its consent, which it needs also while none is required")
+        Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.sessionReplay)
         XCTAssertFalse(CountlyConsentManager.sharedInstance().hasAnyConsent(),
-                       "consents given in the configuration while none was required are not remembered")
+                       "other consents given in the configuration while none was required are not remembered")
 
         countly.halt(true)
         setStoredServerConfig(makeServerConfig([
