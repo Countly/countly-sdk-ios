@@ -114,8 +114,8 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
     }
 
     /// Queues a small chunk of one recording.
-    func addChunk(_ uploader: CountlySessionReplayUploader, sequence: Int) {
-        uploader.addChunk(Data([1, 2, 3]), deviceID: "device", recordingID: "r1", stream: "s1", sequence: sequence,
+    func addChunk(_ uploader: CountlySessionReplayUploader, sequence: Int, deviceID: String = "device") {
+        uploader.addChunk(Data([1, 2, 3]), deviceID: deviceID, recordingID: "r1", stream: "s1", sequence: sequence,
                           isFinal: false, chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"])
     }
 
@@ -134,7 +134,7 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
     }
 
     /// Starts the SDK as an app does, with every request answered by a stub that reports it to the given handler.
-    func startWithStubbedServer(consents: [CLYConsent], onRequest: @escaping (URLRequest) -> Void) {
+    func startWithStubbedServer(consents: [CLYConsent], salt: String? = nil, onRequest: @escaping (URLRequest) -> Void) {
         MockURLProtocol.requestHandler = { request in
             onRequest(request)
             let url = request.url ?? URL(fileURLWithPath: "/")
@@ -144,6 +144,9 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = false
         config.consents = consents
+        if let salt = salt {
+            config.secretSalt = salt
+        }
         let sessionConfig = URLSessionConfiguration.default
         sessionConfig.protocolClasses = [MockURLProtocol.self]
         config.urlSessionConfiguration = sessionConfig

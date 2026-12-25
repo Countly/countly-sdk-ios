@@ -65,5 +65,33 @@ final class CountlySessionReplayLifecycleTests: CountlySessionReplayTestCase {
         uploader.stopRemovingChunks(false)
         XCTAssertTrue(TestUtils.waitUntil("the chunk the server took is deleted") { chunkFiles(directory).isEmpty })
     }
+
+    /// The query string of the first chunk an uploader sends for a device whose ID needs escaping.
+    private func sentQuery(salt: String?) throws -> String {
+        var query: String?
+        let arrived = DispatchSemaphore(value: 0)
+        startWithStubbedServer(consents: [CLYConsent.sessionReplay], salt: salt) { request in
+            guard self.isChunkUpload(request), query == nil else { return }
+            query = request.url?.absoluteString.components(separatedBy: "?").last
+            arrived.signal()
+        }
+        let uploader = CountlySessionReplayUploader(directory: nil)
+        defer { uploader.stopRemovingChunks(true) }
+        addChunk(uploader, sequence: 0, deviceID: "o'neil & sön")
+        XCTAssertEqual(arrived.wait(timeout: .now() + 5), .success, "the chunk is sent")
+        return try XCTUnwrap(query)
+    }
+
+    func test_uploader_signsAChunkWithTheSalt() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let parts = try sentQuery(salt: "secret").components(separatedBy: "&checksum256=")
+        XCTAssertEqual(parts.count, 2, "one checksum, after every other field")
+        XCTAssertEqual(parts.last, ((parts[0] + "secret") as NSString).cly_SHA256())
+    }
+
+    func test_uploader_withoutASaltAddsNoChecksum() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        XCTAssertFalse(try sentQuery(salt: nil).contains("checksum256"))
+    }
 }
 #endif

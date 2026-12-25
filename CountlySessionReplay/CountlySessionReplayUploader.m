@@ -316,6 +316,7 @@ static const NSTimeInterval kCountlySRRetryMax = 3600;
         job[kCountlySRJobSequence], [job[kCountlySRJobFinal] boolValue] ? 1 : 0,
         job[kCountlySRJobChunkStart], job[kCountlySRJobChunkEnd],
         (long long)(NSDate.date.timeIntervalSince1970 * 1000)];
+    query = [connection appendChecksum:query];
 
     NSURL* URL = [NSURL URLWithString:[NSString stringWithFormat:@"%@%@?%@", connection.host, kCountlySREndpointChunk, query]];
     if (!URL)
