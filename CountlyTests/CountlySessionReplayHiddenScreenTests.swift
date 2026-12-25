@@ -102,6 +102,53 @@ final class CountlySessionReplayHiddenScreenTests: CountlySessionReplayTestCase 
         XCTAssertFalse(recorded().contains("12500"))
     }
 
+    func test_rulesNameScreens_asTheServerAndThePlayerReadThem() throws {
+        let url = try XCTUnwrap(Bundle(for: type(of: self)).url(forResource: "screen-names", withExtension: "json"))
+        let file = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let screens = try XCTUnwrap(file["screens"] as? [[String: Any]])
+        XCTAssertFalse(screens.isEmpty)
+        for screen in screens {
+            let pattern = try XCTUnwrap(screen["pattern"] as? String)
+            let name = try XCTUnwrap(screen["name"] as? String)
+            XCTAssertEqual(CountlySessionReplayInternal.isScreenNamed(name, inPattern: pattern), screen["holds"] as? Bool, "\(pattern) and \(name)")
+        }
+    }
+
+    func test_aScreenThatIsNotRecorded_staysHiddenUnderASheetWithANameOfItsOwn() throws {
+        let card = UIViewController()
+        let sheet = UIViewController()
+        sheet.modalPresentationStyle = .overFullScreen
+        window.rootViewController = card
+        window.makeKeyAndVisible()
+        _ = try start("Card 4242", on: "Pin", rules: rules)
+        wait(0.4)
+        XCTAssertFalse(recorded().contains("4242"))
+
+        // named a moment before it comes up
+        name("Terms")
+        wait(0.4)
+        card.present(sheet, animated: false)
+        wait(1.5)
+        XCTAssertFalse(recorded().contains("4242"), "the sheet's name is not the name of what is under it")
+
+        sheet.dismiss(animated: false)
+        wait(1.5)
+        XCTAssertFalse(recorded().contains("4242"), "no new name is given when the sheet goes")
+
+        name("Home")
+        label.text = "Welcome home"
+        wait(1.5)
+        XCTAssertTrue(recorded().contains("Welcome home"))
+    }
+
+    func test_aName_hidesItsScreenWithoutTheConsentForViews() throws {
+        _ = try start("Card 4242", on: "Home", rules: rules)
+        Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.viewTracking)
+        name("Pin")
+        wait(0.4)
+        XCTAssertFalse(recorded().contains("4242"))
+    }
+
     func test_whatIsNoRule_isLeftOut_andAScreenWithoutANameHidesItsTexts() {
         let sent: [Any] = [5, [:], ["v": 7], ["v": ""], ["v": "Home"]]
         let read = CountlySessionReplayInternal.hiddenScreens(of: sent) ?? []

@@ -520,6 +520,11 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     return windows;
 }
 
+- (NSArray<UIWindow *> *)windows
+{
+    return self.windowsOverride ?: [CountlySessionReplayRecorder appWindows];
+}
+
 + (BOOL)isScreenWaitingForLayout
 {
     return [self isLayoutPendingInViews:[self appWindows]];
@@ -992,7 +997,7 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
 /// Reads the windows of the active scenes, the lowest first, and then the keyboard into a scene.
 - (void)readWindowsInto:(NSMutableArray<NSArray *> *)scene
 {
-    NSMutableArray<UIWindow *>* windows = (self.windowsOverride ?: [CountlySessionReplayRecorder appWindows]).mutableCopy;
+    NSMutableArray<UIWindow *>* windows = self.windows.mutableCopy;
     [windows sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(UIWindow* first, UIWindow* second)
     {
         if (first.windowLevel == second.windowLevel)

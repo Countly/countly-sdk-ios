@@ -45,6 +45,9 @@ typedef NS_ENUM(NSInteger, CLYSRHides)
 /// What is hidden of the texts of the screen shown now, by the project or for that screen.
 @property (nonatomic, readonly) CLYSRHides hidesOfTexts;
 
+/// The windows read.
+@property (nonatomic, readonly) NSArray<UIWindow *> *windows;
+
 /// The same of a text the app marked as shown: what is hidden everywhere no longer is, but for what is sensitive.
 @property (nonatomic, readonly) CLYSRHides hidesOfShownTexts;
 

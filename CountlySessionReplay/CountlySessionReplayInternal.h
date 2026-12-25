@@ -57,6 +57,9 @@ extern NSString* const kCountlySRSettingStudy;
 + (BOOL)eventWithKey:(NSString *)key segmentation:(nullable NSDictionary *)segmentation matchesRule:(id)rule;
 /// Whether a name matches a study scope pattern, where an asterisk stands for any text.
 + (BOOL)name:(NSString *)name matchesScopePattern:(NSString *)pattern;
+
+/// Whether a rule of the server's hidden screens names a screen. The server, the player and each SDK read them the same way.
++ (BOOL)isScreenNamed:(NSString *)name inPattern:(NSString *)pattern;
 /// A random ID: the prefix followed by 24 hexadecimal digits, for streams and recordings.
 + (NSString *)randomIDWithPrefix:(NSString *)prefix;
 @end

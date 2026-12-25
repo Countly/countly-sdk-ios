@@ -117,6 +117,13 @@ static NSString* CountlySRToday(void)
     CGSize _lastScreenSize;
     // since when the screen shown hides less than the one before, whose rule holds a moment longer; 0 when it does not
     long long _hidesLessSince;
+    // the name the app gave each view controller; the last one it gave: how many it had given, when, to which view
+    // controller, and the name that one had
+    NSMapTable<UIViewController *, NSString *> *_screenNames;
+    NSUInteger _namedScreenCount;
+    long long _namedAt;
+    __weak UIViewController *_namedController;
+    NSString *_nameBefore;
     // the rules the frames read so far follow
     NSArray<NSDictionary *> *_hiddenScreensUsed;
     // what waits a moment before it is sent, in case it shows a screen that turns out to be hidden: its chunks and how to send them
@@ -157,6 +164,7 @@ static NSString* CountlySRToday(void)
         _triggeredRecordings = NSMutableArray.new;
         _recentTaps = NSMutableArray.new;
         _waiting = NSMutableArray.new;
+        _screenNames = [NSMapTable weakToStrongObjectsMapTable];
         _stream = [CountlySessionReplayInternal randomIDWithPrefix:@"s"];
     }
 
@@ -186,15 +194,73 @@ static NSString* CountlySRToday(void)
     return (double)hash / 4294967296.0;
 }
 
+/// "*" stands for anything. Read part by part: many "*" make a regular expression slow.
 + (BOOL)name:(NSString *)name matchesScopePattern:(NSString *)pattern
 {
     NSArray<NSString *>* parts = [pattern componentsSeparatedByString:@"*"];
-    NSMutableArray<NSString *>* escaped = [NSMutableArray arrayWithCapacity:parts.count];
-    for (NSString* part in parts)
-        [escaped addObject:[NSRegularExpression escapedPatternForString:part]];
+    if (parts.count == 1)
+        return [name isEqualToString:pattern];
 
-    NSString* expression = [NSString stringWithFormat:@"^%@$", [escaped componentsJoinedByString:@".*"]];
-    return [name rangeOfString:expression options:NSRegularExpressionSearch].location != NSNotFound;
+    NSUInteger at = 0;
+    for (NSUInteger index = 0; index < parts.count - 1; index++)
+    {
+        NSString* part = parts[index];
+        if (!part.length)
+            continue;
+
+        NSStringCompareOptions options = NSLiteralSearch | (index ? 0 : NSAnchoredSearch);
+        NSRange found = [name rangeOfString:part options:options range:NSMakeRange(at, name.length - at)];
+        if (found.location == NSNotFound)
+            return NO;
+
+        at = NSMaxRange(found);
+    }
+
+    NSString* last = parts.lastObject;
+    return name.length >= at + last.length && [[name substringFromIndex:name.length - last.length] isEqualToString:last];
+}
+
+/// A path or a pattern without what says nothing of the screen: how it is encoded, and a "/" at its end.
++ (NSString *)plainPath:(NSString *)path
+{
+    NSString* plain = path.stringByRemovingPercentEncoding ?: path;
+    return plain.length > 1 && [plain hasSuffix:@"/"] ? [plain substringToIndex:plain.length - 1] : plain;
+}
+
+/// What a screen can be called in a rule. An address: its path, and what follows its "#", also as the path it often is
+/// ("/app#/pin"). Any other name: also without the module of its class ("MyApp.CardViewController").
++ (NSArray<NSString *> *)namesOfScreen:(NSString *)name
+{
+    if (![name hasPrefix:@"/"])
+        return @[name, [name componentsSeparatedByString:@"."].lastObject];
+
+    NSRange hash = [name rangeOfString:@"#"];
+    if (hash.location == NSNotFound)
+        return @[[self plainPath:name]];
+
+    NSString* path = [self plainPath:[name substringToIndex:hash.location]];
+    NSString* route = [name substringFromIndex:NSMaxRange(hash)];
+    route = [self plainPath:[route hasPrefix:@"!"] ? [route substringFromIndex:1] : route];
+    if (!route.length)
+        return @[path];
+
+    NSArray<NSString *>* names = @[path, [@"#" stringByAppendingString:route], [NSString stringWithFormat:@"%@#%@", path, route]];
+    return [route hasPrefix:@"/"] ? [names arrayByAddingObject:route] : names;
+}
+
++ (BOOL)isScreenNamed:(NSString *)name inPattern:(NSString *)pattern
+{
+    NSRange origin = [pattern rangeOfString:@"^https?://[^/]+(?=/)" options:NSRegularExpressionSearch | NSCaseInsensitiveSearch];
+    NSString* plain = [self plainPath:origin.location == NSNotFound ? pattern : [pattern substringFromIndex:NSMaxRange(origin)]];
+    NSString* root = [plain hasSuffix:@"/*"] ? [plain substringToIndex:plain.length - 2] : nil;
+    for (NSString* one in [self namesOfScreen:name])
+    {
+        // "/checkout/*" is also "/checkout"
+        if ([self name:one matchesScopePattern:plain] || [one isEqualToString:root])
+            return YES;
+    }
+
+    return NO;
 }
 
 /// Whether a segmentation value meets a trigger condition: a plain value to equal, or operators ($eq, $ne, $lt, $lte, $gt, $gte) that all have to hold.
@@ -295,7 +361,7 @@ static NSString* CountlySRToday(void)
 
         for (NSString* name in names)
         {
-            if ([self name:name matchesScopePattern:rule[@"v"]])
+            if ([rule[@"m"] integerValue] > most && [self isScreenNamed:name inPattern:rule[@"v"]])
                 most = MAX(most, [rule[@"m"] integerValue]);
         }
     }
@@ -591,6 +657,88 @@ static NSString* CountlySRToday(void)
     return MAX(_recorder.hidesOfTexts, [CountlySessionReplayInternal hidesEverywhereOf:_settings]);
 }
 
+/// Adds a view controller and those in it, or presented over it, that are on the screen.
++ (void)addControllersShownIn:(UIViewController *)controller to:(NSMutableArray<UIViewController *> *)shown
+{
+    if (!controller || [shown containsObject:controller])
+        return;
+
+    UIView* view = controller.viewIfLoaded;
+    if (view.window && !view.isHidden)
+        [shown addObject:controller];
+
+    for (UIViewController* child in controller.childViewControllers)
+        [self addControllersShownIn:child to:shown];
+
+    [self addControllersShownIn:controller.presentedViewController to:shown];
+}
+
+/// The name the app gave goes to the view controller on top, which keeps it for as long as it is there: what comes up over
+/// a screen can have a name of its own.
+- (void)followNamedScreen:(UIViewController *)top at:(long long)now
+{
+    CountlyViewTrackingInternal* views = CountlyViewTrackingInternal.sharedInstance;
+    BOOL isNew = views.namedScreenCount != _namedScreenCount;
+    if (!isNew && (!top || top == _namedController || now - _namedAt >= kCountlySRScreenChangeMs || [_screenNames objectForKey:top]))
+        return;
+
+    if (isNew)
+    {
+        _namedScreenCount = views.namedScreenCount;
+        _namedAt = now;
+    }
+    else if (_namedController)
+    {
+        // it was named a moment before it came up: the one below it has the name it had
+        if (_nameBefore)
+            [_screenNames setObject:_nameBefore forKey:_namedController];
+        else
+            [_screenNames removeObjectForKey:_namedController];
+    }
+
+    _namedController = top;
+    _nameBefore = top ? [_screenNames objectForKey:top] : nil;
+    if (top && views.namedScreen.length)
+        [_screenNames setObject:views.namedScreen forKey:top];
+}
+
+/// The names of what is on the screen: for each view controller the one the app gave it, its title and its class name.
+- (NSArray<NSString *> *)namesShownAt:(long long)now
+{
+    CountlyViewTrackingInternal* views = CountlyViewTrackingInternal.sharedInstance;
+    UIViewController* top = CountlyCommon.sharedInstance.topViewController;
+    [self followNamedScreen:top at:now];
+
+    NSMutableArray<UIViewController *>* shown = NSMutableArray.new;
+    if (top)
+        [shown addObject:top];
+
+    for (UIWindow* window in _recorder.windows)
+    {
+        if (!window.isHidden)
+            [CountlySessionReplayInternal addControllersShownIn:window.rootViewController to:shown];
+    }
+
+    NSMutableOrderedSet<NSString *>* names = NSMutableOrderedSet.new;
+    if (!top && views.namedScreen.length)
+        [names addObject:views.namedScreen];
+
+    for (UIViewController* controller in shown)
+    {
+        NSString* given = [_screenNames objectForKey:controller];
+        if (given)
+            [names addObject:given];
+
+        NSString* title = [views titleForViewController:controller];
+        if (title.length)
+            [names addObject:title];
+
+        [names addObject:NSStringFromClass(controller.class)];
+    }
+
+    return names.array;
+}
+
 /// What the project hides on the screen shown now. More is hidden at once, less only a moment later, as the screen left
 /// behind can still be there.
 - (CLYSRHides)hidesNow:(long long)now
@@ -599,17 +747,7 @@ static NSString* CountlySRToday(void)
     if (!rules.count && _recorder.hides == CLYSRHidesNothing)
         return CLYSRHidesNothing;
 
-    // a view tracked by its title can be named by its class too, which is what a recording calls it once it is hidden
-    NSMutableArray<NSString *>* names = NSMutableArray.new;
-    NSString* name = [self currentViewName];
-    if (name.length)
-        [names addObject:name];
-
-    UIViewController* top = CountlyCommon.sharedInstance.topViewController;
-    if (top)
-        [names addObject:NSStringFromClass(top.class)];
-
-    CLYSRHides hides = [CountlySessionReplayInternal rules:rules hideOnScreenNamed:names];
+    CLYSRHides hides = [CountlySessionReplayInternal rules:rules hideOnScreenNamed:[self namesShownAt:now]];
     if (hides >= _recorder.hides || (_hidesLessSince && now - _hidesLessSince >= kCountlySRScreenChangeMs))
     {
         _hidesLessSince = 0;

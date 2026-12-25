@@ -556,6 +556,9 @@ static dispatch_once_t onceToken;
         return nil;
     }
 
+    _namedScreen = viewName.copy;
+    _namedScreenCount++;
+
     if (!CountlyConsentManager.sharedInstance.consentForViewTracking)
     {
         CLY_LOG_V(@"%s no consent for views, start view will be ignored, name: [%@]", __FUNCTION__, viewName);
