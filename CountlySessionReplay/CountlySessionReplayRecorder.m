@@ -72,6 +72,7 @@ static const double kCountlySRPressedShift = 4;
 static const NSUInteger kCountlySRLeastCode = 4;
 static const NSUInteger kCountlySRLongestCode = 12;
 static const CGFloat kCountlySRUnseenSize = 2;
+static const long long kCountlySRMenuOpensMs = 1000;
 static const CGFloat kCountlySRUnseenAlpha = 0.05;
 // where a node's opacity is in its style
 static const NSUInteger kCountlySRStyleOpacity = 8;
@@ -330,6 +331,9 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSSet<NSNumber *> *_hiddenNodesBefore;
     // the fields that were typed in: one nobody sees, or one for a one-time code, can have what it holds shown in cells
     NSHashTable<UITextField *> *_typedFields;
+    // the views right in a window that were seen, and those of them that are menus of something hidden
+    NSHashTable<UIView *> *_overlays;
+    NSHashTable<UIView *> *_menusOfHidden;
     // the views of the app's own that were typed in
     NSHashTable<UIView *> *_typedViews;
 }
@@ -360,6 +364,8 @@ static NSString* CountlySRShadow(CALayer *layer)
         _hiddenNodes = NSMutableSet.new;
         _typedFields = NSHashTable.weakObjectsHashTable;
         _typedViews = NSHashTable.weakObjectsHashTable;
+        _overlays = NSHashTable.weakObjectsHashTable;
+        _menusOfHidden = NSHashTable.weakObjectsHashTable;
         _keyboardKey = NSObject.new;
         _hiddenScreenKey = NSObject.new;
         _sensitiveTexts = CountlySessionReplaySensitiveTexts.new;
@@ -808,6 +814,41 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
         masked[9] = @((flags & ~CLYSRFlagPart) | CLYSRFlagMasked);
         scene[index] = masked.copy;
     }
+}
+
+/// What shows of a view that shows one page at a time: the pages beside it are ones the user has not seen, and what is a
+/// little outside the clip is read too.
++ (CGRect)clip:(CGRect)clip ofPagesIn:(UIView *)view
+{
+    if (![view isKindOfClass:UIScrollView.class] || !((UIScrollView *)view).isPagingEnabled)
+        return clip;
+
+    CGSize content = ((UIScrollView *)view).contentSize;
+    CGFloat band = kCountlySRCullBand + 1;
+    CGFloat across = content.width > view.bounds.size.width && clip.size.width > band * 2 ? band : 0;
+    CGFloat down = content.height > view.bounds.size.height && clip.size.height > band * 2 ? band : 0;
+    return CGRectInset(clip, across, down);
+}
+
+/// Whether a view is a menu or a popover that came up over the window right after a touch on something hidden.
+- (BOOL)isMenuOfHidden:(UIView *)view
+{
+    if (![view.superview isKindOfClass:UIWindow.class])
+        return NO;
+
+    if ([_overlays containsObject:view])
+        return [_menusOfHidden containsObject:view];
+
+    [_overlays addObject:view];
+    BOOL isMenu = [NSStringFromClass(view.class) containsString:@"ContextMenu"];
+    for (UIView* inside in view.subviews)
+        isMenu = isMenu || [NSStringFromClass(inside.class) containsString:@"Popover"];
+
+    long long now = (long long)(NSDate.date.timeIntervalSince1970 * 1000);
+    if (isMenu && now - self.hiddenTouchAt < kCountlySRMenuOpensMs)
+        [_menusOfHidden addObject:view];
+
+    return [_menusOfHidden containsObject:view];
 }
 
 /// Whether a view of the app's own was typed in, and so shows what is typed as its texts. A SwiftUI screen takes keys too,
@@ -2822,7 +2863,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     UITraitCollection* traits = view.traitCollection;
     masked = masked || _hasMarkerNotLaidOut || objc_getAssociatedObject(view, &kCountlySRMaskedKey) != nil;
     CGFloat blur = [self blurOfLayer:view.layer];
-    masked = masked || blur >= kCountlySRUnreadableBlur || [self isTypedIn:view];
+    masked = masked || blur >= kCountlySRUnreadableBlur || [self isTypedIn:view] || [self isMenuOfHidden:view];
     // a marker masks only what overlaps it, so its effect is not passed on to the views inside
     BOOL masksText = masked || _hidesHere >= CLYSRHidesText || markerEffect == CLYSRMarkerEffectMask;
     // only a part of the text will show
@@ -3498,6 +3539,8 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
         childClip = CGRectIntersection(childClip, box);
         if (CGRectIsEmpty(childClip))
             return;
+
+        childClip = [CountlySessionReplayRecorder clip:childClip ofPagesIn:view];
     }
 
     _scale = scale;

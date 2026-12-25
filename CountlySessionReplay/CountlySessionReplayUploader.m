@@ -237,6 +237,8 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
         return;
 
     [NSFileManager.defaultManager createDirectoryAtURL:_directory withIntermediateDirectories:YES attributes:nil error:nil];
+    // what waits to be sent is for this device only
+    [_directory setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
     NSArray<NSURL *>* files = [NSFileManager.defaultManager contentsOfDirectoryAtURL:_directory includingPropertiesForKeys:nil options:0 error:nil];
     for (NSURL* file in files)
     {

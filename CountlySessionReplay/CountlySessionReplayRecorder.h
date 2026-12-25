@@ -45,6 +45,9 @@ typedef NS_ENUM(NSInteger, CLYSRHides)
 /// What is hidden of the texts of the screen shown now, by the project or for that screen.
 @property (nonatomic, readonly) CLYSRHides hidesOfTexts;
 
+/// When a finger was last on something hidden: a menu that opens then says what it hides.
+@property (nonatomic) long long hiddenTouchAt;
+
 /// The windows read.
 @property (nonatomic, readonly) NSArray<UIWindow *> *windows;
 

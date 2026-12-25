@@ -83,7 +83,8 @@ replay.showView(priceListView)     // its texts, and those of the views in it, a
 ```
 
 What a user types, what is masked or blocked, and the screens the settings name stay hidden there, and an email, a card
-number, an IBAN or a phone number is recorded only as what it is. `unshowView` takes it back.
+number, an IBAN or a phone number is recorded only as what it is. `unshowView` takes it back. The mark stays on the view:
+for a cell that is used again for other content, set or take it back each time the cell is filled.
 
 For content that is not one view, lay a `CountlySessionReplayMarkerView` over it: it masks, or with
 `mode = .block` blocks, the part of the screen it covers, takes no touches and is hidden from accessibility.

@@ -120,6 +120,8 @@ static NSString* CountlySRToday(void)
     CGSize _lastScreenSize;
     // since when the screen shown hides less than the one before, whose rule holds a moment longer; 0 when it does not
     long long _hidesLessSince;
+    // what the screen before hides, while recording starts on a new one
+    CLYSRHides _hidesAtStart;
     // the name the app gave each view controller; the last one it gave: how many it had given, when, to which view
     // controller, and the name that one had
     NSMapTable<UIViewController *, NSString *> *_screenNames;
@@ -142,6 +144,8 @@ static NSString* CountlySRToday(void)
     long long _lastPointerMove;
     // the one finger that is followed, and where it went down
     __weak UITouch *_trackedTouch;
+    // the finger that went down on something hidden
+    __weak UITouch *_hiddenTouch;
     __weak UIView *_trackedTouchView;
     CGPoint _trackedTouchStart;
     NSMutableArray<NSDictionary *> *_recentTaps;
@@ -1022,6 +1026,7 @@ static NSString* CountlySRToday(void)
     _recorder.hidesEverywhere = [CountlySessionReplayInternal hidesEverywhereOf:_settings];
     _recorder.showsEnd = [_settings[kCountlySRSettingShowsEnd] boolValue];
     _hiddenScreensUsed = _settings[kCountlySRSettingHiddenScreens];
+    _recorder.hides = _hidesAtStart;
     _hidesLessSince = 0;
     _lastActivity = CountlySRNow();
     _lastLocation = nil;
@@ -1630,7 +1635,13 @@ static NSString* CountlySRToday(void)
             [self followHiddenScreens];
             // a study scoped to some screens starts when one of them is reached
             if (!self->_studyRecording)
+            {
+                // the screen left behind can still be there when recording starts
+                NSString* before = CountlyViewTrackingInternal.sharedInstance.previousViewName;
+                self->_hidesAtStart = before.length ? [CountlySessionReplayInternal rules:self->_settings[kCountlySRSettingHiddenScreens] hideOnScreenNamed:@[before]] : CLYSRHidesNothing;
                 [self applyCaptureState];
+                self->_hidesAtStart = CLYSRHidesNothing;
+            }
 
             if ([self->_settings[kCountlySRSettingViews] containsObject:viewName])
                 [self triggerWithType:kCountlySRTriggerView key:viewName recordingID:nil];
@@ -1715,13 +1726,20 @@ static NSString* CountlySRToday(void)
         return;
     }
 
+    if (_hiddenTouch && [event.allTouches containsObject:_hiddenTouch])
+        _recorder.hiddenTouchAt = now;
+
     for (UITouch* touch in event.allTouches)
     {
         if (touch.phase == UITouchPhaseBegan && !_trackedTouch)
         {
             // where a finger goes on something hidden, such as a keypad, can tell what is entered
             if ([CountlySessionReplayRecorder hidesTouchAt:[touch locationInView:window] onView:touch.view inWindow:window])
+            {
+                _hiddenTouch = touch;
+                _recorder.hiddenTouchAt = now;
                 continue;
+            }
 
             _trackedTouch = touch;
             _trackedTouchView = touch.view;
