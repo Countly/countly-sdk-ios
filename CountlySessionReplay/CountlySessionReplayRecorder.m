@@ -73,6 +73,7 @@ static const CGFloat kCountlySRCullBand = 100.0;
 
 static const char kCountlySRMaskedKey;
 static const char kCountlySRBlockedKey;
+static const char kCountlySRShownKey;
 static const char kCountlySRSelectionKey;
 static const char kCountlySRContentKey;
 static const char kCountlySRTextPlaceKey;
@@ -289,6 +290,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     NSArray<NSValue *> *_visibleBlockRects;
     NSArray<CountlySessionReplayMarkerView *> *_blockMarkers;
     BOOL _hasMarkerNotLaidOut;
+    // whether every text is masked where the view being read is, by the settings or for the screen
+    BOOL _masksEveryText;
     // how much the views above the one being read scale it
     CGSize _scale;
     // the size of the node that holds the views being read, as it is and as the player gets it
@@ -396,6 +399,22 @@ static NSString* CountlySRShadow(CALayer *layer)
 + (void)setView:(UIView *)view blocked:(BOOL)blocked
 {
     objc_setAssociatedObject(view, &kCountlySRBlockedKey, blocked ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
++ (void)setView:(UIView *)view shown:(BOOL)shown
+{
+    objc_setAssociatedObject(view, &kCountlySRShownKey, shown ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
++ (BOOL)isViewShown:(UIView *)view
+{
+    for (UIView* current = view; current; current = current.superview)
+    {
+        if (objc_getAssociatedObject(current, &kCountlySRShownKey))
+            return YES;
+    }
+
+    return NO;
 }
 
 + (BOOL)isViewMasked:(UIView *)view
@@ -572,6 +591,11 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     return MAX(always, self.hides);
 }
 
+- (BOOL)canShowMarked
+{
+    return self.maskAllText && self.hides < CLYSRHidesText;
+}
+
 - (NSArray *)captureFrame:(BOOL)keyframe timestamp:(long long)timestamp
 {
     CFTimeInterval started = CACurrentMediaTime();
@@ -585,7 +609,7 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     else
     {
         [self readWindowsInto:scene];
-        if (self.hidesOfTexts == CLYSRHidesSensitive)
+        if (self.hidesOfTexts == CLYSRHidesSensitive || self.canShowMarked)
             [_sensitiveTexts hideInScene:scene longestText:kCountlySRMaxText];
 
         [self holdLooksOf:scene];
@@ -979,6 +1003,7 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     CGSize screen = [CountlySessionReplayRecorder screenSize];
     CGRect screenRect = CGRectMake(0, 0, screen.width, screen.height);
     [self collectMarkersInWindows:windows];
+    _masksEveryText = self.hidesOfTexts >= CLYSRHidesText;
     _lowestWindow = nil;
     // the size of texts the person chose changes how high a line is
     _usualLine = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledValueForValue:kCountlySRUsualLine];
@@ -2547,11 +2572,22 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     return views;
 }
 
+/// Whether the app marked a view, or the text it gave a marker, to be shown where every text is masked.
+- (BOOL)isMarkedAsShown:(UIView *)view
+{
+    return objc_getAssociatedObject(view, &kCountlySRShownKey) || ([view isKindOfClass:CountlySessionReplayMarkerView.class] && ((CountlySessionReplayMarkerView *)view).showsText);
+}
+
 /// Reads a view and the views inside it, and notes what is masked or blocked, whose look is held.
 - (void)visit:(UIView *)view parent:(NSInteger)parentID offset:(CGPoint)offset clip:(CGRect)clip masked:(BOOL)masked scene:(NSMutableArray<NSArray *> *)scene
 {
     NSUInteger first = scene.count;
+    BOOL masksAround = _masksEveryText;
+    if (_masksEveryText && self.canShowMarked && [self isMarkedAsShown:view])
+        _masksEveryText = NO;
+
     [self readView:view parent:parentID offset:offset clip:clip masked:masked scene:scene];
+    _masksEveryText = masksAround;
     if (scene.count > first && (objc_getAssociatedObject(view, &kCountlySRMaskedKey) || objc_getAssociatedObject(view, &kCountlySRBlockedKey) || [self isLayerInMaskMarker:view.layer]))
         [self hideNodesOf:scene from:first];
 }
@@ -2592,11 +2628,11 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
 
     CGRect bounds = view.bounds;
     UITraitCollection* traits = view.traitCollection;
-    masked = masked || self.hidesOfTexts >= CLYSRHidesText || _hasMarkerNotLaidOut || objc_getAssociatedObject(view, &kCountlySRMaskedKey) != nil;
+    masked = masked || _hasMarkerNotLaidOut || objc_getAssociatedObject(view, &kCountlySRMaskedKey) != nil;
     CGFloat blur = [self blurOfLayer:view.layer];
     masked = masked || blur >= kCountlySRUnreadableBlur;
     // a marker masks only what overlaps it, so its effect is not passed on to the views inside
-    BOOL masksText = masked || markerEffect == CLYSRMarkerEffectMask;
+    BOOL masksText = masked || _masksEveryText || markerEffect == CLYSRMarkerEffectMask;
 
     CLYSRKind kind = CLYSRKindSurface;
     NSInteger flags = 0;

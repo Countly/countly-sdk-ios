@@ -30,9 +30,12 @@ public extension View {
     /// Records this text in Session Replay recordings where the view is, in place of the placeholders SwiftUI texts
     /// become, since recordings can not read what a SwiftUI text says. Pass only text that may leave the device: text
     /// masking still applies to it.
-    /// - Parameter text: What the view says. Nil or empty keeps the placeholders.
-    func countlyText(_ text: String?) -> some View {
-        overlay(CountlySessionReplayMarker(mode: .text, isEnabled: !(text ?? "").isEmpty, text: text))
+    /// - Parameters:
+    ///   - text: What the view says. Nil or empty keeps the placeholders.
+    ///   - alwaysShown: Whether it is recorded also where every text is masked. What is masked or blocked, and the
+    ///     screens the SDK behavior settings name, stay hidden. Not by default.
+    func countlyText(_ text: String?, alwaysShown: Bool = false) -> some View {
+        overlay(CountlySessionReplayMarker(mode: .text, isEnabled: !(text ?? "").isEmpty, text: text, showsText: alwaysShown))
     }
 }
 
@@ -42,10 +45,11 @@ struct CountlySessionReplayMarker: View {
     let mode: CountlySessionReplayMarkerMode
     let isEnabled: Bool
     var text: String?
+    var showsText = false
 
     /// The marker, which takes no touches and is hidden from accessibility.
     var body: some View {
-        CountlySessionReplayMarkerRepresentable(mode: mode, isEnabled: isEnabled, text: text)
+        CountlySessionReplayMarkerRepresentable(mode: mode, isEnabled: isEnabled, text: text, showsText: showsText)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -56,6 +60,7 @@ struct CountlySessionReplayMarkerRepresentable: UIViewRepresentable {
     let mode: CountlySessionReplayMarkerMode
     let isEnabled: Bool
     let text: String?
+    let showsText: Bool
 
     /// Makes the marker view.
     func makeUIView(context: Context) -> CountlySessionReplayMarkerView {
@@ -69,6 +74,7 @@ struct CountlySessionReplayMarkerRepresentable: UIViewRepresentable {
         marker.mode = mode
         marker.isActive = isEnabled
         marker.text = text
+        marker.showsText = showsText
     }
 }
 #endif

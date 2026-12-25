@@ -43,6 +43,9 @@ typedef NS_ENUM(NSInteger, CLYSRHides)
 /// What is hidden of the texts of the screen shown now, by the project or for that screen.
 @property (nonatomic, readonly) CLYSRHides hidesOfTexts;
 
+/// Whether every text is masked but for what the app marked as shown. The rule of a screen allows no exception.
+@property (nonatomic, readonly) BOOL canShowMarked;
+
 /// Time spent reading the screen since the last packed chunk, in milliseconds.
 @property (nonatomic, readonly) double captureMs;
 
@@ -85,6 +88,11 @@ typedef NS_ENUM(NSInteger, CLYSRHides)
 + (void)setView:(UIView *)view masked:(BOOL)masked;
 /// Marks a view so that it and the views inside it are recorded as an empty box, or removes the mark.
 + (void)setView:(UIView *)view blocked:(BOOL)blocked;
+/// Marks a view so that its text, and the text of the views inside it, is shown where every text is masked, or removes
+/// the mark.
++ (void)setView:(UIView *)view shown:(BOOL)shown;
+/// Whether a view or one of its superviews is marked to have its text shown where every text is masked.
++ (BOOL)isViewShown:(nullable UIView *)view;
 /// Whether the text of a view is hidden in recordings: it or one of its superviews is masked or blocked.
 + (BOOL)isViewMasked:(nullable UIView *)view;
 /// Whether a touch may not be recorded, since where it is can tell what recordings hide: it is on the keyboard, or where

@@ -130,6 +130,63 @@ final class CountlySessionReplaySensitiveTextTests: CountlySessionReplayTestCase
         XCTAssertTrue(kept.contains("[email]"))
     }
 
+    private func label(_ text: String, _ y: CGFloat) -> UILabel {
+        let label = UILabel(frame: CGRect(x: 0, y: y, width: 350, height: 30))
+        label.text = text
+        return label
+    }
+
+    /// Where every text is masked, a marked view shows its texts, but nothing a mask, a rule or the person typing hides.
+    func test_aMarkedView_isShownWhereEveryTextIsMasked() throws {
+        let marks = CountlySessionReplay.sharedInstance()
+        let prices = UIView(frame: CGRect(x: 20, y: 60, width: 350, height: 300))
+        let masked = label("Secret one", 60)
+        let typed = UITextField(frame: CGRect(x: 0, y: 90, width: 300, height: 40))
+        typed.text = "Typed"
+        let buy = button("Buy now")
+        let given = CountlySessionReplayMarkerView(frame: CGRect(x: 20, y: 500, width: 200, height: 30))
+        given.mode = .text
+        given.text = "Given plan"
+        given.showsText = true
+        let notShown = CountlySessionReplayMarkerView(frame: CGRect(x: 20, y: 540, width: 200, height: 30))
+        notShown.mode = .text
+        notShown.text = "Given name"
+        [label("Our prices", 0), label("Write to jane@example.com", 30), masked, typed, buy].forEach(prices.addSubview)
+        let hidden = UIView(frame: CGRect(x: 20, y: 420, width: 350, height: 40))
+        let inside = label("Secret two", 0)
+        hidden.addSubview(inside)
+        [prices, label("Balance 512", 380), hidden, given, notShown].forEach(window.addSubview)
+        marks.showView(prices)
+        marks.showView(masked)
+        marks.maskView(masked)
+        marks.showView(inside)
+        marks.maskView(hidden)
+        window.isHidden = false
+        window.layoutIfNeeded()
+
+        _ = startRecording(["rec_mask": "strict", "rec_st": studyAnswer(collectsInteractions: true)])
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.clicks)
+        let recorder = try XCTUnwrap(replay.value(forKey: "recorder") as? CountlySessionReplayRecorder)
+        recorder.windowsOverride = [window]
+        let read = { "\(recorder.captureFrame(true, timestamp: 1) ?? [])" }
+        let shown = read()
+        for text in ["Our prices", "Write to [email]", "Buy now", "Given plan"] {
+            XCTAssertTrue(shown.contains(text), "\(text): \(shown)")
+        }
+        for text in ["Secret", "Typed", "Balance", "jane", "Given name"] {
+            XCTAssertFalse(shown.contains(text), "\(text): \(shown)")
+        }
+        replay.recordTap(point: CGPoint(x: 50, y: 270), view: buy, timestamp: 1)
+        XCTAssertEqual(actionEvents().last?.segmentation?["txt"] as? String, "Buy now")
+
+        recorder.hides = .text
+        let ruled = read()
+        XCTAssertFalse(ruled.contains("prices") || ruled.contains("Given"), ruled)
+        recorder.hides = .nothing
+        marks.unshowView(prices)
+        XCTAssertFalse(read().contains("prices"))
+    }
+
     func test_whatTheSettingsAskFor() {
         let sensitive = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "sensitive"], maskAllText: false, now: 0)
         XCTAssertEqual(sensitive[kCountlySRSettingMaskSensitiveText] as? Bool, true)

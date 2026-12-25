@@ -73,6 +73,15 @@ replay.maskView(cardNumberLabel)   // its text becomes placeholders
 replay.blockView(avatarImageView)  // the view and everything in it becomes an empty box
 ```
 
+Where every text is masked, by `enableTextMasking()` or by the settings, show the parts that say nothing private:
+
+```swift
+replay.showView(priceListView)     // its texts, and those of the views in it, are recorded
+```
+
+What a user types, what is masked or blocked, and the screens the settings name stay hidden there, and an email, a card
+number, an IBAN or a phone number is recorded only as what it is. `unshowView` takes it back.
+
 For content that is not one view, lay a `CountlySessionReplayMarkerView` over it: it masks, or with
 `mode = .block` blocks, the part of the screen it covers, takes no touches and is hidden from accessibility.
 
@@ -102,6 +111,7 @@ is drawn in place of the placeholder, and masking still applies to it. Give only
 ```swift
 Text(product.name).countlyText(product.name)   // recorded as this text
 Text(price).countlyText(nil)                   // nil or empty keeps the placeholder
+Text("Plans").countlyText("Plans", alwaysShown: true)   // also where every text is masked
 ```
 
 Send the last seconds of the screen when your own code decides it:

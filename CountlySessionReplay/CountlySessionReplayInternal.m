@@ -1550,7 +1550,8 @@ static NSString* CountlySRToday(void)
 {
     // a label read from a view that holds other views, such as its accessibility label, can carry their text
     CLYSRHides hides = [self hidesOfTexts];
-    if (hides >= CLYSRHidesText || [CountlySessionReplayRecorder isViewMasked:view] || [CountlySessionReplayRecorder holdsHiddenText:view] || [_recorder isViewUnderMarker:view])
+    BOOL isShown = hides < CLYSRHidesText || (_recorder.canShowMarked && [CountlySessionReplayRecorder isViewShown:view]);
+    if (!isShown || [CountlySessionReplayRecorder isViewMasked:view] || [CountlySessionReplayRecorder holdsHiddenText:view] || [_recorder isViewUnderMarker:view])
         return nil;
 
     NSString* label = nil;
@@ -1560,7 +1561,7 @@ static NSString* CountlySRToday(void)
     if (!label.length)
         label = view.accessibilityLabel;
 
-    if (label.length && hides == CLYSRHidesSensitive)
+    if (label.length && hides != CLYSRHidesNothing)
         label = [CountlySessionReplaySensitiveTexts textHidingSensitiveIn:label];
 
     label = [[label componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].firstObject stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];

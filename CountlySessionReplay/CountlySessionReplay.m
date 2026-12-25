@@ -84,6 +84,26 @@
     CountlyRunOnMainThread(^{ [CountlySessionReplayRecorder setView:view masked:NO]; });
 }
 
+- (void)showView:(UIView *)view
+{
+    CLY_LOG_I(@"%s showing a view in recordings, viewClass: [%@]", __FUNCTION__, view ? NSStringFromClass(view.class) : @"nil");
+
+    if (![self canMarkView:view caller:__FUNCTION__])
+        return;
+
+    CountlyRunOnMainThread(^{ [CountlySessionReplayRecorder setView:view shown:YES]; });
+}
+
+- (void)unshowView:(UIView *)view
+{
+    CLY_LOG_I(@"%s no longer showing a view in recordings, viewClass: [%@]", __FUNCTION__, view ? NSStringFromClass(view.class) : @"nil");
+
+    if (![self canMarkView:view caller:__FUNCTION__])
+        return;
+
+    CountlyRunOnMainThread(^{ [CountlySessionReplayRecorder setView:view shown:NO]; });
+}
+
 - (void)blockView:(UIView *)view
 {
     CLY_LOG_I(@"%s blocking a view in recordings, viewClass: [%@]", __FUNCTION__, view ? NSStringFromClass(view.class) : @"nil");
@@ -104,7 +124,7 @@
     CountlyRunOnMainThread(^{ [CountlySessionReplayRecorder setView:view blocked:NO]; });
 }
 
-/// Whether a mask or block call can mark the view: a view is given. A mark records nothing, so it is kept also before
+/// Whether a call can mark the view: a view is given. A mark records nothing, so it is kept also before
 /// the SDK starts. Logs why, under the caller's name, when it can not.
 - (BOOL)canMarkView:(UIView *)view caller:(const char *)caller
 {

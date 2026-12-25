@@ -72,6 +72,24 @@ NS_ASSUME_NONNULL_BEGIN
 
 /**
  * This is an experimental feature and it can have breaking changes.
+ * Records the text of a view and of the views inside it where every text is masked. What a user types, what is masked or
+ * blocked, and the screens the SDK behavior settings name stay hidden, and an email, a card number, an IBAN or a phone
+ * number is recorded only as what it is.
+ * Can be called before the SDK starts.
+ * @param view The view to show. A nil view is ignored with a warning.
+ */
+- (void)showView:(UIView *)view NS_SWIFT_NAME(showView(_:));
+
+/**
+ * This is an experimental feature and it can have breaking changes.
+ * Takes back @c showView: : the text of the view is masked again where every text is.
+ * Can be called before the SDK starts.
+ * @param view The view to no longer show. A nil view is ignored with a warning.
+ */
+- (void)unshowView:(UIView *)view;
+
+/**
+ * This is an experimental feature and it can have breaking changes.
  * Replaces a view and everything inside it with an empty box in recordings.
  * Can be called before the SDK starts.
  * @param view The view to block. A nil view is ignored with a warning.
