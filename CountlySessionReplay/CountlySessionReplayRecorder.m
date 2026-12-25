@@ -1482,7 +1482,7 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
         NSInteger thickness = 0, found = start;
         BOOL hasGap = NO;
         // away from the middle a round corner leaves the edge, so only a place with no line near the edge is a gap
-        NSInteger last = isStretched ? start : MAX(start, along - along / 4), reach = MAX(1, deep / 4);
+        NSInteger last = isStretched ? start : MIN(along - 1, MAX(start, along - along / 4)), reach = MAX(1, deep / 4);
         for (NSInteger place = start; place <= last && !(hasGap && thickness); place++)
         {
             NSInteger away = 0;

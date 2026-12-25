@@ -981,6 +981,18 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     }
 }
 
+- (void)fetchSessionReplayStudyOfNextUser
+{
+    if (!self.sessionReplaySettings[kRSessionReplayStudy])
+        return;
+
+    NSMutableDictionary* settings = self.sessionReplaySettings.mutableCopy;
+    [settings removeObjectForKey:kRSessionReplayStudy];
+    self.sessionReplaySettings = settings;
+    if (_startConfig && !CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
+        [self fetchServerConfig:_startConfig];
+}
+
 - (void)fetchServerConfigIfTimeIsUp
 {
     if (_serverConfigUpdatesDisabled) {

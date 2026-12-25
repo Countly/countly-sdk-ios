@@ -945,6 +945,7 @@ static dispatch_once_t onceToken;
         [CountlyDeviceInfo.sharedInstance initializeDeviceID:deviceID];
 
         [CountlyConsentManager.sharedInstance cancelConsentForAllFeaturesWithoutSendingConsentsRequest];
+        [CountlyServerConfig.sharedInstance fetchSessionReplayStudyOfNextUser];
 
         [self resume];
 

@@ -23,6 +23,7 @@ static NSString* const kCountlySRJobChunk = @"chunk";
 static NSString* const kCountlySRJobDeviceID = @"device_id";
 static NSString* const kCountlySRJobCreated = @"created";
 static NSString* const kCountlySRJobFile = @"file";
+static NSString* const kCountlySRJobOwner = @"owner";
 
 static const NSUInteger kCountlySRMaxJobs = 400;
 static const NSTimeInterval kCountlySRRetryNotReady = 10;
@@ -89,6 +90,11 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
 
 - (void)addChunk:(NSData *)chunk deviceID:(NSString *)deviceID recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta
 {
+    [self addChunk:chunk deviceID:deviceID recordingID:recordingID stream:stream sequence:sequence isFinal:isFinal chunkStart:chunkStart chunkEnd:chunkEnd meta:meta owner:nil];
+}
+
+- (void)addChunk:(NSData *)chunk deviceID:(NSString *)deviceID recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta owner:(NSDictionary *)owner
+{
     NSData* metaData = [NSJSONSerialization dataWithJSONObject:meta options:0 error:nil];
     if (!chunk.length || !metaData)
         return;
@@ -102,6 +108,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     job[kCountlySRJobChunkEnd] = @(chunkEnd);
     job[kCountlySRJobMeta] = metaData;
     job[kCountlySRJobChunk] = chunk;
+    job[kCountlySRJobOwner] = owner;
     job[kCountlySRJobCreated] = @((long long)(NSDate.date.timeIntervalSince1970 * 1000));
 
     dispatch_async(_queue, ^
@@ -149,6 +156,35 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
             [self rewriteJobFile:job];
         }
     });
+}
+
+- (void)keepChunksHidingEnough:(BOOL (^)(NSDictionary *privacy))hidesEnough
+{
+    dispatch_async(_queue, ^
+    {
+        for (NSInteger index = (NSInteger)self->_jobs.count - 1; index >= 0; index--)
+        {
+            NSDictionary* job = self->_jobs[index];
+            NSDictionary* privacy = [self ownerOfJob:job][@"privacy"];
+            if (job == self->_sendingJob || ![privacy isKindOfClass:NSDictionary.class] || ![self isJobOfThisApp:job] || hidesEnough(privacy))
+                continue;
+
+            CLY_LOG_D(@"%s more is hidden than when a recording chunk was made, it is dropped, sequence: [%@]", __FUNCTION__, job[kCountlySRJobSequence]);
+            [self forgetJobAtIndex:index];
+        }
+    });
+}
+
+- (NSDictionary *)ownerOfJob:(NSDictionary *)job
+{
+    return [job[kCountlySRJobOwner] isKindOfClass:NSDictionary.class] ? job[kCountlySRJobOwner] : nil;
+}
+
+/// Whether a chunk was recorded for the app the SDK sends to now.
+- (BOOL)isJobOfThisApp:(NSDictionary *)job
+{
+    NSString* appKey = [self ownerOfJob:job][@"app_key"];
+    return ![appKey isKindOfClass:NSString.class] || !appKey.length || [appKey isEqualToString:CountlyConnectionManager.sharedInstance.appKey];
 }
 
 - (void)removeWaitingChunks
@@ -327,7 +363,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
 
 #pragma mark - Sending
 
-/// The first waiting chunk of a recording the server did not put off, nil when every recording waits.
+/// The first waiting chunk of this app whose recording the server did not put off, nil when every one waits.
 - (NSMutableDictionary *)nextJob
 {
     NSDate* now = NSDate.date;
@@ -339,7 +375,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
 
     for (NSMutableDictionary* job in _jobs)
     {
-        if (!_putOffUntil[job[kCountlySRJobRecordingID]])
+        if (!_putOffUntil[job[kCountlySRJobRecordingID]] && [self isJobOfThisApp:job])
             return job;
     }
 
@@ -355,7 +391,8 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
 
     // only the last wake counts, so they do not pile up
     NSUInteger wake = ++_wakeCount;
-    NSTimeInterval delay = MAX(0.01, first.timeIntervalSinceNow);
+    // (none was put off: they wait for another app)
+    NSTimeInterval delay = first ? MAX(0.01, first.timeIntervalSinceNow) : kCountlySRRetryNotReady;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), _queue, ^
     {
         if (wake == self->_wakeCount)

@@ -221,6 +221,41 @@ final class CountlySessionReplayHiddenTouchTests: CountlySessionReplayTestCase {
         })
     }
 
+    func test_recorder_aHiddenKeyThatHasNoBoxUntilItIsPressed_doesNotTellIt() throws {
+        let pad = UIView(frame: CGRect(x: 0, y: 100, width: 300, height: 60))
+        let keys = [0, 100].map { x -> UIView in
+            let key = UIView(frame: CGRect(x: x, y: 0, width: 60, height: 40))
+            let label = UILabel(frame: CGRect(x: 20, y: 10, width: 20, height: 20))
+            label.text = "5"
+            key.addSubview(label)
+            pad.addSubview(key)
+            return key
+        }
+        CountlySessionReplayRecorder.setView(pad, masked: true)
+        let read = try read([pad])
+        keys[0].backgroundColor = .blue
+        let after = try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000))
+        XCTAssertTrue(NSArray(array: read.frame[4] as? [[Any]] ?? []).isEqual(to: after[4] as? [[Any]] ?? []))
+    }
+
+    func test_recorder_theCellsOfACodeTypedInAFieldNobodySees_areHidden() throws {
+        let holder = UIView(frame: CGRect(x: 0, y: 100, width: 300, height: 60))
+        let field = UITextField(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        holder.addSubview(field)
+        ["4", "8", "2", "9"].enumerated().forEach { place, digit in
+            let cell = UILabel(frame: CGRect(x: 20 + place * 50, y: 0, width: 40, height: 40))
+            cell.text = digit
+            holder.addSubview(cell)
+        }
+        let read = try read([holder])
+        XCTAssertTrue("\(read.frame)".contains("4"), "control: nothing is typed")
+        field.text = "4829"
+        NotificationCenter.default.post(name: UITextField.textDidChangeNotification, object: field)
+        let after = try XCTUnwrap(read.recorder.captureFrame(true, timestamp: 2000))
+        let texts = (after[4] as? [[Any]] ?? []).compactMap { $0[8] as? String }
+        XCTAssertEqual(texts.filter { $0 != "*" }, [])
+    }
+
     func test_recorder_whatIsMaskedStillFollowsItsTextItsPlaceAndAFadeIn() throws {
         let label = UILabel(frame: CGRect(x: 0, y: 0, width: 100, height: 20))
         label.text = "12"

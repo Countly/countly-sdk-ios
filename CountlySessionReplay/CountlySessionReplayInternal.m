@@ -74,6 +74,9 @@ static long long CountlySRNow(void)
     return (long long)(NSDate.date.timeIntervalSince1970 * 1000);
 }
 
+// a recorder that fails this often records no more until the app starts it again
+static const NSUInteger kCountlySRMostFailures = 10;
+
 /// Today as the daily limit counts days, in UTC.
 static NSString* CountlySRToday(void)
 {
@@ -124,6 +127,13 @@ static NSString* CountlySRToday(void)
     long long _namedAt;
     __weak UIViewController *_namedController;
     NSString *_nameBefore;
+    // the app recorded for, and what is hidden, as the waiting chunks were last looked through for
+    NSString *_capturedAppKey;
+    NSDictionary *_followedPrivacy;
+    // how often the screen could not be read
+    NSUInteger _failures;
+    // set while the last chunk of a study that is paused or deleted is sealed
+    BOOL _isStudyOver;
     // the rules the frames read so far follow
     NSArray<NSDictionary *> *_hiddenScreensUsed;
     // what waits a moment before it is sent, in case it shows a screen that turns out to be hidden: its chunks and how to send them
@@ -533,6 +543,7 @@ static NSString* CountlySRToday(void)
     _isStopped = NO;
     _studyEndedIdle = NO;
     _settings = nil;
+    _followedPrivacy = nil;
     _lastRecordingID = nil;
     [_uploader stopRemovingChunks:clearStorage];
     _uploader = nil;
@@ -543,6 +554,7 @@ static NSString* CountlySRToday(void)
     CountlyRunOnMainThread(^
     {
         self->_isStopped = NO;
+        self->_failures = 0;
         [self applyCaptureState];
     });
 }
@@ -869,6 +881,36 @@ static NSString* CountlySRToday(void)
     return nil;
 }
 
+/// Whether a chunk was made with all hidden that is hidden now, by the "privacy" it was kept with.
++ (BOOL)privacy:(NSDictionary *)privacy hidesAsMuchAs:(NSDictionary *)wanted
+{
+    CLYSRHides hides = [privacy[@"hides"] integerValue];
+    BOOL showsOther = hides < CLYSRHidesText && [privacy[@"parts"] boolValue] && [wanted[@"parts"] boolValue] && [privacy[@"end"] boolValue] != [wanted[@"end"] boolValue];
+    NSArray* rules = [privacy[@"rules"] isKindOfClass:NSArray.class] ? privacy[@"rules"] : @[];
+    return hides >= [wanted[@"hides"] integerValue] && !showsOther && [self rules:rules hideAsMuchAs:wanted[@"rules"]];
+}
+
+/// Has the chunks that come say what is hidden in them, and drops the waiting ones that hide less.
+- (void)followPrivacy
+{
+    NSDictionary* privacy = @{
+        @"hides": @([CountlySessionReplayInternal hidesEverywhereOf:_settings]),
+        @"parts": @([CountlySessionReplayInternal showsParts:_settings]),
+        @"end": @([_settings[kCountlySRSettingShowsEnd] boolValue]),
+        @"rules": _settings[kCountlySRSettingHiddenScreens] ?: @[],
+    };
+    if ([privacy isEqual:_followedPrivacy])
+        return;
+
+    _followedPrivacy = privacy;
+    CountlySessionReplayUploader* uploader = _uploader;
+    // through the pack queue, so that what is still being packed is looked at too
+    dispatch_async(_packQueue, ^
+    {
+        [uploader keepChunksHidingEnough:^BOOL(NSDictionary* had) { return [CountlySessionReplayInternal privacy:had hidesAsMuchAs:privacy]; }];
+    });
+}
+
 /// Starts or stops recording, and starts a study recording, to match the consent, the behavior settings, the developer's stop and the app state. Main thread only.
 - (void)applyCaptureState
 {
@@ -887,7 +929,24 @@ static NSString* CountlySRToday(void)
         return;
     }
 
+    NSString* appKey = CountlyConnectionManager.sharedInstance.appKey;
+    if (_isCapturing && ![appKey isEqualToString:_capturedAppKey])
+    {
+        // what is recorded so far belongs to the app before
+        [self closeOpenRecordings];
+        [self stopCapture];
+    }
+
+    _capturedAppKey = appKey.copy;
+    [self followPrivacy];
     _isBufferWanted = [_settings[kCountlySRSettingEnabled] boolValue] && [CountlySessionReplayInternal sampleUnitForDeviceID:deviceID] < [_settings[kCountlySRSettingSampleRate] doubleValue];
+    if (_studyRecording && ![_settings[kCountlySRSettingStudy][@"id"] isEqual:_studyRecording[@"study"]])
+    {
+        _isStudyOver = YES;
+        [self seal];
+        _isStudyOver = NO;
+    }
+
     NSDictionary* study = _studyEndedIdle ? nil : [self studyInScope];
     if (!_isBufferWanted && !study && !_studyRecording)
     {
@@ -1080,6 +1139,27 @@ static NSString* CountlySRToday(void)
     [(NSMutableArray *)_currentChunk[track] addObject:entry];
 }
 
+/// Reads the screen. What goes wrong there does not end the app, and a recorder that keeps failing stops.
+- (NSArray *)readFrame:(BOOL)keyframe at:(long long)now
+{
+    @try
+    {
+        return [_recorder captureFrame:keyframe timestamp:now];
+    }
+    @catch (NSException* exception)
+    {
+        _failures++;
+        CLY_LOG_W(@"%s the screen could not be read, count: [%lu], exception: [%@]", __FUNCTION__, (unsigned long)_failures, exception.name);
+        if (_failures == kCountlySRMostFailures)
+        {
+            _isStopped = YES;
+            dispatch_async(dispatch_get_main_queue(), ^{ [self stopCapture]; });
+        }
+
+        return nil;
+    }
+}
+
 /// Starts a chunk with the whole screen, so that it plays on its own.
 - (void)beginChunk
 {
@@ -1098,7 +1178,7 @@ static NSString* CountlySRToday(void)
     // a chunk says where it starts, as a turn of the screen between two chunks is in neither
     [self addOverlayEntry:@[@(now), @(lround(_lastScreenSize.width)), @(lround(_lastScreenSize.height))] toTrack:@"viewport"];
     _recorder.hides = [self hidesNow:now];
-    NSArray* keyframe = [_recorder captureFrame:YES timestamp:now];
+    NSArray* keyframe = [self readFrame:YES at:now];
     if (keyframe)
         [(NSMutableArray *)_currentChunk[@"frames"] addObject:keyframe];
 
@@ -1117,6 +1197,12 @@ static NSString* CountlySRToday(void)
     if ([_settings[kCountlySRSettingHiddenScreens] count] && [CountlySessionReplayRecorder isScreenChanging])
         return;
 
+    if (![CountlyConnectionManager.sharedInstance.appKey isEqualToString:_capturedAppKey])
+    {
+        [self applyCaptureState];
+        return;
+    }
+
     [self followHiddenScreens];
     long long now = CountlySRNow();
     CGSize screenSize = [CountlySessionReplayRecorder screenSize];
@@ -1133,7 +1219,7 @@ static NSString* CountlySRToday(void)
         [self addOverlayEntry:@[@(now), location] toTrack:@"location"];
     }
 
-    NSArray* frame = [_recorder captureFrame:NO timestamp:now];
+    NSArray* frame = [self readFrame:NO at:now];
     if (frame)
         [(NSMutableArray *)_currentChunk[@"frames"] addObject:frame];
 }
@@ -1211,7 +1297,7 @@ static NSString* CountlySRToday(void)
         return;
 
     NSMutableDictionary* recording = _studyRecording;
-    NSString* ending = _isEnding ? @"closed" : [self endOfStudyRecording:recording chunk:chunk];
+    NSString* ending = _isEnding ? @"closed" : _isStudyOver ? @"study ended" : [self endOfStudyRecording:recording chunk:chunk];
     NSInteger sequence = [recording[@"seq"] integerValue];
     recording[@"seq"] = @(sequence + 1);
     [self sendSoon:@[chunk] with:^(NSArray<NSDictionary *>* chunks) { [self sendChunk:chunks.firstObject recording:recording sequence:sequence isFinal:ending != nil]; }];
@@ -1476,6 +1562,9 @@ static NSString* CountlySRToday(void)
     if (_uploader)
         upload[@"uploader"] = _uploader;
 
+    if (_capturedAppKey && _followedPrivacy)
+        upload[@"owner"] = @{@"app_key": _capturedAppKey, @"privacy": _followedPrivacy};
+
     if (!CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary && CountlyDeviceInfo.sharedInstance.deviceID)
         upload[@"deviceID"] = CountlyDeviceInfo.sharedInstance.deviceID;
 
@@ -1516,7 +1605,7 @@ static NSString* CountlySRToday(void)
         meta = ownMeta;
     }
 
-    [upload[@"uploader"] addChunk:packed deviceID:upload[@"deviceID"] recordingID:upload[@"rid"] stream:upload[@"stream"] sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:meta];
+    [upload[@"uploader"] addChunk:packed deviceID:upload[@"deviceID"] recordingID:upload[@"rid"] stream:upload[@"stream"] sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:meta owner:upload[@"owner"]];
 }
 
 #pragma mark - Triggers
@@ -1816,7 +1905,14 @@ static NSString* CountlySRToday(void)
 - (void)Countly_sendEvent:(UIEvent *)event
 {
     [self Countly_sendEvent:event];
-    [CountlySessionReplayInternal.sharedInstance handleTouchEvent:event inWindow:self];
+    @try
+    {
+        [CountlySessionReplayInternal.sharedInstance handleTouchEvent:event inWindow:self];
+    }
+    @catch (NSException* exception)
+    {
+        CLY_LOG_W(@"%s a touch could not be read, exception: [%@]", __FUNCTION__, exception.name);
+    }
 }
 
 @end

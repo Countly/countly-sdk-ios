@@ -117,6 +117,26 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         XCTAssertTrue(TestUtils.waitUntil("the chunk is sent again", timeout: 5) { tries == 2 && chunkFiles(directory).isEmpty })
     }
 
+    /// A chunk recorded for an app, with this much hidden of every screen.
+    private func addChunk(_ uploader: CountlySessionReplayUploader, recordingID: String, appKey: String, hides: Int) {
+        uploader.addChunk(Data([1]), deviceID: "device", recordingID: recordingID, stream: "s1", sequence: 0, isFinal: false,
+                          chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"], owner: ["app_key": appKey, "privacy": ["hides": hides]])
+    }
+
+    func test_whatHidesLess_isDropped_andAChunkOfAnotherAppWaits() throws {
+        startRecording(["networking": false])
+        let uploader = CountlySessionReplayUploader(directory: directory)
+        defer { uploader.stopRemovingChunks(true) }
+        let appKey = try XCTUnwrap(CountlyConnectionManager.sharedInstance().appKey)
+        addChunk(uploader, recordingID: "open", appKey: appKey, hides: 0)
+        addChunk(uploader, recordingID: "strict", appKey: appKey, hides: 3)
+        addChunk(uploader, recordingID: "other", appKey: "another-app", hides: 0)
+        XCTAssertTrue(TestUtils.waitUntil("the chunks are on disk") { chunkFiles(directory).count == 3 })
+        uploader.keepChunksHidingEnough { privacy in (privacy["hides"] as? Int ?? 0) >= 1 }
+        XCTAssertTrue(TestUtils.waitUntil("what hides less is gone") { chunkFiles(directory).count == 2 })
+        XCTAssertEqual(Set(waitingJobs(directory).compactMap { $0["rid"] as? String }), ["strict", "other"])
+    }
+
     func test_oldChunk_isDropped() throws {
         startRecording(["networking": false])
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
