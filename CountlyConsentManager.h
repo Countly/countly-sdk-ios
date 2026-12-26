@@ -24,6 +24,7 @@
 @property (nonatomic, readonly) BOOL consentForRemoteConfig;
 @property (nonatomic, readonly) BOOL consentForContent;
 @property (nonatomic, readonly) BOOL consentForMetrics;
+@property (nonatomic, readonly) BOOL consentForClicks;
 
 
 + (instancetype)sharedInstance;

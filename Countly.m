@@ -285,6 +285,10 @@ static dispatch_once_t onceToken;
     if (config.globalViewSegmentation) {
         [CountlyViewTrackingInternal.sharedInstance setGlobalViewSegmentation:config.globalViewSegmentation];
     }
+#if (TARGET_OS_IOS)
+    if (config.enableRageClickTracking)
+        [CountlyRageClickTracker.sharedInstance startRageClickTracking];
+#endif
     timer = [NSTimer timerWithTimeInterval:config.updateSessionPeriod target:self selector:@selector(onTimer:) userInfo:nil repeats:YES];
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
     
@@ -1300,6 +1304,7 @@ static dispatch_once_t onceToken;
         kCountlyReservedEventNPS: @(CountlyConsentManager.sharedInstance.consentForFeedback),
         kCountlyReservedEventPushAction: @(CountlyConsentManager.sharedInstance.consentForPushNotifications),
         kCountlyReservedEventView: @(CountlyConsentManager.sharedInstance.consentForViewTracking),
+        kCountlyReservedEventAction: @(CountlyConsentManager.sharedInstance.consentForClicks),
     };
 
     NSNumber* aReservedEvent = reservedEvents[key];
@@ -1660,6 +1665,9 @@ static dispatch_once_t onceToken;
     // Dropping its singleton clears the recorded views and the one-way configuration flags,
     // which stopAllViews cannot do because it is gated on view tracking consent.
     [CountlyViewTrackingInternal.sharedInstance resetInstance];
+#if (TARGET_OS_IOS)
+    [CountlyRageClickTracker.sharedInstance resetInstance];
+#endif
 
     // Reset health tracker state
     [CountlyHealthTracker.sharedInstance resetInstance];

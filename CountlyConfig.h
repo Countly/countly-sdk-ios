@@ -86,6 +86,7 @@ extern CLYConsent const CLYConsentFeedback;
 extern CLYConsent const CLYConsentRemoteConfig;
 extern CLYConsent const CLYConsentContent;
 extern CLYConsent const CLYConsentMetrics;
+extern CLYConsent const CLYConsentClicks;
 
 //NOTE: Push Notification Test Modes
 typedef NSString* CLYPushTestMode NS_EXTENSIBLE_STRING_ENUM;
@@ -646,6 +647,16 @@ typedef enum : NSUInteger
 @property(nonatomic) BOOL disableViewRestartForManualRecording;
 
 #if (TARGET_OS_IOS)
+/**
+ * For recording rage clicks: 4 taps on one spot of the screen within a second, a sign that nothing seemed to happen.
+ * @discussion If set, each rage click is recorded with the current view, the place of its first tap and the class and accessibility identifier of the tapped view, never its text, at most 10 times each time the user is on a view.
+ * @discussion To leave out a view that is tapped fast on purpose, such as a quantity button, and the views inside it, put @c cly_frustration_ignore in its accessibility identifier. A @c UIStepper is always left out.
+ * @discussion A SwiftUI screen is mostly one view, so its elements have the same name, and the accessibility identifier of a SwiftUI element does not leave it out.
+ * @discussion Update the Countly server first: a server from 26.01 on that does not show frustration clicks yet lists a view named "[CLY]_action" for them.
+ * @discussion Rage clicks will not be recorded if consent for @c CLYConsentClicks is not given, while @c requiresConsent flag is set on initial configuration.
+ */
+@property (nonatomic) BOOL enableRageClickTracking;
+
 /**
  * Variable to access content configurations.
  * @discussion Content configurations for developer to interact with SDK.

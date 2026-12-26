@@ -93,6 +93,7 @@
 		C0A7E5102EC50000000000A2 /* CountlyRequestCompressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102EC50000000000A1 /* CountlyRequestCompressionTests.swift */; };
 		C0A7E5102EC50000000000A4 /* CountlyRequestCompressionLimitsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102EC50000000000A3 /* CountlyRequestCompressionLimitsTests.swift */; };
 		1E4AB122067AFC17E549FD1D /* CountlyHingeMetricTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709DE8ACC761CEB505E0D4C8 /* CountlyHingeMetricTests.swift */; };
+		713AC4499BEE0CB177E8429C /* CountlyRageClickTrackerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A372D09FAD9A8629DD8333B7 /* CountlyRageClickTrackerTests.swift */; };
 		ABCDE001000000000000ABCD /* CountlyServerConfigValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABCDE002000000000000ABCD /* CountlyServerConfigValidationTests.swift */; };
 		96329DE22D94299D00BFD641 /* ServerConfigBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96329DE12D94299D00BFD641 /* ServerConfigBuilder.swift */; };
 		96329DE42D952F1500BFD641 /* MockURLProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96329DE32D952F1500BFD641 /* MockURLProtocol.swift */; };
@@ -110,7 +111,9 @@
 		AB10000011112222333356C1 /* TestAppActivation.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB10000011112222333356C0 /* TestAppActivation.swift */; };
 		AB10000011112222333357C1 /* TestPlatform.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB10000011112222333357C0 /* TestPlatform.swift */; };
 		9691B7652F1FA35500A6ADCB /* CountlyOverlayWindow.h in Headers */ = {isa = PBXBuildFile; fileRef = 9691B7642F1FA35500A6ADCB /* CountlyOverlayWindow.h */; };
+		0F4E49C3BD2AD0E24E6C29BD /* CountlyRageClickTracker.h in Headers */ = {isa = PBXBuildFile; fileRef = 8B6A99B6CCD1C5463ECFD9D3 /* CountlyRageClickTracker.h */; };
 		9691B7672F1FA35C00A6ADCB /* CountlyOverlayWindow.m in Sources */ = {isa = PBXBuildFile; fileRef = 9691B7662F1FA35C00A6ADCB /* CountlyOverlayWindow.m */; };
+		9A299EBA5898EFA42CAA69EF /* CountlyRageClickTracker.m in Sources */ = {isa = PBXBuildFile; fileRef = D5EA7E767E53618B3EBD940C /* CountlyRageClickTracker.m */; };
 		969E5BCE2ECC4D3200AB406A /* CountlyConsentManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 969E5BCD2ECC4D2C00AB406A /* CountlyConsentManagerTests.swift */; };
 		96AAC90A2F20B7790021CA5A /* TouchDelegatingView.m in Sources */ = {isa = PBXBuildFile; fileRef = 96AAC9092F20B7790021CA5A /* TouchDelegatingView.m */; };
 		96C05AB02E82936F0028A976 /* CountlyHealthTrackerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96C05AAF2E8293630028A976 /* CountlyHealthTrackerTests.swift */; };
@@ -232,6 +235,7 @@
 		C0A7E5102EC50000000000A1 /* CountlyRequestCompressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyRequestCompressionTests.swift; sourceTree = "<group>"; };
 		C0A7E5102EC50000000000A3 /* CountlyRequestCompressionLimitsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyRequestCompressionLimitsTests.swift; sourceTree = "<group>"; };
 		709DE8ACC761CEB505E0D4C8 /* CountlyHingeMetricTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyHingeMetricTests.swift; sourceTree = "<group>"; };
+		A372D09FAD9A8629DD8333B7 /* CountlyRageClickTrackerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyRageClickTrackerTests.swift; sourceTree = "<group>"; };
 		ABCDE002000000000000ABCD /* CountlyServerConfigValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyServerConfigValidationTests.swift; sourceTree = "<group>"; };
 		96329DE12D94299D00BFD641 /* ServerConfigBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerConfigBuilder.swift; sourceTree = "<group>"; };
 		96329DE32D952F1500BFD641 /* MockURLProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockURLProtocol.swift; sourceTree = "<group>"; };
@@ -250,7 +254,9 @@
 		AB10000011112222333356C0 /* TestAppActivation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestAppActivation.swift; sourceTree = "<group>"; };
 		AB10000011112222333357C0 /* TestPlatform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestPlatform.swift; sourceTree = "<group>"; };
 		9691B7642F1FA35500A6ADCB /* CountlyOverlayWindow.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyOverlayWindow.h; sourceTree = "<group>"; };
+		8B6A99B6CCD1C5463ECFD9D3 /* CountlyRageClickTracker.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CountlyRageClickTracker.h; sourceTree = "<group>"; };
 		9691B7662F1FA35C00A6ADCB /* CountlyOverlayWindow.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyOverlayWindow.m; sourceTree = "<group>"; };
+		D5EA7E767E53618B3EBD940C /* CountlyRageClickTracker.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CountlyRageClickTracker.m; sourceTree = "<group>"; };
 		969E5BCD2ECC4D2C00AB406A /* CountlyConsentManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyConsentManagerTests.swift; sourceTree = "<group>"; };
 		96AAC9092F20B7790021CA5A /* TouchDelegatingView.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = TouchDelegatingView.m; sourceTree = "<group>"; };
 		96C05AAF2E8293630028A976 /* CountlyHealthTrackerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyHealthTrackerTests.swift; sourceTree = "<group>"; };
@@ -303,6 +309,7 @@
 				C0A7E5102EC50000000000A1 /* CountlyRequestCompressionTests.swift */,
 				C0A7E5102EC50000000000A3 /* CountlyRequestCompressionLimitsTests.swift */,
 				709DE8ACC761CEB505E0D4C8 /* CountlyHingeMetricTests.swift */,
+				A372D09FAD9A8629DD8333B7 /* CountlyRageClickTrackerTests.swift */,
 				9EDE46466C384B6198600E66 /* CountlyConnectionTestTests.swift */,
 				ABCDE002000000000000ABCD /* CountlyServerConfigValidationTests.swift */,
 				1A5C4C962B35B0850032EE1F /* CountlyTests.swift */,
@@ -340,6 +347,8 @@
 				96095A5E2F20105600FDE933 /* TouchDelegatingView.h */,
 				9691B7662F1FA35C00A6ADCB /* CountlyOverlayWindow.m */,
 				9691B7642F1FA35500A6ADCB /* CountlyOverlayWindow.h */,
+				8B6A99B6CCD1C5463ECFD9D3 /* CountlyRageClickTracker.h */,
+				D5EA7E767E53618B3EBD940C /* CountlyRageClickTracker.m */,
 				96F80BE82F17D06F006B4F71 /* CountlyWebViewController.m */,
 				96F80BE62F17D066006B4F71 /* CountlyWebViewController.h */,
 				96681A9B2D97D9B300A4845A /* CountlyTests.xctestplan */,
@@ -476,6 +485,7 @@
 				39911B672B457DBB00AC053C /* Resettable.h in Headers */,
 				3B20A9BC2245228700E3D7AE /* CountlyCommon.h in Headers */,
 				9691B7652F1FA35500A6ADCB /* CountlyOverlayWindow.h in Headers */,
+				0F4E49C3BD2AD0E24E6C29BD /* CountlyRageClickTracker.h in Headers */,
 				399117D42C69F73D00DC4C66 /* CountlyContentBuilder.h in Headers */,
 				39527E182B5FD54C00EE5D7B /* CountlyAPMConfig.h in Headers */,
 				3B20A9C52245228700E3D7AE /* CountlyCrashReporter.h in Headers */,
@@ -616,6 +626,7 @@
 				C0A7E5102EC50000000000A2 /* CountlyRequestCompressionTests.swift in Sources */,
 				C0A7E5102EC50000000000A4 /* CountlyRequestCompressionLimitsTests.swift in Sources */,
 				1E4AB122067AFC17E549FD1D /* CountlyHingeMetricTests.swift in Sources */,
+				713AC4499BEE0CB177E8429C /* CountlyRageClickTrackerTests.swift in Sources */,
 				DA78BF04FF874F7794E91EBF /* CountlyConnectionTestTests.swift in Sources */,
 				ABCDE001000000000000ABCD /* CountlyServerConfigValidationTests.swift in Sources */,
 				3966DBCF2C11EE270002ED97 /* CountlyDeviceIDTests.swift in Sources */,
@@ -643,6 +654,7 @@
 				3961C6B92C6633C000DD38BA /* PassThroughBackgroundView.m in Sources */,
 				96F80BE92F17D06F006B4F71 /* CountlyWebViewController.m in Sources */,
 				9691B7672F1FA35C00A6ADCB /* CountlyOverlayWindow.m in Sources */,
+				9A299EBA5898EFA42CAA69EF /* CountlyRageClickTracker.m in Sources */,
 				3961C6BA2C6633C000DD38BA /* CountlyWebViewManager.m in Sources */,
 				D249BF5F254D3D180058A6C2 /* CountlyFeedbackWidget.m in Sources */,
 				3B20A9BA2245228700E3D7AE /* CountlyEvent.m in Sources */,

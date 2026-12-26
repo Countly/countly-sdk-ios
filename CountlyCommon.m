@@ -9,6 +9,7 @@
 #include <stdatomic.h>
 
 NSString* const kCountlyReservedEventOrientation = @"[CLY]_orientation";
+NSString* const kCountlyReservedEventAction = @"[CLY]_action";
 NSString* const kCountlyOrientationKeyMode = @"mode";
 
 NSString* const kCountlyVisibility = @"cly_v";
@@ -330,6 +331,7 @@ static NSDictionary<NSString *, NSString *>* CountlySDKLogsConsentByOwner(void)
         NSString* remoteConfig = NSStringFromSelector(@selector(consentForRemoteConfig));
         NSString* content = NSStringFromSelector(@selector(consentForContent));
         NSString* metrics = NSStringFromSelector(@selector(consentForMetrics));
+        NSString* clicks = NSStringFromSelector(@selector(consentForClicks));
 
         consentByOwner = @{
             @"CountlyViewTracking": views,
@@ -351,6 +353,7 @@ static NSDictionary<NSString *, NSString *>* CountlySDKLogsConsentByOwner(void)
             @"CountlyExperimentInformation": remoteConfig,
             @"CountlyContentBuilder": content,
             @"CountlyContentBuilderInternal": content,
+            @"CountlyRageClickTracker": clicks,
 
             @"Countly recordEvent": events,
             @"Countly recordReservedEvent": events,

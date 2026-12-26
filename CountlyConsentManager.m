@@ -19,6 +19,7 @@ CLYConsent const CLYConsentFeedback             = @"feedback";
 CLYConsent const CLYConsentRemoteConfig         = @"remote-config";
 CLYConsent const CLYConsentContent              = @"content";
 CLYConsent const CLYConsentMetrics              = @"metrics";
+CLYConsent const CLYConsentClicks               = @"clicks";
 
 
 @implementation CountlyConsentManager
@@ -36,6 +37,7 @@ CLYConsent const CLYConsentMetrics              = @"metrics";
 @synthesize consentForRemoteConfig = _consentForRemoteConfig;
 @synthesize consentForContent = _consentForContent;
 @synthesize consentForMetrics = _consentForMetrics;
+@synthesize consentForClicks = _consentForClicks;
 
 #pragma mark -
 
@@ -134,6 +136,9 @@ static dispatch_once_t onceToken;
 
     if ([features containsObject:CLYConsentMetrics] && !_consentForMetrics)
         self.consentForMetrics = consent;
+
+    if ([features containsObject:CLYConsentClicks] && !_consentForClicks)
+        self.consentForClicks = consent;
 }
 
 
@@ -181,7 +186,7 @@ static dispatch_once_t onceToken;
         CLY_LOG_D(@"%s consent is not required, the given consents are forgotten while every feature keeps working", __FUNCTION__);
         _consentForSessions = _consentForEvents = _consentForUserDetails = _consentForCrashReporting = NO;
         _consentForPushNotifications = _consentForLocation = _consentForViewTracking = _consentForAttribution = NO;
-        _consentForPerformanceMonitoring = _consentForFeedback = _consentForRemoteConfig = _consentForContent = _consentForMetrics = NO;
+        _consentForPerformanceMonitoring = _consentForFeedback = _consentForRemoteConfig = _consentForContent = _consentForMetrics = _consentForClicks = NO;
     }
 
     NSArray* allFeatures = [self allFeatures];
@@ -256,6 +261,9 @@ static dispatch_once_t onceToken;
     if ([features containsObject:CLYConsentMetrics] && self.consentForMetrics)
         self.consentForMetrics = NO;
 
+    if ([features containsObject:CLYConsentClicks] && self.consentForClicks)
+        self.consentForClicks = NO;
+
     if (!shouldSkipSendingConsentsRequest)
     {
         [self sendConsents];
@@ -318,6 +326,7 @@ static dispatch_once_t onceToken;
         CLYConsentRemoteConfig: @(self.consentForRemoteConfig),
         CLYConsentContent: @(self.consentForContent),
         CLYConsentMetrics: @(self.consentForMetrics),
+        CLYConsentClicks: @(self.consentForClicks),
     };
 
     CLY_LOG_D(@"%s consents state will be sent to the server, feature count: [%lu]", __FUNCTION__, (unsigned long)consents.count);
@@ -358,6 +367,7 @@ static dispatch_once_t onceToken;
         CLYConsentRemoteConfig,
         CLYConsentContent,
         CLYConsentMetrics,
+        CLYConsentClicks,
     ];
 }
 
@@ -377,7 +387,8 @@ static dispatch_once_t onceToken;
     self.consentForFeedback ||
     self.consentForRemoteConfig ||
     self.consentForContent ||
-    self.consentForMetrics;
+    self.consentForMetrics ||
+    self.consentForClicks;
 }
 
 
@@ -608,6 +619,20 @@ static dispatch_once_t onceToken;
     }
 }
 
+- (void)setConsentForClicks:(BOOL)consentForClicks
+{
+    _consentForClicks = self.requiresConsent && consentForClicks;
+
+    if (consentForClicks)
+    {
+        CLY_LOG_D(@"%s consent granted, feature: [%@], rage clicks will be recorded if they are enabled", __FUNCTION__, CLYConsentClicks);
+    }
+    else
+    {
+        CLY_LOG_D(@"%s consent cancelled, feature: [%@], rage clicks will no longer be recorded", __FUNCTION__, CLYConsentClicks);
+    }
+}
+
 - (void)setConsentForContent:(BOOL)consentForContent
 {
     _consentForContent = self.requiresConsent && consentForContent;
@@ -737,6 +762,14 @@ static dispatch_once_t onceToken;
         return YES;
     
     return _consentForMetrics;
+}
+
+- (BOOL)consentForClicks
+{
+    if (!self.requiresConsent)
+        return YES;
+
+    return _consentForClicks;
 }
 
 @end
