@@ -947,6 +947,11 @@ static dispatch_once_t onceToken;
         // in the background the SDK is suspended already, so what was recorded since then is still waiting
         [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
 
+        // the consents are removed below, which ends a session the app handles itself, and its end belongs to this user. In temporary
+        // consent mode forgetUserBeforeDeviceIDChange ends it, behind the views
+        if (CountlyConsentManager.sharedInstance.requiresConsent && !CountlyConsentManager.isTempConsentModeEnabled)
+            [CountlyConnectionManager.sharedInstance endSession];
+
         [CountlyCommon.sharedInstance stopSdkLogGatheringForDeviceIDChange];
         [CountlyConsentManager.sharedInstance forgetUserBeforeDeviceIDChange];
         CLY_LOG_D(@"%s device ID change detail, deviceID: [%@], onServer: [NO]", __FUNCTION__, deviceID);

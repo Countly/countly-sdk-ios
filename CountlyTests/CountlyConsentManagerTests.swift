@@ -496,6 +496,55 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         XCTAssertEqual([firstUser], devicesOfRequests(containing: "of_the_first_user\":\"value"))
     }
 
+    /**
+     * <pre>
+     * A session the app handles itself ends for the user who began it, when a device ID change without merge removes
+     * the consents.
+     *
+     * 1- Require consent, give it for sessions, and begin a session
+     * 2- Change the device ID without merge and verify the session end has the device ID of the first user
+     * </pre>
+     */
+    func test_manualSession_endsForItsUserWhenTheUserChanges() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        config.requiresConsent = true
+        config.consents = [CLYConsent.sessions]
+        startWithFailingRequests(config)
+        let firstUser = Countly.sharedInstance().deviceID()
+        Countly.sharedInstance().beginSession()
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        XCTAssertEqual([firstUser], devicesOfRequests(containing: "end_session"))
+    }
+
+    #if os(iOS) || os(visionOS)
+        /**
+         * <pre>
+         * The data of a feedback widget is asked for with the "feedback" consent only.
+         *
+         * 1- Require consent, give none, and ask for the data of a widget
+         * 2- Give the consent, ask for the data of another widget, and verify only this one is answered
+         * </pre>
+         */
+        func test_dataOfAFeedbackWidget_isAskedForWithTheConsentOnly() throws {
+            try TestPlatform.skipUnlessHTTPInterceptable()
+            defer { MockURLProtocol.replyEmptyToEveryRequest() }
+            let config = mockedConfig()
+            config.requiresConsent = true
+            startWithFailingRequests(config)
+
+            let without = MockFeedbackWidget(id: "without_consent", type: CLYFeedbackWidgetType.NPS)
+            without.getData { _, _ in XCTFail("the data was asked for without the consent") }
+            Countly.sharedInstance().giveConsent(forFeature: CLYConsent.feedback)
+            let isAnswered = expectation(description: "the data was asked for with the consent")
+            let with = MockFeedbackWidget(id: "with_consent", type: CLYFeedbackWidgetType.NPS)
+            with.getData { _, _ in isAnswered.fulfill() }
+            wait(for: [isAnswered], timeout: TestUtils.asyncTimeout)
+        }
+    #endif
+
     /// Starts the SDK against a server that fails every request, so requests stay queued.
     private func startWithFailingRequests(_ config: CountlyConfig) {
         MockURLProtocol.failEveryRequest()

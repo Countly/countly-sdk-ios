@@ -122,6 +122,33 @@ class CountlyTempConsentModeUserTests: TempConsentModeTestCase {
 
     /**
      * <pre>
+     * After a yes, a view that runs when the user changes ends before its session, also when the app handles the
+     * session and views do not end in the background.
+     *
+     * 1- Give all consents with the restart of views turned off, begin a session, and start a view
+     * 2- Change the device ID without merge and verify the end of the view arrives before the end of the session
+     * </pre>
+     */
+    func test_withoutMergeAfterAYes_theViewEndsBeforeItsSession() {
+        let config = undecidedConfig()
+        config.manualSessionHandling = true
+        config.disableViewRestartForManualRecording = true
+        sdk.start(with: config)
+        sdk.giveAllConsents()
+        sdk.beginSession()
+        sdk.views().startView("Home")
+
+        sdk.changeDeviceIDWithoutMerge("next_user")
+        waitForRequest("end_session")
+        settle()
+        XCTAssertEqual(
+            ["consent", "begin_session", "events", "events", "end_session"], server.queued.map { $0.kind })
+        let views = server.received("events").flatMap { $0.events }.map { $0["segmentation"] as? [String: Any] }
+        XCTAssertEqual([true, false], views.map { $0?["visit"] != nil }, "the start of the view and its end")
+    }
+
+    /**
+     * <pre>
      * After a no, a device ID change without merge makes the next user undecided, without anything of the previous one.
      *
      * 1- Remove all consents and set a user property, which the SDK keeps although it has no consent
