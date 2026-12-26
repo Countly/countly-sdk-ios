@@ -26,9 +26,12 @@ static NSString* const kCountlyFrustrationIgnore = @"cly_frustration_ignore";
 @interface CountlyRageClickTracker ()
 @property (nonatomic) BOOL isActive;
 
+//NOTE: The touch that is followed, with what a tap records about the element the finger went down on.
 @property (nonatomic) BOOL canBeTap;
 @property (nonatomic) CGPoint touchDownPoint;
 @property (nonatomic) NSTimeInterval touchDownTime;
+@property (nonatomic) NSDictionary* touchDownSegmentation;
+@property (nonatomic) NSString* touchDownStay;
 
 //NOTE: The row of taps that is followed, with what its first tap records if the row becomes a rage click.
 @property (nonatomic) NSMutableArray<NSNumber *>* lastTapTimes;
@@ -109,9 +112,7 @@ static dispatch_once_t onceToken;
 
     if (touch.phase == UITouchPhaseBegan)
     {
-        self.canBeTap = YES;
-        self.touchDownPoint = point;
-        self.touchDownTime = touch.timestamp;
+        self.canBeTap = [self startTouch:touch atPoint:point];
         return;
     }
 
@@ -120,50 +121,65 @@ static dispatch_once_t onceToken;
     self.canBeTap = self.canBeTap && isInPlace && isShort && touch.phase != UITouchPhaseCancelled;
 
     if (self.canBeTap && touch.phase == UITouchPhaseEnded)
-        [self addTap:touch atPoint:point];
+        [self addTapEndedAt:touch.timestamp];
 }
 
 /**
- * Adds a tap to the row of taps it continues, or starts a new row with it. A row is a rage click once its last 4 taps fall within a
- * second, which records it once.
- * @param touch The touch that ended the tap
- * @param point The place of the tap in its window
+ * Keeps what a tap records about the element a finger went down on. The touch can have no view any more when it ends: the app can
+ * replace the view meanwhile, and on iOS 27 the touch of a SwiftUI button loses it.
+ * @param touch The touch that starts
+ * @param point The place of the touch in its window
+ * @return Whether the touch can be a tap that counts
  */
-- (void)addTap:(UITouch *)touch atPoint:(CGPoint)point
+- (BOOL)startTouch:(UITouch *)touch atPoint:(CGPoint)point
 {
     if (!CountlyConsentManager.sharedInstance.consentForClicks)
-        return;
+        return NO;
 
     // a window above the normal level is no screen of the app, such as the keyboard or the content this SDK shows
     UIWindow* window = touch.window;
     if (!window || window.windowLevel != UIWindowLevelNormal)
-        return;
+        return NO;
 
     UIView* view = [self elementOfView:touch.view ?: window];
     if ([self isIgnored:view])
-        return;
+        return NO;
 
+    self.touchDownPoint = point;
+    self.touchDownTime = touch.timestamp;
+    self.touchDownSegmentation = [self segmentationForTapOnView:view inWindow:window atPoint:point];
+    self.touchDownStay = [self stayOnScreenOfView:view];
+    return YES;
+}
+
+/**
+ * Adds the tap of the followed touch to the row of taps it continues, or starts a new row with it. A row is a rage click once its last
+ * 4 taps fall within a second, which records it once.
+ * @param time The time the touch ended, on the clock of touch events
+ */
+- (void)addTapEndedAt:(NSTimeInterval)time
+{
     BOOL continuesRow = self.lastTapTimes.count > 0
-    && touch.timestamp - self.lastTapTimes.lastObject.doubleValue <= kCountlyRageDuration
-    && [self distanceFrom:self.firstTapPoint to:point] <= kCountlyRageDistance;
+    && time - self.lastTapTimes.lastObject.doubleValue <= kCountlyRageDuration
+    && [self distanceFrom:self.firstTapPoint to:self.touchDownPoint] <= kCountlyRageDistance;
 
     if (!continuesRow)
     {
         [self.lastTapTimes removeAllObjects];
         self.isRowRecorded = NO;
-        self.firstTapPoint = point;
-        self.firstTapTimestamp = NSDate.date.timeIntervalSince1970 - (NSProcessInfo.processInfo.systemUptime - touch.timestamp);
-        self.firstTapSegmentation = [self segmentationForTapOnView:view inWindow:window atPoint:point];
-        self.firstTapStay = [self stayOnScreenOfView:view];
+        self.firstTapPoint = self.touchDownPoint;
+        self.firstTapTimestamp = NSDate.date.timeIntervalSince1970 - (NSProcessInfo.processInfo.systemUptime - time);
+        self.firstTapSegmentation = self.touchDownSegmentation;
+        self.firstTapStay = self.touchDownStay;
     }
 
-    [self.lastTapTimes addObject:@(touch.timestamp)];
+    [self.lastTapTimes addObject:@(time)];
     if (self.lastTapTimes.count > kCountlyRageTapCount)
         [self.lastTapTimes removeObjectAtIndex:0];
 
     if (self.isRowRecorded
         || self.lastTapTimes.count < kCountlyRageTapCount
-        || touch.timestamp - self.lastTapTimes.firstObject.doubleValue > kCountlyRageDuration)
+        || time - self.lastTapTimes.firstObject.doubleValue > kCountlyRageDuration)
         return;
 
     self.isRowRecorded = YES;
@@ -189,7 +205,7 @@ static dispatch_once_t onceToken;
 
     CLY_LOG_I(@"%s recording a rage click, element: [%@]", __FUNCTION__, self.firstTapSegmentation[@"sel"]);
 
-    [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventAction segmentation:self.firstTapSegmentation count:1 sum:0 duration:0 ID:nil timestamp:self.firstTapTimestamp];
+    [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventAction segmentation:self.firstTapSegmentation count:1 sum:0 duration:0 ID:CountlyCommon.sharedInstance.randomEventID timestamp:self.firstTapTimestamp];
 }
 
 #pragma mark -
@@ -244,12 +260,14 @@ static dispatch_once_t onceToken;
     return view;
 }
 
-/// Whether a view is tapped fast on purpose: it is a stepper or marked as such by the app, or it is inside one.
+/// Whether a view is left out: it is a stepper, marked by the app as tapped fast on purpose or a page of this SDK, or it is inside one.
 - (BOOL)isIgnored:(UIView *)view
 {
     for (UIView* current = view; current; current = current.superview)
     {
-        if ([current isKindOfClass:UIStepper.class] || [current.accessibilityIdentifier containsString:kCountlyFrustrationIgnore])
+        if ([current isKindOfClass:UIStepper.class]
+            || [current.accessibilityIdentifier containsString:kCountlyFrustrationIgnore]
+            || [current.nextResponder isKindOfClass:CLYInternalViewController.class])
             return YES;
     }
 

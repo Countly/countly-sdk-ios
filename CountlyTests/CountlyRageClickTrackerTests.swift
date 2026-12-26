@@ -13,73 +13,8 @@ import UIKit
 import XCTest
 @testable import Countly
 
-/// A touch that reports what a test gives it, as an app can not make a touch itself.
-private final class FakeTouch: UITouch {
-    private let fakePhase: UITouch.Phase
-    private let fakeTime: TimeInterval
-    private let fakePoint: CGPoint
-    private let fakeView: UIView?
-
-    init(_ phase: UITouch.Phase, view: UIView?, at point: CGPoint, time: TimeInterval) {
-        fakePhase = phase
-        fakeTime = time
-        fakePoint = point
-        fakeView = view
-        super.init()
-    }
-
-    override var phase: UITouch.Phase { fakePhase }
-    override var timestamp: TimeInterval { fakeTime }
-    override var view: UIView? { fakeView }
-    override var window: UIWindow? { fakeView as? UIWindow ?? fakeView?.window }
-    override func location(in view: UIView?) -> CGPoint { fakePoint }
-}
-
-/// A touch event with the touches a test gives it.
-private final class FakeEvent: UIEvent {
-    private let fakeTouches: Set<UITouch>
-
-    init(_ touches: [UITouch]) {
-        fakeTouches = Set(touches)
-        super.init()
-    }
-
-    override var type: UIEvent.EventType { .touches }
-    override var allTouches: Set<UITouch>? { fakeTouches }
-}
-
-private final class PrivateView: UIView {}
-
-private final class GenericView<Content>: UIView {}
-
-enum RageClickTestViews {
-    final class NestedView: UIView {}
-}
-
 /// Rage clicks: 4 taps on one spot within a second are recorded once, as a "[CLY]_action" event with the first tap.
-final class CountlyRageClickTrackerTests: CountlyBaseTestCase {
-
-    private let spot = CGPoint(x: 160, y: 322)
-    private var window: UIWindow!
-    private var button: UIButton!
-    /// The time of the last touch, on the clock of touch events. A whole number at the start, so that sums of pauses are exact.
-    private var time: TimeInterval = 0
-
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
-        button = UIButton(frame: CGRect(x: 100, y: 300, width: 120, height: 44))
-        button.accessibilityIdentifier = "pay"
-        window.addSubview(button)
-        time = floor(ProcessInfo.processInfo.systemUptime) - 60
-    }
-
-    override func tearDownWithError() throws {
-        Countly.sharedInstance().halt(true)
-        window = nil
-        button = nil
-        try super.tearDownWithError()
-    }
+final class CountlyRageClickTrackerTests: CountlyRageClickTestCase {
 
     /**
      * <pre>
@@ -255,114 +190,6 @@ final class CountlyRageClickTrackerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * An element is named by its class and ID, or after up to two views it is in. A control or a cell stands for what is in it.
-     *
-     * 1- Tap views with and without IDs, in containers, in a cell and in a button, 4 times each
-     * 2- Verify their names: an ID that looks generated or like a text is left out, and a name ends at 128 characters
-     * </pre>
-     */
-    func test_elementNames() {
-        start()
-
-        let label = UILabel()
-        button.addSubview(label)
-        XCTAssertEqual("UIButton#pay", nameOfRageClick(on: label))
-
-        let cell = UITableViewCell()
-        let cellImage = UIImageView()
-        cell.contentView.addSubview(cellImage)
-        window.addSubview(cell)
-        cell.accessibilityIdentifier = "cart.row"
-        XCTAssertEqual("UITableViewCell#cart.row", nameOfRageClick(on: cellImage))
-
-        let image = UIImageView()
-        let scrollView = UIScrollView()
-        let stack = UIStackView()
-        scrollView.addSubview(image)
-        stack.addSubview(scrollView)
-        window.addSubview(stack)
-        XCTAssertEqual("UIStackView > UIScrollView > UIImageView", nameOfRageClick(on: image))
-
-        image.accessibilityIdentifier = "item-4711"
-        scrollView.accessibilityIdentifier = "Jane Doe"
-        XCTAssertEqual("UIStackView > UIScrollView > UIImageView", nameOfRageClick(on: image))
-
-        scrollView.accessibilityIdentifier = "photos"
-        XCTAssertEqual("UIScrollView#photos > UIImageView", nameOfRageClick(on: image))
-
-        image.accessibilityIdentifier = String(repeating: "a", count: 200)
-        XCTAssertEqual("UIImageView#" + String(repeating: "a", count: 116), nameOfRageClick(on: image))
-
-        XCTAssertEqual("UIWindow", nameOfRageClick(on: window))
-    }
-
-    /**
-     * <pre>
-     * A Swift class is named without its module and without the parts the runtime adds for a private, generic or nested class.
-     *
-     * 1- Tap a view of a private, a generic and a nested class 4 times each
-     * 2- Verify the names are the ones in the code
-     * </pre>
-     */
-    func test_elementNames_ofSwiftClasses() {
-        start()
-
-        for (view, name) in [
-            (PrivateView(), "PrivateView"), (GenericView<[String: Int]>(), "GenericView"),
-            (RageClickTestViews.NestedView(), "NestedView")
-        ] {
-            window.addSubview(view)
-            XCTAssertEqual("UIWindow > " + name, nameOfRageClick(on: view))
-        }
-    }
-
-    /**
-     * <pre>
-     * A view marked as tapped fast on purpose is left out with the views inside it, and so is a stepper.
-     *
-     * 1- Mark a container and tap a button in it 4 times, and tap a stepper and a view inside it 4 times
-     * 2- Verify nothing is recorded
-     * </pre>
-     */
-    func test_ignoredViews() {
-        start()
-
-        let container = UIView()
-        container.accessibilityIdentifier = "quantity cly_frustration_ignore"
-        container.addSubview(button)
-        window.addSubview(container)
-        taps(4, on: button)
-
-        let stepper = UIStepper()
-        let stepperPart = UIView()
-        stepper.addSubview(stepperPart)
-        window.addSubview(stepper)
-        time += 2
-        taps(4, on: stepper)
-        time += 2
-        taps(4, on: stepperPart)
-
-        XCTAssertEqual(0, rageClicks().count)
-    }
-
-    /**
-     * <pre>
-     * Taps in a window above the normal level, such as the keyboard, are left out.
-     *
-     * 1- Raise the window and tap 4 times
-     * 2- Verify nothing is recorded
-     * </pre>
-     */
-    func test_windowsAboveTheNormalLevel_areNotFollowed() {
-        start()
-
-        window.windowLevel = .statusBar
-        taps(4, on: button)
-        XCTAssertEqual(0, rageClicks().count)
-    }
-
-    /**
-     * <pre>
      * At most 10 rage clicks are recorded in one stay on a view, and coming back to it counts again.
      *
      * 1- Start a view and make 11 rage clicks, and verify 10 are recorded
@@ -409,75 +236,16 @@ final class CountlyRageClickTrackerTests: CountlyBaseTestCase {
      * The SDK gets the touches from the method that every event of an app goes through.
      *
      * 1- Start with rage clicks
-     * 2- Verify the method of UIApplication runs code of the SDK, and that the one of the SDK runs the code of UIKit
+     * 2- Verify the method of UIApplication runs code of the SDK, and that the one of the SDK runs the code that was there before.
+     *    That is not always code of UIKit, as the main thread checker of Xcode puts its own in front of it.
      * </pre>
      */
     func test_theEventsOfTheApp_goThroughTheSDK() throws {
         start()
 
-        XCTAssertFalse(try binary(of: #selector(UIApplication.sendEvent(_:))).hasPrefix("UIKit"))
-        XCTAssertTrue(try binary(of: NSSelectorFromString("Countly_sendEvent:")).hasPrefix("UIKit"))
-    }
-
-    // MARK: - Helpers
-
-    private func start(_ configure: (CountlyConfig) -> Void = { _ in }) {
-        let config = TestUtils.createBaseConfig()
-        config.manualSessionHandling = true
-        config.enableRageClickTracking = true
-        configure(config)
-        Countly.sharedInstance().start(with: config)
-    }
-
-    /// The name of the binary whose code a method of UIApplication runs.
-    private func binary(of selector: Selector) throws -> String {
-        let method = try XCTUnwrap(class_getInstanceMethod(UIApplication.self, selector))
-        var info = Dl_info()
-        dladdr(UnsafeRawPointer(method_getImplementation(method)), &info)
-        return URL(fileURLWithPath: String(cString: info.dli_fname)).lastPathComponent
-    }
-
-    private func touch(_ phase: UITouch.Phase, _ view: UIView, _ point: CGPoint) -> UITouch {
-        FakeTouch(phase, view: view, at: point, time: time)
-    }
-
-    private func follow(_ touches: [UITouch]) {
-        CountlyRageClickTracker.sharedInstance()?.follow(FakeEvent(touches))
-    }
-
-    private func send(_ phase: UITouch.Phase, _ view: UIView, at point: CGPoint? = nil) {
-        follow([touch(phase, view, point ?? spot)])
-    }
-
-    /// One tap that ends the given time after the last touch.
-    private func tap(_ view: UIView, at point: CGPoint, after pause: TimeInterval = 0.25) {
-        time += pause - 0.0625
-        send(.began, view, at: point)
-        time += 0.0625
-        send(.ended, view, at: point)
-    }
-
-    private func taps(_ count: Int, on view: UIView, pause: TimeInterval = 0.25) {
-        for _ in 0..<count {
-            tap(view, at: spot, after: pause)
-        }
-    }
-
-    /// Rage clicks, each longer than a second after the one before it.
-    private func rageClicks(_ count: Int, on view: UIView) {
-        for _ in 0..<count {
-            time += 1
-            taps(4, on: view)
-        }
-    }
-
-    private func rageClicks() -> [CountlyEvent] {
-        TestUtils.getCurrentEQ()?.filter { $0.key == "[CLY]_action" } ?? []
-    }
-
-    private func nameOfRageClick(on view: UIView) -> String? {
-        rageClicks(1, on: view)
-        return rageClicks().last?.segmentation["sel"] as? String
+        let sdk = URL(fileURLWithPath: String(cString: try XCTUnwrap(class_getImageName(CountlyRageClickTracker.self)))).lastPathComponent
+        XCTAssertEqual(sdk, try binary(of: #selector(UIApplication.sendEvent(_:))))
+        XCTAssertNotEqual(sdk, try binary(of: NSSelectorFromString("Countly_sendEvent:")))
     }
 }
 
