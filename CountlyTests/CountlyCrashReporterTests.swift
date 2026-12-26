@@ -94,6 +94,41 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
 
     /**
      * <pre>
+     * A breadcrumb goes with one crash report only, also when the crash filter drops that report.
+     *
+     * 1- Record a breadcrumb and two handled exceptions: only the first report has the breadcrumb
+     * 2- Record a breadcrumb and an exception that the filter drops, then another exception: its report has none
+     * </pre>
+     */
+    func testBreadcrumbs_goWithOneReportOnly() {
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        config.crashes().crashFilterCallback = { $0?.crashDescription.contains("dropped") ?? false }
+        defer { config.crashes().crashFilterCallback = nil }
+        let countly = Countly()
+        localCountlyInstances.append(countly)
+        countly.start(with: config)
+
+        func recordError(_ reason: String) {
+            let exception = NSException(name: NSExceptionName(rawValue: "error"), reason: reason)
+            countly.record(exception, isFatal: false, stackTrace: nil, segmentation: nil)
+        }
+        countly.recordCrashLog("before the first error")
+        recordError("first")
+        recordError("second")
+        countly.recordCrashLog("before the dropped error")
+        recordError("dropped")
+        recordError("third")
+
+        let crashes = (TestUtils.getCurrentRQ() ?? []).compactMap {
+            TestUtils.parseQueryString($0)["crash"] as? [String: Any]
+        }
+        XCTAssertEqual(["first", "second", "third"], crashes.map { $0["_name"] as? String })
+        XCTAssertEqual(["before the first error", "", ""], crashes.map { $0["_logs"] as? String ?? "" })
+    }
+
+    /**
+     * <pre>
      * A crash filter set at an earlier start does not filter the crashes of a later start that has none.
      *
      * 1- Start with a crash filter that drops every crash and record a handled exception: nothing is queued

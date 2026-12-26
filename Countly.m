@@ -300,6 +300,10 @@ static dispatch_once_t onceToken;
         [CountlyViewTrackingInternal.sharedInstance startAutoViewTracking];
     }
 #endif
+#if (TARGET_OS_IOS)
+    if (config.enableRageClickTracking)
+        [CountlyRageClickTracker.sharedInstance startRageClickTracking];
+#endif
     timer = [NSTimer timerWithTimeInterval:config.updateSessionPeriod target:self selector:@selector(onTimer:) userInfo:nil repeats:YES];
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
     
@@ -947,6 +951,11 @@ static dispatch_once_t onceToken;
         // in the background the SDK is suspended already, so what was recorded since then is still waiting
         [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
 
+        // the consents are removed below, which ends a session the app handles itself, and its end belongs to this user. In temporary
+        // consent mode forgetUserBeforeDeviceIDChange ends it, behind the views
+        if (CountlyConsentManager.sharedInstance.requiresConsent && !CountlyConsentManager.isTempConsentModeEnabled)
+            [CountlyConnectionManager.sharedInstance endSession];
+
         [CountlyCommon.sharedInstance stopSdkLogGatheringForDeviceIDChange];
         [CountlyConsentManager.sharedInstance forgetUserBeforeDeviceIDChange];
         CLY_LOG_D(@"%s device ID change detail, deviceID: [%@], onServer: [NO]", __FUNCTION__, deviceID);
@@ -1319,6 +1328,7 @@ static dispatch_once_t onceToken;
         kCountlyReservedEventNPS: @(CountlyConsentManager.sharedInstance.consentForFeedback),
         kCountlyReservedEventPushAction: @(CountlyConsentManager.sharedInstance.consentForPushNotifications),
         kCountlyReservedEventView: @(CountlyConsentManager.sharedInstance.consentForViewTracking),
+        kCountlyReservedEventAction: @(CountlyConsentManager.sharedInstance.consentForClicks),
     };
 
     NSNumber* aReservedEvent = reservedEvents[key];
@@ -1683,6 +1693,9 @@ static dispatch_once_t onceToken;
     // Dropping its singleton clears the recorded views and the one-way configuration flags,
     // which stopAllViews cannot do because it is gated on view tracking consent.
     [CountlyViewTrackingInternal.sharedInstance resetInstance];
+#if (TARGET_OS_IOS)
+    [CountlyRageClickTracker.sharedInstance resetInstance];
+#endif
 
     // Reset health tracker state
     [CountlyHealthTracker.sharedInstance resetInstance];
