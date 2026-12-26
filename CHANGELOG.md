@@ -1,28 +1,25 @@
 ## XX.XX.XX
-* ! Minor breaking change ! SDK behavior settings can now lift a consent requirement set with "requiresConsent", also while the SDK is running. Previously they could only turn the requirement on. The value given at start applies whenever the settings do not say whether consent is required, so leave the consent setting out of them when the app's own requirement has to hold.
-* ! Minor breaking change ! User properties saved while consent is required and not given for "users" are now discarded. Previously they were kept until the consent was given. The SDK also saves them on its own, such as before it records an event and when the app goes to the background, so set them after the consent is given. Properties given in the configuration are still sent when the configuration also gives the consent.
+* ! Minor breaking change ! SDK behavior settings can now also lift a consent requirement set with "requiresConsent". Leave the consent setting out of them to keep the app's own requirement.
+* ! Minor breaking change ! User properties set without the required consent for "users" are now discarded instead of kept until the consent is given.
 
 * Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
-* Added the "_has_hinge" metric on iOS, which tells whether the device is foldable: "true" on the iPhone Duo and "false" on other iPhones and iPads. Its key "CLYMetricKeyHasHinge" can be given in "customMetrics" to override it.
-* Added "enableRageClickTracking" to the init config on iOS. It records 4 quick taps on one spot of the screen as a rage click. It is off by default and needs the new "CLYConsentClicks" consent when consent is required. Update the Countly server first, as an older server from 26.01 on lists a view named "[CLY]_action" for these taps.
+* Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
+* Added a new configuration option "enableRageClickTracking" on iOS to record 4 quick taps on one spot of the screen as a rage click. It needs the "CLYConsentClicks" consent when consent is required. Update the Countly server first.
 
-* Mitigated an issue where events sent by content were recorded without their duration, which left the average visible time of in-app messages and the average completion time of surveys empty.
-* Mitigated an issue where the orientation was recorded once, when the SDK started, instead of at every session begin. With manual sessions or after a device ID change, later sessions had no orientation event.
-* Mitigated an issue where content and feedback widgets were drawn with an extra shadow under them, which also darkened the backdrop of legacy modal content.
-* Mitigated an issue where, on an iPhone held sideways, content and feedback widgets kept clear of the camera side of the screen only, so a close button at their top right could sit in the rounded corner of the screen, where it could not be tapped. They now keep clear of both sides.
-* Mitigated an issue where, on devices with a camera cutout or a home indicator, content could be drawn lower or higher than designed, such as a centered modal sitting half the cutout's height lower, because the content page also kept clear of screen edges the SDK had already left out. Content still keeps clear of a status bar the app leaves visible, such as on an iPad or an iPhone without a camera cutout.
-* Mitigated an issue where, on an iPhone with a camera cutout, the screen size sent with the content request for the orientation the device was not in was one cutout too wide or too short, so content placed for that orientation, such as after turning the device, could be laid out for the wrong size.
-* Mitigated an issue where a content zone interval of 15 seconds, set with "setZoneTimerInterval:" or in SDK behavior settings, was ignored. 15 seconds is the smallest valid interval.
-* Mitigated an issue where "presentNPS", "presentSurvey" and "presentRating" with a name, ID or tag showed the first widget of the type when no widget matched, and could take a name or tag match before the ID match. They now show the widget with that ID, else that name, else the first one with that tag, and no widget when nothing matches.
-* Mitigated an issue where a consent requirement turned on or off in SDK behavior settings took effect only in part while the SDK was running. Turning it on now also ends the running session and views and drops running timed events that have no consent. Lifting it now also sends the location and downloads remote config values.
-* Mitigated an issue where a running session did not end after session tracking was turned off in SDK behavior settings, so its last duration was not sent.
-* Mitigated an issue where a view could end twice, with its time counted again, when all views were stopped while the app was in the background, such as when the app was terminated there.
-* Mitigated an issue where a device ID change without merge kept the consents of the previous user while consent was not required. They applied to the new user once SDK behavior settings required consent again.
-* Mitigated an issue where user properties set without the consent for "users" were sent for the next user after a device ID change without merge, once that user gave the consent.
-* Mitigated an issue where user properties set without the consent for "users" held back the recorded events, which were then sent for the next user after a device ID change without merge.
-* Mitigated an issue where events and user properties recorded while the app was in the background were sent for the next user when the device ID changed without merge before the app came back to the foreground.
-* Mitigated an issue where user property values were wrong when a modifier was called more than once for a property before a save. Increments now add up, multiplications multiply, "max" keeps the highest value, "min" the lowest and "setOnce" the first. A different change for a property that already has a pending one now saves the pending changes first, so both reach the server.
-* Mitigated an issue where one user property value that can not be sent, such as infinity or a list with a date in it, dropped all user properties waiting for the save. Such a value is now left out.
+* Mitigated an issue where events sent by content had no duration, so the average visible time of in-app messages and the average completion time of surveys were empty.
+* Mitigated an issue where, with manual sessions or after a device ID change, later sessions had no orientation event.
+* Mitigated an issue where content and feedback widgets were drawn with an extra shadow under them.
+* Mitigated an issue where, on an iPhone held sideways, a close button at the top right of content or a feedback widget could not be tapped.
+* Mitigated an issue where content was placed or sized wrong on devices with a camera cutout or a home indicator.
+* Mitigated an issue where a content zone interval of 15 seconds, the smallest valid one, was ignored.
+* Mitigated an issue where "presentNPS", "presentSurvey" and "presentRating" could show another widget than the one named.
+* Mitigated an issue where a consent requirement turned on or off in SDK behavior settings took effect only in part while the SDK was running.
+* Mitigated an issue where a running session did not end when SDK behavior settings turned session tracking off.
+* Mitigated an issue where a view could end twice, for example when the app was terminated in the background.
+* Mitigated an issue where the consents of the previous user could apply to the next one after a device ID change without merge.
+* Mitigated an issue where events and user properties of one user could be sent for the next one after a device ID change without merge.
+* Mitigated an issue where user property values were wrong when the same modifier, such as "incrementBy", was called more than once before a save.
+* Mitigated an issue where one user property value that cannot be sent, such as infinity, dropped all user properties waiting for the save.
 * Mitigated an issue where the health check request did not carry the app version.
 
 ## 26.8.1
