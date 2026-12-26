@@ -4,6 +4,7 @@
 
 * Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
+* Added a new configuration option "enableRageClickTracking" on iOS to record 4 quick taps on one spot of the screen as a rage click. It needs the "CLYConsentClicks" consent when consent is required. Update the Countly server first.
 
 * Mitigated an issue where events sent by content had no duration, so the average visible time of in-app messages and the average completion time of surveys were empty.
 * Mitigated an issue where, with manual sessions or after a device ID change, later sessions had no orientation event.
