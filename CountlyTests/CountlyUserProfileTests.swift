@@ -1440,6 +1440,23 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual(1, modifierValue(second, "abcdefghij", "$inc") as? Int)
     }
 
+    /// Such a key is also recognized when the limit falls inside an emoji, which the shortened form leaves out.
+    func test_combine_modifierAfterCustomDictionaryKeyWithAnEmojiAcrossTheLimit() throws {
+        let config = createBaseConfig()
+        config.requiresConsent = false
+        config.manualSessionHandling = true
+        config.sdkInternalLimits().setMaxKeyLength(10)
+        Countly.sharedInstance().start(with: config)
+
+        Countly.user().custom = ["abcdefghi😀jkl": 10] as NSDictionary
+        Countly.user().increment("abcdefghi😀jkl")
+        Countly.user().save()
+
+        let (first, second) = try twoQueuedCustomProperties()
+        XCTAssertEqual(10, first["abcdefghi"] as? Int)
+        XCTAssertEqual(1, modifierValue(second, "abcdefghi", "$inc") as? Int)
+    }
+
     /// A value that can not be sent is left out alone: a number that is not finite, or an unsupported element of a list.
     func test_unsupportedValue_keepsTheOtherChanges() {
         startForCombining()

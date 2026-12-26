@@ -200,6 +200,9 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 /// Moves held lines between the buffer and the awaiting list to match the current consent, keeping capture order.
 - (void)redecideSdkLogLinesConsent;
 
+/// Deletes the lines that wait for a consent the user refused, so that a later consent does not release them.
+- (void)dropSdkLogLinesAwaitingConsent;
+
 /// Counts the lines of a queued 'sdk_logs' request the queue had to drop into the next batch's drop count, when it belongs to the running gather.
 - (void)countEvictedSdkLogRequest:(NSString *)queryString;
 
@@ -281,6 +284,8 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation;
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation ID:(NSString *)ID;
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp;
+/// Ends the chain of events that name the one before them, so the next event names none.
+- (void)forgetPreviousEvent;
 /// Records an event as the public recordEvent does, without counting it as a recordEvent call of the app for the health check.
 - (void)recordEventInternal:(NSString *)key segmentation:(NSDictionary<NSString *, id> * _Nullable)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration;
 @end

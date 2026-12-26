@@ -514,6 +514,9 @@ static BOOL CountlySDKLogsConsentGiven(id consent)
     if (!consentManager.requiresConsent)
         return YES;
 
+    if (consentManager.isUndecided)
+        return NO;
+
     if (![consent isKindOfClass:NSString.class])
         return consentManager.consentForEvents && consentManager.consentForUserDetails;
 
@@ -761,6 +764,14 @@ static void CountlySDKLogsSplitByConsent(NSArray* lines, NSMutableArray* buffere
 
     if (isDeliveryDue)
         [self scheduleSdkLogsDelivery:includePartialBatch];
+}
+
+- (void)dropSdkLogLinesAwaitingConsent
+{
+    @synchronized (_sdkLogsLock) {
+        [_sdkLogsAwaitingConsent removeAllObjects];
+        _sdkLogsAwaitingConsentChars = 0;
+    }
 }
 
 - (void)countEvictedSdkLogRequest:(NSString *)queryString
@@ -1267,6 +1278,7 @@ void CountlyRunOnMainThread(dispatch_block_t block)
  */
 - (void)recordOrientationEvenIfUnchanged:(BOOL)evenIfUnchanged
 {
+    CLY_HOLD_CONSENT_CHANGES();
 #if (TARGET_OS_IOS)
     if (!self.enableOrientationTracking)
         return;
