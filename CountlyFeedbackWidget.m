@@ -218,6 +218,12 @@ NSString* const kCountlyFBKeyShown          = @"shown";
         CLY_LOG_D(@"%s widget data fetch is dropped, networking is disabled by server config", __FUNCTION__);
         return;
     }
+
+    if (CountlyConsentManager.sharedInstance.isUndecided)
+    {
+        CLY_LOG_D(@"%s widget data fetch is dropped, the user has not decided about the consent", __FUNCTION__);
+        return;
+    }
     
     NSURLSessionTask* task = [CountlyCommon.sharedInstance immediateDataTaskWithRequest:[self dataRequest] completionHandler:^(NSData* data, NSURLResponse* response, NSError* error)
     {

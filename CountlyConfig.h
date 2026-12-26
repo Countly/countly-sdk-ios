@@ -269,6 +269,15 @@ typedef enum : NSUInteger
  */
 @property (nonatomic) BOOL enableAllConsents;
 
+/**
+ * For recording in memory until the user gives or removes the consent for all features.
+ * @discussion If set, the SDK records as with consent, but keeps everything in memory and sends nothing. @c giveAllConsents stores and sends what was recorded, @c cancelConsentForAllFeatures deletes it.
+ * @discussion Remote config, content, feedback, star rating and push notifications wait for the consent.
+ * @discussion The decision is not stored, so give or remove the consent right after every start, before you change the device ID. After a device ID change without merge, the next user has not decided yet.
+ * @discussion Has an effect only while consent is required. With this option consent is given and removed for all features at once only.
+ */
+@property (nonatomic) BOOL enableTempConsentMode;
+
 #pragma mark -
 
 /**

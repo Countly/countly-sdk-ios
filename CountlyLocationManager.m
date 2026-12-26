@@ -43,6 +43,7 @@ static dispatch_once_t onceToken;
 
 - (void)recordLocation:(CLLocationCoordinate2D)location city:(NSString *)city ISOCountryCode:(NSString *)ISOCountryCode IP:(NSString *)IP
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s location recording requested, coordinateProvided: [%@], cityProvided: [%@], countryCodeProvided: [%@], IPProvided: [%@]", __FUNCTION__, CLLocationCoordinate2DIsValid(location) ? @"YES" : @"NO", (city.length > 0) ? @"YES" : @"NO", (ISOCountryCode.length > 0) ? @"YES" : @"NO", (IP.length > 0) ? @"YES" : @"NO");
     // log gathering can upload any line, so the values are not quoted once the server turned location tracking off
     if (CountlyServerConfig.sharedInstance.locationTrackingEnabled)
@@ -95,6 +96,7 @@ static dispatch_once_t onceToken;
 
 - (void)sendLocationInfo
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s stored location info send requested, locationInfoDisabled: [%@]", __FUNCTION__, self.isLocationInfoDisabled ? @"YES" : @"NO");
 
     if (!CountlyConsentManager.sharedInstance.consentForLocation)
@@ -114,6 +116,7 @@ static dispatch_once_t onceToken;
 
 - (void)disableLocationInfo
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s location clearing requested", __FUNCTION__);
 
     if (!CountlyConsentManager.sharedInstance.consentForLocation)
@@ -133,6 +136,11 @@ static dispatch_once_t onceToken;
     CLY_LOG_D(@"%s clearing all stored location fields, clearedFields: [%@]", __FUNCTION__, @"coordinate city countryCode IP");
 
     self.isLocationInfoDisabled = YES;
+    [self forgetLocation];
+}
+
+- (void)forgetLocation
+{
     self.location = nil;
     self.city = nil;
     self.ISOCountryCode = nil;

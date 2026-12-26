@@ -7,6 +7,8 @@
 
 @interface CountlyPersistency ()
 @property (nonatomic) NSMutableArray* queuedRequests;
+@property (nonatomic) NSMutableArray* heldRequests;
+@property (atomic) BOOL isHolding;
 @property (nonatomic) NSMutableArray* recordedEvents;
 @property (nonatomic) NSMutableDictionary* startedEvents;
 @property (nonatomic) BOOL isQueueBeingModified;
@@ -72,6 +74,7 @@ static dispatch_once_t onceToken;
             self.startedEvents = NSMutableDictionary.new;
 
         self.recordedEvents = NSMutableArray.new;
+        self.heldRequests = NSMutableArray.new;
     }
 
     return self;
@@ -102,6 +105,14 @@ static dispatch_once_t onceToken;
 
     @synchronized (self)
     {
+        if (self.isHolding)
+        {
+            [self.heldRequests addObject:queryString];
+            [self removeOldestRequestsOverTheLimit:self.heldRequests];
+            CLY_LOG_V(@"%s request waits in memory, query string length: [%lu], waiting request count: [%lu]", __FUNCTION__, (unsigned long)queryString.length, (unsigned long)self.heldRequests.count);
+            return YES;
+        }
+
         if (self.queuedRequests.count >= self.storedRequestsLimit)
         {
             [self removeOldAgeRequestsFromQueue];
@@ -129,6 +140,73 @@ static dispatch_once_t onceToken;
         CLY_LOG_V(@"%s request is queued, query string length: [%lu], queue size: [%lu]", __FUNCTION__, (unsigned long)queryString.length, (unsigned long)self.queuedRequests.count);
     }
     return YES;
+}
+
+- (void)startHolding
+{
+    @synchronized (self)
+    {
+        self.isHolding = YES;
+    }
+}
+
+- (void)stopHolding:(BOOL)shouldStore
+{
+    @synchronized (self)
+    {
+        if (!self.isHolding)
+            return;
+
+        self.isHolding = NO;
+        if (!shouldStore)
+        {
+            [self deleteHeldRequests];
+            return;
+        }
+
+        CLY_LOG_D(@"%s requests that waited in memory are stored, waiting request count: [%lu], queued request count: [%lu]", __FUNCTION__, (unsigned long)self.heldRequests.count, (unsigned long)self.queuedRequests.count);
+        [self.queuedRequests addObjectsFromArray:self.heldRequests];
+        [self.heldRequests removeAllObjects];
+        if (self.queuedRequests.count > self.storedRequestsLimit)
+            [self removeOldAgeRequestsFromQueue];
+        [self removeOldestRequestsOverTheLimit:self.queuedRequests];
+    }
+
+    [self saveToFileSync];
+}
+
+- (void)deleteHeldRequests
+{
+    @synchronized (self)
+    {
+        CLY_LOG_D(@"%s requests that wait in memory are deleted, waiting request count: [%lu]", __FUNCTION__, (unsigned long)self.heldRequests.count);
+        [self.heldRequests removeAllObjects];
+    }
+}
+
+/// Drops the oldest requests of a list that is longer than the request queue may be, and counts them as the queue does. Call while
+/// holding the queue lock.
+- (void)removeOldestRequestsOverTheLimit:(NSMutableArray *)requests
+{
+    if (self.storedRequestsLimit == 0 || requests.count <= self.storedRequestsLimit)
+        return;
+
+    NSUInteger excessCount = requests.count - self.storedRequestsLimit;
+    CLY_LOG_W(@"%s request count: [%lu] exceeded the limit: [%lu], the first [%lu] request(s) will be dropped", __FUNCTION__, (unsigned long)requests.count, (unsigned long)self.storedRequestsLimit, (unsigned long)excessCount);
+    [CountlyHealthTracker.sharedInstance recordLogCode:@"w310" count:excessCount];
+    [requests removeObjectsInRange:NSMakeRange(0, excessCount)];
+}
+
+/// Calls the block with every queued request and every request that waits in memory, and the list it is in. Call while holding the
+/// queue lock.
+- (void)enumerateAllRequestsUsingBlock:(void (^)(NSMutableArray* requests, NSString* queryString, NSUInteger idx))block
+{
+    for (NSMutableArray* requests in @[self.queuedRequests, self.heldRequests])
+    {
+        [requests.copy enumerateObjectsUsingBlock:^(NSString* queryString, NSUInteger idx, BOOL* stop) {
+            block(requests, queryString, idx);
+        }];
+    }
 }
 
 - (void)removeFromQueue:(NSString *)queryString
@@ -174,6 +252,7 @@ static dispatch_once_t onceToken;
             CLY_LOG_D(@"%s request queue is being flushed, [%lu] queued request(s) will be dropped", __FUNCTION__, (unsigned long)self.queuedRequests.count);
         }
         [self.queuedRequests removeAllObjects];
+        [self.heldRequests removeAllObjects];
     }
 }
 
@@ -216,14 +295,14 @@ static dispatch_once_t onceToken;
     {
         self.isQueueBeingModified = YES;
 
-        [self.queuedRequests.copy enumerateObjectsUsingBlock:^(NSString* queryString, NSUInteger idx, BOOL* stop)
+        [self enumerateAllRequestsUsingBlock:^(NSMutableArray* requests, NSString* queryString, NSUInteger idx)
         {
             if ([queryString containsString:temporaryDeviceIDQueryString])
             {
                 CLY_LOG_V(@"[CountlyPersistency] replaceAllTemporaryDeviceIDsInQueueWithDeviceID, a queued request with the temporary device ID is replaced with the real device ID, request index: [%lu]", (unsigned long)idx);
                 NSString * replacedQueryString = [queryString stringByReplacingOccurrencesOfString:temporaryDeviceIDQueryString withString:realDeviceIDQueryString];
                 replacedQueryString = [replacedQueryString stringByReplacingOccurrencesOfString:temporaryDeviceIDTypeQueryString withString:realDeviceIDTypeQueryString];
-                self.queuedRequests[idx] = replacedQueryString;
+                requests[idx] = replacedQueryString;
             }
         }];
 
@@ -238,7 +317,7 @@ static dispatch_once_t onceToken;
         CLY_LOG_D(@"%s replacing different app keys in the queued requests, queued request count: [%lu]", __FUNCTION__, (unsigned long)self.queuedRequests.count);
         self.isQueueBeingModified = YES;
 
-        [self.queuedRequests.copy enumerateObjectsUsingBlock:^(NSString* queryString, NSUInteger idx, BOOL* stop)
+        [self enumerateAllRequestsUsingBlock:^(NSMutableArray* requests, NSString* queryString, NSUInteger idx)
         {
             NSString* appKeyInQueryString = [queryString cly_valueForQueryStringKey:kCountlyQSKeyAppKey];
 
@@ -249,7 +328,7 @@ static dispatch_once_t onceToken;
                 NSString* currentAppKeyQueryString = [NSString stringWithFormat:@"%@=%@", kCountlyQSKeyAppKey, CountlyConnectionManager.sharedInstance.appKey.cly_URLEscaped];
                 NSString* differentAppKeyQueryString = [NSString stringWithFormat:@"%@=%@", kCountlyQSKeyAppKey, appKeyInQueryString];
                 NSString * replacedQueryString = [queryString stringByReplacingOccurrencesOfString:differentAppKeyQueryString withString:currentAppKeyQueryString];
-                self.queuedRequests[idx] = replacedQueryString;
+                requests[idx] = replacedQueryString;
             }
         }];
 
@@ -278,6 +357,7 @@ static dispatch_once_t onceToken;
         }];
 
         [self.queuedRequests filterUsingPredicate:predicate];
+        [self.heldRequests filterUsingPredicate:predicate];
 
         if (requestCountBeforeAppKeyFilter > self.queuedRequests.count)
         {
@@ -816,6 +896,12 @@ static dispatch_once_t onceToken;
 
 - (void)storeHealthCheckTrackerState:(NSDictionary *)healthCheckTrackerState
 {
+    if (self.isHolding)
+    {
+        CLY_LOG_D(@"%s health check tracker state stays in memory until the user decides about the consent", __FUNCTION__);
+        return;
+    }
+
     @try {
         [NSUserDefaults.standardUserDefaults setObject:healthCheckTrackerState forKey:kCountlyHealthCheckStatePersistencyKey];
         [NSUserDefaults.standardUserDefaults synchronize];

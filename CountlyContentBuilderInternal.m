@@ -52,6 +52,7 @@ static const NSTimeInterval kCountlyCBDefaultZoneTimerInterval = 30.0;
     BOOL _contentZoneWanted;
     BOOL _contentZoneExited;
     BOOL _behaviorSettingsSettled;
+    BOOL _behaviorSettingsEntryDone;
     // content trigger rounds, main queue only
     BOOL _triggerRoundRunning;
     BOOL _triggerRoundPending;
@@ -245,6 +246,22 @@ static const NSTimeInterval kCountlyCBDefaultZoneTimerInterval = 30.0;
                                                        selector:@selector(fetchContents)
                                                        userInfo:nil
                                                         repeats:YES];
+    });
+}
+
+- (void)enterContentZoneOfBehaviorSettings {
+    if ([self readFlag:&_behaviorSettingsEntryDone])
+        return;
+
+    [self writeFlag:&_behaviorSettingsEntryDone value:!CountlyConsentManager.sharedInstance.isUndecided];
+    if (CountlyServerConfig.sharedInstance.enterContentZone)
+        [self enterContentZone:@[]];
+}
+
+- (void)forgetEarlyTriggers {
+    // behind the triggers that are on their way to the main queue
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self->_earlyTriggers removeAllObjects];
     });
 }
 
@@ -671,6 +688,7 @@ static const NSTimeInterval kCountlyCBDefaultZoneTimerInterval = 30.0;
     [self writeFlag:&_contentZoneWanted value:NO];
     [self writeFlag:&_contentZoneExited value:NO];
     [self writeFlag:&_behaviorSettingsSettled value:NO];
+    [self writeFlag:&_behaviorSettingsEntryDone value:NO];
     // a round of the halted run must not go on, nor start one for the next run
     _triggerGeneration++;
     _contentTriggerChain++;

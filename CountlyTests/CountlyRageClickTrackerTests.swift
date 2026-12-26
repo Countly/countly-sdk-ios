@@ -192,6 +192,34 @@ final class CountlyRageClickTrackerTests: CountlyRageClickTestCase {
 
     /**
      * <pre>
+     * In temporary consent mode rage clicks are recorded before the user decides and after a yes, but not after a no.
+     *
+     * 1- Require consent with the mode on, tap 4 times, and verify a rage click before the decision
+     * 2- Give all consents, tap 4 times, and verify the next rage click
+     * 3- Change the device ID without merge, remove all consents, tap 4 times, and verify there is none
+     * </pre>
+     */
+    func test_consent_inTemporaryConsentMode() {
+        start {
+            $0.requiresConsent = true
+            $0.enableTempConsentMode = true
+        }
+        rageClicks(1, on: button)
+        XCTAssertEqual(1, rageClicks().count, "before the decision")
+
+        Countly.sharedInstance().giveAllConsents()
+        XCTAssertEqual(0, rageClicks().count, "the one before the decision is in a request now")
+        rageClicks(1, on: button)
+        XCTAssertEqual(1, rageClicks().count, "after a yes")
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        Countly.sharedInstance().cancelConsentForAllFeatures()
+        rageClicks(1, on: button)
+        XCTAssertEqual(0, rageClicks().count, "after the no of the next user")
+    }
+
+    /**
+     * <pre>
      * At most 10 rage clicks are recorded in one stay on a view, and coming back to it counts again.
      *
      * 1- Start a view and make 11 rage clicks, and verify 10 are recorded
