@@ -373,6 +373,7 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
 
 - (void)save
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s user details will be saved", __FUNCTION__);
 
     if (!CountlyCommon.sharedInstance.hasStarted)

@@ -2,6 +2,7 @@
 * ! Minor breaking change ! SDK behavior settings can now also lift a consent requirement set with "requiresConsent". Leave the consent setting out of them to keep the app's own requirement.
 * ! Minor breaking change ! User properties set without the required consent for "users" are now discarded instead of kept until the consent is given.
 
+* Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
 
 * Mitigated an issue where events sent by content had no duration, so the average visible time of in-app messages and the average completion time of surveys were empty.
@@ -18,6 +19,7 @@
 * Mitigated an issue where events and user properties of one user could be sent for the next one after a device ID change without merge.
 * Mitigated an issue where user property values were wrong when the same modifier, such as "incrementBy", was called more than once before a save.
 * Mitigated an issue where one user property value that cannot be sent, such as infinity, dropped all user properties waiting for the save.
+* Mitigated an issue where the health check request did not carry the app version.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.
