@@ -26,7 +26,8 @@ final class CountlyRageClickElementTests: CountlyRageClickTestCase {
 
     /**
      * <pre>
-     * An element is named by its class and ID, or after up to two views it is in. A control or a cell stands for what is in it.
+     * An element is named by its class and ID, or after up to two views it is in. A control or a cell stands for what
+     * is in it.
      *
      * 1- Tap views with and without IDs, in containers, in a cell and in a button, 4 times each
      * 2- Verify their names: an ID that looks generated or like a text is left out, and a name ends at 128 characters
@@ -69,7 +70,8 @@ final class CountlyRageClickElementTests: CountlyRageClickTestCase {
 
     /**
      * <pre>
-     * A Swift class is named without its module and without the parts the runtime adds for a private, generic or nested class.
+     * A Swift class is named without its module and without the parts the runtime adds for a private, generic or nested
+     * class.
      *
      * 1- Tap a view of a private, a generic and a nested class 4 times each
      * 2- Verify the names are the ones in the code
@@ -118,7 +120,8 @@ final class CountlyRageClickElementTests: CountlyRageClickTestCase {
 
     /**
      * <pre>
-     * A tap counts for the element the finger went down on, also when the app replaces its view before the finger goes up.
+     * A tap counts for the element the finger went down on, also when the app replaces its view before the finger goes
+     * up.
      *
      * 1- Tap a button 4 times that leaves the window during each tap, and verify its name
      * 2- Mark the container of the button, tap 4 times in the same way, and verify nothing more is recorded

@@ -13,8 +13,8 @@ import UIKit
 import XCTest
 @testable import Countly
 
-/// A touch that reports what a test gives it, as an app can not make a touch itself. As a real one, it has no view any more when it
-/// ends after the view left the window.
+/// A touch that reports what a test gives it, as an app can not make a touch itself. As a real one, it has no view any
+/// more when it ends after the view left the window.
 private final class FakeTouch: UITouch {
     private let fakePhase: UITouch.Phase
     private let fakeTime: TimeInterval
@@ -57,7 +57,8 @@ class CountlyRageClickTestCase: CountlyBaseTestCase {
     let spot = CGPoint(x: 160, y: 322)
     var window: UIWindow!
     var button: UIButton!
-    /// The time of the last touch, on the clock of touch events. A whole number at the start, so that sums of pauses are exact.
+    /// The time of the last touch, on the clock of touch events. A whole number at the start, so that sums of pauses
+    /// are exact.
     var time: TimeInterval = 0
 
     override func setUpWithError() throws {

@@ -18,7 +18,8 @@ final class CountlyRageClickTrackerTests: CountlyRageClickTestCase {
 
     /**
      * <pre>
-     * Four taps on a button within a second are one rage click, with the place, time, element and view of the first tap.
+     * Four taps on a button within a second are one rage click, with the place, time, element and view of the first
+     * tap.
      *
      * 1- Start the SDK with rage clicks and start a view
      * 2- Tap a button 4 times, each tap a little further
@@ -70,10 +71,11 @@ final class CountlyRageClickTrackerTests: CountlyRageClickTestCase {
 
     /**
      * <pre>
-     * The limits of a rage click are 4 taps, a second from the oldest to the newest of them, and 30 points from the first.
+     * The limits of a rage click are 4 taps, a second from the oldest to the newest of them, and 30 points from the
+     * first.
      *
-     * 1- Tap 3 times, tap 4 times in more than a second, and tap 4 times with one tap 31 points away, with a pause between
-     *    them, and verify nothing is recorded
+     * 1- Tap 3 times, tap 4 times in more than a second, and tap 4 times with one tap 31 points away, with a pause
+     *    between them, and verify nothing is recorded
      * 2- Tap 4 times in exactly a second with one tap 30 points away, and verify it is recorded
      * </pre>
      */
@@ -236,14 +238,16 @@ final class CountlyRageClickTrackerTests: CountlyRageClickTestCase {
      * The SDK gets the touches from the method that every event of an app goes through.
      *
      * 1- Start with rage clicks
-     * 2- Verify the method of UIApplication runs code of the SDK, and that the one of the SDK runs the code that was there before.
+     * 2- Verify the method of UIApplication runs code of the SDK, and that the one of the SDK runs the code that was
+     *    there before.
      *    That is not always code of UIKit, as the main thread checker of Xcode puts its own in front of it.
      * </pre>
      */
     func test_theEventsOfTheApp_goThroughTheSDK() throws {
         start()
 
-        let sdk = URL(fileURLWithPath: String(cString: try XCTUnwrap(class_getImageName(CountlyRageClickTracker.self)))).lastPathComponent
+        let image = try XCTUnwrap(class_getImageName(CountlyRageClickTracker.self))
+        let sdk = URL(fileURLWithPath: String(cString: image)).lastPathComponent
         XCTAssertEqual(sdk, try binary(of: #selector(UIApplication.sendEvent(_:))))
         XCTAssertNotEqual(sdk, try binary(of: NSSelectorFromString("Countly_sendEvent:")))
     }
