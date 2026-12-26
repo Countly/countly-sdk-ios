@@ -17,6 +17,26 @@ import XCTest
 /// How the recorder reads borders, gradients, shadows, masks and the shapes of layers.
 final class CountlySessionReplayRecorderShapeTests: CountlySessionReplayTestCase {
 
+    func test_recorder_readsCardsAtTheEdgeOfAPageAndNotThePageBesideIt() throws {
+        let pager = UIScrollView(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        pager.isPagingEnabled = true
+        pager.contentSize = CGSize(width: 780, height: 600)
+        for index in 0...1 {
+            let card = UIView(frame: CGRect(x: 390 * index + 8, y: 8, width: 80, height: 40))
+            card.backgroundColor = .white
+            card.clipsToBounds = true
+            let label = UILabel(frame: card.bounds)
+            label.text = index == 0 ? "Search" : "Unseen"
+            card.addSubview(label)
+            pager.addSubview(card)
+        }
+
+        let nodes = try XCTUnwrap(read([pager]).frame[4] as? [[Any]])
+        let texts = nodes.compactMap { $0[8] as? String }
+
+        XCTAssertEqual(texts, ["Search"])
+    }
+
     func test_recorder_aHairlineIsDrawnAndAClearBorderIsNot() throws {
         let line = UIView(frame: CGRect(x: 0, y: 10, width: 390, height: 1.0 / 3))
         line.backgroundColor = .gray

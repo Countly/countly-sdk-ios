@@ -300,6 +300,8 @@ static NSString* CountlySRShadow(CALayer *layer)
     BOOL _hasMarkerNotLaidOut;
     // what is hidden of the texts where the view being read is
     CLYSRHides _hidesHere;
+    // how far outside the clip what is being read is still read
+    CGSize _cullBand;
     // how much the views above the one being read scale it
     CGSize _scale;
     // the size of the node that holds the views being read, as it is and as the player gets it
@@ -816,18 +818,22 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     }
 }
 
-/// What shows of a view that shows one page at a time: the pages beside it are ones the user has not seen, and what is a
-/// little outside the clip is read too.
-+ (CGRect)clip:(CGRect)clip ofPagesIn:(UIView *)view
+/// How far outside the clip what a view holds is still read: not at all along the pages of one that shows one page at a
+/// time, as the ones beside it are ones the user has not seen.
+- (CGSize)cullBandInside:(UIView *)view
 {
-    if (![view isKindOfClass:UIScrollView.class] || !((UIScrollView *)view).isPagingEnabled)
-        return clip;
+    CGSize band = _cullBand;
+    if ([view isKindOfClass:UIScrollView.class] && ((UIScrollView *)view).isPagingEnabled)
+    {
+        CGSize content = ((UIScrollView *)view).contentSize;
+        if (content.width > view.bounds.size.width)
+            band.width = -1;
 
-    CGSize content = ((UIScrollView *)view).contentSize;
-    CGFloat band = kCountlySRCullBand + 1;
-    CGFloat across = content.width > view.bounds.size.width && clip.size.width > band * 2 ? band : 0;
-    CGFloat down = content.height > view.bounds.size.height && clip.size.height > band * 2 ? band : 0;
-    return CGRectInset(clip, across, down);
+        if (content.height > view.bounds.size.height)
+            band.height = -1;
+    }
+
+    return band;
 }
 
 /// Whether a view is a menu or a popover that came up over the window right after a touch on something hidden.
@@ -1237,6 +1243,7 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     CGRect screenRect = CGRectMake(0, 0, screen.width, screen.height);
     [self collectMarkersInWindows:windows];
     _hidesHere = self.hidesOfTexts;
+    _cullBand = CGSizeMake(kCountlySRCullBand, kCountlySRCullBand);
     _lowestWindow = nil;
     // the size of texts the person chose changes how high a line is
     _usualLine = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledValueForValue:kCountlySRUsualLine];
@@ -2852,7 +2859,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     if (frame.size.width <= 0 || frame.size.height <= 0 || ownScale.width < 0.001 || ownScale.height < 0.001)
         return;
 
-    if (!CGRectIntersectsRect(CGRectInset(clip, -kCountlySRCullBand, -kCountlySRCullBand), frame))
+    if (!CGRectIntersectsRect(CGRectInset(clip, -_cullBand.width, -_cullBand.height), frame))
         return;
 
     CLYSRMarkerEffect markerEffect = [self markerEffectOnView:view];
@@ -3539,9 +3546,10 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
         childClip = CGRectIntersection(childClip, box);
         if (CGRectIsEmpty(childClip))
             return;
-
-        childClip = [CountlySessionReplayRecorder clip:childClip ofPagesIn:view];
     }
+
+    CGSize cullBandAround = _cullBand;
+    _cullBand = [self cullBandInside:view];
 
     _scale = scale;
     _holderSize = holderSize;
@@ -3589,6 +3597,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
             [self visit:child parent:nodeID offset:childOffset clip:childClip masked:masked scene:scene];
     }
 
+    _cullBand = cullBandAround;
     if (isHosting)
         _hostingDepth--;
 
@@ -3684,7 +3693,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     if (frame.size.width <= 0 || frame.size.height <= 0 || ownScale.width < 0.001 || ownScale.height < 0.001)
         return;
 
-    if (!CGRectIntersectsRect(CGRectInset(clip, -kCountlySRCullBand, -kCountlySRCullBand), frame))
+    if (!CGRectIntersectsRect(CGRectInset(clip, -_cullBand.width, -_cullBand.height), frame))
         return;
 
     if ([self markerEffectOnLayer:layer] == CLYSRMarkerEffectBlock)
