@@ -310,7 +310,7 @@ BOOL CountlyHealthTrackerIsRecordingStoppedForCrash(void)
 
         if (response.length > 1000) {
             // copy ensures immutability even if errorResponse was NSMutableString
-            self.errorMessage = [response substringToIndex:1000];
+            self.errorMessage = [response cly_cutToLength:1000];
         } else {
             self.errorMessage = [response copy];
         }

@@ -19,6 +19,7 @@
 * Mitigated an issue where events and user properties of one user could be sent for the next one after a device ID change without merge.
 * Mitigated an issue where user property values were wrong when the same modifier, such as "incrementBy", was called more than once before a save.
 * Mitigated an issue where one user property value that cannot be sent, such as infinity, dropped all user properties waiting for the save.
+* Mitigated an issue where an event, a crash report or user properties were lost when a length limit cut a text in the middle of an emoji.
 * Mitigated an issue where the health check request did not carry the app version.
 
 ## 26.8.1

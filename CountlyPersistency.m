@@ -495,9 +495,9 @@ static dispatch_once_t onceToken;
         NSMutableArray *eventDictionaries = NSMutableArray.new;
         for (CountlyEvent *event in self.recordedEvents)
         {
-            NSDictionary *eventDictionary = event.dictionaryRepresentation;
+            NSDictionary *eventDictionary = CountlyJSONRepresentable(event.dictionaryRepresentation);
             // one event JSON can not represent would otherwise take every event of the batch down with it
-            if ([NSJSONSerialization isValidJSONObject:eventDictionary])
+            if (eventDictionary)
                 [eventDictionaries addObject:eventDictionary];
             else
                 CLY_LOG_D(@"%s an event JSON can not represent is dropped, key: [%@]", __FUNCTION__, event.key);

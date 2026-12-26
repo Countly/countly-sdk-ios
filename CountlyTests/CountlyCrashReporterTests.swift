@@ -92,6 +92,27 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         )
     }
 
+    /// An emoji counts as two characters, so a length limit can fall inside one, here in a breadcrumb and in the
+    /// segmentation. The emoji is left out then, because the report can not be sent with half of it.
+    func testRecordHandledException_aLimitInsideAnEmojiKeepsTheReport() throws {
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        config.sdkInternalLimits().setMaxKeyLength(5)
+        config.sdkInternalLimits().setMaxValueSize(5)
+        let countly = Countly()
+        localCountlyInstances.append(countly)
+        countly.start(with: config)
+
+        countly.recordCrashLog("open😀!")
+        let exception = NSException(name: NSExceptionName(rawValue: "failure"), reason: "Some message")
+        countly.record(exception, isFatal: false, stackTrace: nil, segmentation: ["mood😀s": "good😀!"])
+
+        let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("crash=") }, "the report is queued")
+        let crash = try XCTUnwrap(TestUtils.parseQueryString(request)["crash"] as? [String: Any])
+        XCTAssertEqual("open", crash["_logs"] as? String)
+        XCTAssertEqual(["mood": "good"], crash["_custom"] as? [String: String])
+    }
+
     /**
      * <pre>
      * A crash filter set at an earlier start does not filter the crashes of a later start that has none.

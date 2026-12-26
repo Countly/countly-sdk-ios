@@ -251,6 +251,70 @@ class CountlyTests: CountlyBaseTestCase {
         XCTAssertEqual(["kept": "value"], nanEvent["segmentation"] as? [String: String], "and so is the NaN segmentation value")
     }
 
+    /// The events of the queued events request.
+    private func queuedEvents() throws -> [[String: Any]] {
+        let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&events=") }, "the batch is queued")
+        let events = try XCTUnwrap(TestUtils.parseQueryString(request)["events"] as? String)
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(events.utf8)) as? [[String: Any]])
+    }
+
+    /**
+     * <pre>
+     * An emoji counts as two characters, so a length limit can fall inside one. The emoji is left out then, because half of it
+     * can not be sent, and every event of the batch goes out.
+     *
+     * 1- Limit keys and values to 5 characters
+     * 2- Record an event with emojis across the limit and one that just fits, and another event
+     * 3- Turn them into a request
+     * 4- Verify the request carries both events, and that only the emojis across the limit are left out
+     * </pre>
+     */
+    func testEvents_aLimitInsideAnEmojiLeavesItOut() throws {
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        config.sdkInternalLimits().setMaxKeyLength(5)
+        config.sdkInternalLimits().setMaxValueSize(5)
+        Countly.sharedInstance().start(with: config)
+
+        Countly.sharedInstance().recordEvent("chat😀s", segmentation: ["mood😀s": "good😀!", "text": "abc😀def"])
+        Countly.sharedInstance().recordEvent("next")
+        CountlyConnectionManager.sharedInstance().sendEvents()
+
+        let events = try queuedEvents()
+        XCTAssertEqual(["chat", "next"], events.compactMap { $0["key"] as? String }, "every event of the batch goes out")
+        XCTAssertEqual(["mood": "good", "text": "abc😀"], events.first?["segmentation"] as? [String: String])
+    }
+
+    /**
+     * <pre>
+     * A text can hold half of an emoji already, for example when the app cut it itself. Only that half is replaced, and every
+     * event of the batch goes out.
+     *
+     * 1- Record an event, one with such a text as a segmentation value and in a list, and another event
+     * 2- Turn them into a request
+     * 3- Verify the request carries all three events, with a replacement character for the half
+     * </pre>
+     */
+    func testEvents_halfAnEmojiDoesNotDropTheBatch() throws {
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
+        let units: [unichar] = [0x68, 0x69, 0xD83D]
+        let cutByTheApp = NSString(characters: units, length: units.count)
+
+        Countly.sharedInstance().recordEvent("event_before")
+        Countly.sharedInstance().recordEvent("chat", segmentation: ["text": cutByTheApp, "texts": [cutByTheApp, "whole"] as [NSString]])
+        Countly.sharedInstance().recordEvent("event_after")
+        CountlyConnectionManager.sharedInstance().sendEvents()
+
+        let events = try queuedEvents()
+        XCTAssertEqual(
+            ["event_before", "chat", "event_after"], events.compactMap { $0["key"] as? String }, "every event of the batch goes out")
+        let segmentation = events.first { $0["key"] as? String == "chat" }?["segmentation"] as? [String: Any]
+        XCTAssertEqual("hi\u{FFFD}", segmentation?["text"] as? String)
+        XCTAssertEqual(["hi\u{FFFD}", "whole"], segmentation?["texts"] as? [String])
+    }
+
     /**
      * <pre>
      * The system clock moving an hour forward between "startEvent" and "endEvent" does not change the timed event's duration.
