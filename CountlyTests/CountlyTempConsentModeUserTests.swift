@@ -122,8 +122,8 @@ class CountlyTempConsentModeUserTests: TempConsentModeTestCase {
 
     /**
      * <pre>
-     * After a yes, a view that runs when the user changes ends before its session, also when the app handles the session
-     * and views do not end in the background.
+     * After a yes, a view that runs when the user changes ends before its session, also when the app handles the
+     * session and views do not end in the background.
      *
      * 1- Give all consents with the restart of views turned off, begin a session, and start a view
      * 2- Change the device ID without merge and verify the end of the view arrives before the end of the session
