@@ -233,6 +233,12 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
         return;
     }
 
+    if (CountlyConsentManager.sharedInstance.isUndecided)
+    {
+        CLY_LOG_D(@"%s, the user has not decided about the consent, so nothing was probed since, dropping the report", __FUNCTION__);
+        return;
+    }
+
     if (atomic_load(&suspendCount) != suspendCountAtStart)
     {
         CLY_LOG_D(@"%s, the app went to the background during the battery, its probes stalled, dropping the report and running it again in the foreground", __FUNCTION__);
@@ -253,7 +259,7 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
 }
 
 /// Probes every row sequentially against the configured host. Rows not reached before the battery cap report 'not run'.
-/// Stops early when the app goes to the background, the report is dropped then anyway.
+/// Stops early when the app goes to the background or a consent is required that the user has not decided about, the report is dropped then anyway.
 - (NSArray<NSDictionary *> *)runBattery:(long long)scLatencyMs suspendCountAtStart:(unsigned int)suspendCountAtStart
 {
     NSString *serverURL = CountlyConnectionManager.sharedInstance.host;
@@ -268,7 +274,7 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
     NSMutableArray<NSDictionary *> *results = NSMutableArray.new;
     for (NSDictionary *row in CountlyConnectionTest.rows)
     {
-        if (self.halted || atomic_load(&suspendCount) != suspendCountAtStart)
+        if (self.halted || atomic_load(&suspendCount) != suspendCountAtStart || CountlyConsentManager.sharedInstance.isUndecided)
             break;
 
         NSArray<NSString *> *paths = row[kRowPaths];

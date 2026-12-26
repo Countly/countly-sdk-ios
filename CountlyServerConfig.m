@@ -20,6 +20,8 @@
     NSSet *_appliedSettingKeys;
     // the developer's disableBackoffMechanism from start, which no behavior setting turns back on
     BOOL _isBackoffDisabledByDeveloper;
+    // a fetch came while the user was undecided about the consent, and goes out with the decision
+    BOOL _isFetchWaiting;
 }
 @property (nonatomic) BOOL trackingEnabled;
 @property (nonatomic) BOOL networkingEnabled;
@@ -238,6 +240,7 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     _writtenValues = nil;
     _appliedSettingKeys = nil;
     _isBackoffDisabledByDeveloper = NO;
+    _isFetchWaiting = NO;
     if (_requestTimer)
     {
         [_requestTimer invalidate];
@@ -904,6 +907,15 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     }
 }
 
+- (void)fetchServerConfigIfWaiting
+{
+    if (!_isFetchWaiting)
+        return;
+
+    _isFetchWaiting = NO;
+    [self fetchServerConfig:_startConfig];
+}
+
 - (void)fetchServerConfig:(CountlyConfig *)config
 {
     CLY_LOG_D(@"%s starting a behavior settings fetch, currentVersion: [%ld], updateIntervalHours: [%ld]", __FUNCTION__, (long)_version, (long)_currentServerConfigUpdateInterval);
@@ -920,6 +932,13 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         CLY_LOG_D(@"%s fetch aborted, sdk is in temporary device ID mode", __FUNCTION__);
         [CountlyCommon.sharedInstance decideLogGatheringOffIfUndecided:@"temporary device ID mode, no server response this run"];
         [self behaviorSettingsSettled:NO];
+        return;
+    }
+
+    if (CountlyConsentManager.sharedInstance.isUndecided)
+    {
+        CLY_LOG_D(@"%s fetch waits until the user decides about the consent", __FUNCTION__);
+        _isFetchWaiting = YES;
         return;
     }
 
@@ -1011,8 +1030,17 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         else
             CLY_LOG_D(@"%s, the device ID changed without merge while the fetch was in flight, its log gathering directive belongs to the previous user and is ignored", __FUNCTION__);
 
-        if (connectionTestArmed)
+        if (!connectionTestArmed)
+            return;
+
+        dispatch_block_t startBattery = ^{
             [CountlyConnectionTest.sharedInstance startBatteryWithServerConfigLatency:fetchLatencyMs deviceID:requestedDeviceID deviceIDType:requestedDeviceIDType deviceIDMergeCount:requestedDeviceIDMergeCount];
+        };
+        // a consent requirement of the same answer can leave the user undecided, and is applied on the main thread first
+        if (CountlyConsentManager.isTempConsentModeEnabled)
+            CountlyRunOnMainThread(startBattery);
+        else
+            startBattery();
     };
     // Set default values
     NSURLSessionTask *task = [CountlyCommon.sharedInstance immediateDataTaskWithRequest:[self serverConfigRequest] completionHandler:handler];

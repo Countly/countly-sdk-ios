@@ -2,6 +2,7 @@
 * ! Minor breaking change ! SDK behavior settings can now lift a consent requirement set with "requiresConsent", also while the SDK is running. Previously they could only turn the requirement on. The value given at start applies whenever the settings do not say whether consent is required, so leave the consent setting out of them when the app's own requirement has to hold.
 * ! Minor breaking change ! User properties saved while consent is required and not given for "users" are now discarded. Previously they were kept until the consent was given. The SDK also saves them on its own, such as before it records an event and when the app goes to the background, so set them after the consent is given. Properties given in the configuration are still sent when the configuration also gives the consent.
 
+* Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable: "true" on the iPhone Duo and "false" on other iPhones and iPads. Its key "CLYMetricKeyHasHinge" can be given in "customMetrics" to override it.
 
 * Mitigated an issue where events sent by content were recorded without their duration, which left the average visible time of in-app messages and the average completion time of surveys empty.
@@ -24,6 +25,7 @@
 * Mitigated an issue where events and user properties recorded while the app was in the background were sent for the next user when the device ID changed without merge before the app came back to the foreground.
 * Mitigated an issue where user property values were wrong when a modifier was called more than once for a property before a save. Increments now add up, multiplications multiply, "max" keeps the highest value, "min" the lowest and "setOnce" the first. A different change for a property that already has a pending one now saves the pending changes first, so both reach the server.
 * Mitigated an issue where one user property value that can not be sent, such as infinity or a list with a date in it, dropped all user properties waiting for the save. Such a value is now left out.
+* Mitigated an issue where the health check request did not carry the app version.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.

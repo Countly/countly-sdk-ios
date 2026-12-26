@@ -929,6 +929,12 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
         return TestUtils.parseQueryString(query)["metrics"] as? [String: Any] ?? [:]
     }
 
+    /// The app version parameter of the given health check request.
+    private func healthCheckAppVersion(of request: URLRequest) -> String? {
+        let query = request.url?.query ?? String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
+        return TestUtils.parseQueryString(query)["av"] as? String
+    }
+
     /// Runs the work of one tick of the session timer.
     private func fireSessionTimer() {
         Countly.sharedInstance().perform(NSSelectorFromString("onTimer:"), with: nil)
@@ -1002,6 +1008,21 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
         Countly.sharedInstance().beginSession()
         fireSessionTimer()
         XCTAssertEqual(counted(tracker).usage["sessions"]?["update:a"], 1)
+    }
+
+    /// The health check request carries the app version as every other request does, the one of the custom metrics when
+    /// there is one.
+    func testHealthCheckRequestCarriesTheAppVersion() {
+        let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        startWithoutHealthCheck(config)
+        XCTAssertEqual(healthCheckAppVersion(of: tracker.healthCheckRequest()), CountlyDeviceInfo.appVersion())
+
+        config.customMetrics = ["_app_version": "5.2.0 beta & more"]
+        CountlyDeviceInfo.sharedInstance().customMetrics = config.customMetrics
+        defer { CountlyDeviceInfo.sharedInstance().customMetrics = nil }
+        XCTAssertEqual(healthCheckAppVersion(of: tracker.healthCheckRequest()), "5.2.0 beta & more")
     }
 
     /// The health check reports the app version the developer set through the custom metrics, as the session metrics do.

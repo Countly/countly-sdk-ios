@@ -20,5 +20,7 @@
 - (void)recordLocation:(CLLocationCoordinate2D)location city:(NSString *)city ISOCountryCode:(NSString *)ISOCountryCode IP:(NSString *)IP;
 - (void)disableLocationInfo;
 - (void)disableLocation;
+/// Forgets the location of the current user. Whether location info is disabled stays as it is.
+- (void)forgetLocation;
 
 @end
