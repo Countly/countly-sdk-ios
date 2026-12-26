@@ -47,6 +47,32 @@ class CountlyTempConsentModeCrashTests: TempConsentModeTestCase {
 
     /**
      * <pre>
+     * A breadcrumb that waits in memory for the file of a crash tool goes with one report only.
+     *
+     * 1- Start undecided with the breadcrumb file in use, and record a breadcrumb, an error and another breadcrumb
+     * 2- Give all consents and verify the report has the first breadcrumb, and the file only the second one
+     * </pre>
+     */
+    func test_aBreadcrumbOfARecordedError_isNotWrittenToTheFile() {
+        let config = undecidedConfig()
+        config.features = []
+        config.shouldUsePLCrashReporter = true
+        sdk.start(with: config)
+        sdk.recordCrashLog("before the error")
+        recordError("handled")
+        sdk.recordCrashLog("after the error")
+
+        sdk.giveAllConsents()
+        waitForRequest("crash")
+        TestUtils.waitUntil("the breadcrumb file to be written", timeout: patience) { self.storedBreadcrumbs() != nil }
+        let crash = server.received("crash").first?.parameters["crash"] as? [String: Any]
+        XCTAssertEqual("before the error", crash?["_logs"] as? String)
+        XCTAssertEqual("after the error\n", storedBreadcrumbs())
+        CountlyPersistency.sharedInstance().deleteCustomCrashLogFile()
+    }
+
+    /**
+     * <pre>
      * An error of the previous user is dropped when the user changes during its crash filter, and the breadcrumbs of
      * the next user stay.
      *

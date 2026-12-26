@@ -214,7 +214,7 @@ class TempConsentModeTestCase: XCTestCase {
     }
 
     let everyFeature = [
-        "apm", "attribution", "content", "crashes", "events", "feedback", "location", "metrics", "push",
+        "apm", "attribution", "clicks", "content", "crashes", "events", "feedback", "location", "metrics", "push",
         "remote-config", "sessions", "users", "views"
     ]
 
