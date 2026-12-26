@@ -32,6 +32,11 @@ extern NSString* const kCountlyContentTriggerKeyConsent;
 + (instancetype)sharedInstance;
 
 - (void)enterContentZone:(NSArray<NSString *> *)tags;
+/// Enters the content zone when the behavior settings ask for it, once in a run: at the end of init, or with the first consent when a
+/// decision about it was missing then.
+- (void)enterContentZoneOfBehaviorSettings;
+/// Forgets what was recorded before the behavior settings arrived, so that it triggers no content for another user or a later consent.
+- (void)forgetEarlyTriggers;
 - (void)exitContentZone;
 /// Resets retrieval state without closing displayed content, unlike exitContentZone.
 - (void)clearContentState;

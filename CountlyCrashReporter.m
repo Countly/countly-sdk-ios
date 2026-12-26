@@ -67,6 +67,7 @@ typedef NS_ENUM(NSInteger, CLYCrashHandlerInstallation)
 
 void CountlyUncaughtExceptionHandler(NSException *exception);
 void CountlySignalHandler(int signalCode);
+void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDetect, NSUInteger refusalCount);
 
 static NSUncaughtExceptionHandler* s_previousExceptionHandler = NULL;
 static BOOL s_hasInstalledExceptionHandler = NO;
@@ -264,7 +265,8 @@ static void CountlyForgetReplacedCrashHandlers(void)
             return;
         }
 
-        if (!CountlyConsentManager.sharedInstance.consentForCrashReporting)
+        // a crash that ends the app is written to the device, which has to wait for a decision about the consent
+        if (!CountlyConsentManager.sharedInstance.consentForCrashReporting || CountlyConsentManager.sharedInstance.isUndecided)
         {
             CLY_LOG_V(@"%s no crashes consent given, crash handlers are not installed", __FUNCTION__);
             return;
@@ -337,7 +339,23 @@ static void CountlyForgetReplacedCrashHandlers(void)
     // can exist even when no handler was ever installed (for example with 'acr' resolved to false), and a
     // consent revocation has to drop them either way
     [self clearCrashLogs];
+    [self removeCrashHandlers];
+}
 
+- (void)startCrashReportingAfterDecision
+{
+    [self startCrashReporting];
+
+    // after the start, which reads and then deletes the breadcrumbs of a crash report an earlier run left
+    if (self.shouldUsePLCrashReporter && self.customCrashLogs.count)
+    {
+        [CountlyPersistency.sharedInstance writeCustomCrashLogToFile:[self.customCrashLogs componentsJoinedByString:@"\n"]];
+        [self.customCrashLogs removeAllObjects];
+    }
+}
+
+- (void)removeCrashHandlers
+{
     if (self.crashHandlerInstallation == CLYCrashHandlerInstallationNone)
     {
         CLY_LOG_D(@"%s crash handler uninstall is a no-op, no crash handlers were installed by the SDK", __FUNCTION__);
@@ -509,6 +527,7 @@ static void CountlyForgetReplacedCrashHandlers(void)
     CLY_LOG_I(@"%s exception recording requested, exceptionName: [%@], isFatal: [%@], stackTraceFrameCount: [%lu], segmentationKeyCount: [%lu]", __FUNCTION__, exception.name, isFatal ? @"YES" : @"NO", (unsigned long)stackTrace.count, (unsigned long)segmentation.count);
     CLY_LOG_D(@"%s exception recording detail, exception: [%@], stackTrace: [%@], segmentation: [%@]", __FUNCTION__, exception, stackTrace, segmentation);
 
+    NSUInteger refusalCount = CountlyConsentManager.sharedInstance.refusalCount;
     if (!CountlyConsentManager.sharedInstance.consentForCrashReporting)
     {
         CLY_LOG_V(@"%s no crashes consent given, exception is not recorded", __FUNCTION__);
@@ -527,7 +546,7 @@ static void CountlyForgetReplacedCrashHandlers(void)
         exception = [NSException exceptionWithName:exception.name reason:exception.reason userInfo:userInfo];
     }
 
-    CountlyExceptionHandler(exception, isFatal, false);
+    CountlyExceptionHandler(exception, isFatal, false, refusalCount);
 }
 
 - (void)recordError:(NSString *)errorName isFatal:(BOOL)isFatal stackTrace:(NSArray *)stackTrace segmentation:(NSDictionary *)segmentation
@@ -550,13 +569,33 @@ void CountlyUncaughtExceptionHandler(NSException *exception)
         return;
 
     NSUncaughtExceptionHandler* previousHandler = s_previousExceptionHandler;
-    CountlyExceptionHandler(exception, true, true);
+    CountlyExceptionHandler(exception, true, true, 0);
 
     if (previousHandler && previousHandler != &CountlyUncaughtExceptionHandler)
         previousHandler(exception);
 }
 
-void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDetect)
+/// Sends the report of an automatically detected crash, or queues the report of an exception the app recorded, unless the consent
+/// was refused or the user changed since that call. The app's crash filter runs before, so no lock is held while it does.
+static BOOL CountlySendCrashReport(NSString *report, bool isAutoDetect, NSUInteger refusalCount)
+{
+    if (isAutoDetect)
+    {
+        [CountlyConnectionManager.sharedInstance sendCrashReport:report immediately:YES];
+        return YES;
+    }
+
+    CLY_HOLD_CONSENT_CHANGES();
+    if (refusalCount != CountlyConsentManager.sharedInstance.refusalCount)
+        return NO;
+
+    [CountlyConnectionManager.sharedInstance sendCrashReport:report immediately:NO];
+    return YES;
+}
+
+/// Builds the report of an exception and sends it, or queues it when the app recorded the exception itself. The refusal count is the
+/// one that call found before it asked for its consent.
+void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDetect, NSUInteger refusalCount)
 {
     if (!CountlyServerConfig.sharedInstance.crashReportingEnabled)
         return;
@@ -567,8 +606,8 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
     if (isAutoDetect && !CountlyServerConfig.sharedInstance.automaticCrashReportingEnabled)
         return;
 
-    // a handler installed over Countly's can still chain into it after crash consent is withdrawn
-    if (isAutoDetect && !CountlyConsentManager.sharedInstance.consentForCrashReporting)
+    // a handler installed over Countly's can still chain into it after crash consent is withdrawn, or before it is decided about
+    if (isAutoDetect && (!CountlyConsentManager.sharedInstance.consentForCrashReporting || CountlyConsentManager.sharedInstance.isUndecided))
         return;
 
     if (isAutoDetect)
@@ -656,7 +695,11 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         if (isAutoDetect)
             [CountlyPersistency.sharedInstance recordAutomaticCrashReport];
 
-        [CountlyConnectionManager.sharedInstance sendCrashReport:[crashReport cly_JSONify] immediately:isAutoDetect];
+        if (!CountlySendCrashReport([crashReport cly_JSONify], isAutoDetect, refusalCount))
+        {
+            CLY_LOG_D(@"%s the consent was refused or the user changed while the crash was recorded, it will be dropped", __FUNCTION__);
+            return;
+        }
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
         // only an error the running app records is a content trigger; an automatically detected crash ends the app
@@ -721,7 +764,7 @@ void CountlySignalHandler(int signalCode)
     NSString *reason = [NSString stringWithFormat:@"App terminated by SIG%@", [NSString stringWithUTF8String:sys_signame[signalCode]].uppercaseString];
     NSException *e = [NSException exceptionWithName:@"Fatal Signal" reason:reason userInfo:userInfo];
 
-    CountlyExceptionHandler(e, true, true);
+    CountlyExceptionHandler(e, true, true, 0);
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION || TARGET_OS_TV || TARGET_OS_OSX)
     CountlyHandOverSignal(signalCode, hasPreviousAction ? &previousAction : NULL);
@@ -731,6 +774,7 @@ void CountlySignalHandler(int signalCode)
 
 - (void)log:(NSString *)log
 {
+    CLY_HOLD_CONSENT_CHANGES();
     if (!CountlyConsentManager.sharedInstance.consentForCrashReporting)
     {
         CLY_LOG_V(@"%s no crashes consent given, breadcrumb is not recorded", __FUNCTION__);
@@ -741,7 +785,7 @@ void CountlySignalHandler(int signalCode)
 
     CLY_LOG_D(@"%s breadcrumb text detail, log: [%@]", __FUNCTION__, log);
 
-    if (self.shouldUsePLCrashReporter)
+    if (self.shouldUsePLCrashReporter && !CountlyConsentManager.sharedInstance.isUndecided)
     {
         CLY_LOG_D(@"%s breadcrumb is being written to the crash log file", __FUNCTION__);
         [CountlyPersistency.sharedInstance writeCustomCrashLogToFile:log];
@@ -766,14 +810,13 @@ void CountlySignalHandler(int signalCode)
 {
     CLY_LOG_D(@"%s breadcrumbs are being cleared, breadcrumbCount: [%lu]", __FUNCTION__, (unsigned long)self.customCrashLogs.count);
 
-    if (self.shouldUsePLCrashReporter)
+    // before a decision about the consent breadcrumbs wait in memory, and a file is still the one of an earlier run
+    if (self.shouldUsePLCrashReporter && !CountlyConsentManager.sharedInstance.isUndecided)
     {
         [CountlyPersistency.sharedInstance deleteCustomCrashLogFile];
     }
-    else
-    {
-        [self.customCrashLogs removeAllObjects];
-    }
+
+    [self.customCrashLogs removeAllObjects];
 }
 
 - (NSDictionary *)binaryImagesForStackTrace:(NSArray *)stackTrace
