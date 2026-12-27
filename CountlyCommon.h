@@ -33,6 +33,7 @@
 #import "CountlyExperimentalConfig.h"
 #import "CountlyHealthTracker.h"
 #import "CountlyConnectionTest.h"
+#import "CountlyRageClickTracker.h"
 
 //NOTE: Error and Warning call through unconditionally, because CountlyInternalLog also increments the
 //health tracker's error and warning counters, which must keep counting even when logging is disabled.
@@ -66,6 +67,7 @@ NS_ASSUME_NONNULL_BEGIN
 extern NSString* const kCountlyErrorDomain;
 
 extern NSString* const kCountlyReservedEventOrientation;
+extern NSString* const kCountlyReservedEventAction;
 extern NSString* const kCountlyVisibility;
 
 NS_ERROR_ENUM(kCountlyErrorDomain)

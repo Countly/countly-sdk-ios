@@ -4,6 +4,7 @@
 
 * Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
+* Added a new configuration option "enableRageClickTracking" on iOS to record 4 quick taps on one spot of the screen as a rage click. It needs the "CLYConsentClicks" consent when consent is required. Update the Countly server first.
 
 * Mitigated an issue where events sent by content had no duration, so the average visible time of in-app messages and the average completion time of surveys were empty.
 * Mitigated an issue where, with manual sessions or after a device ID change, later sessions had no orientation event.
@@ -12,14 +13,17 @@
 * Mitigated an issue where content was placed or sized wrong on devices with a camera cutout or a home indicator.
 * Mitigated an issue where a content zone interval of 15 seconds, the smallest valid one, was ignored.
 * Mitigated an issue where "presentNPS", "presentSurvey" and "presentRating" could show another widget than the one named.
+* Mitigated an issue where "getWidgetData" asked the server for the data of a feedback widget without the "feedback" consent.
 * Mitigated an issue where a consent requirement turned on or off in SDK behavior settings took effect only in part while the SDK was running.
 * Mitigated an issue where a running session did not end when SDK behavior settings turned session tracking off.
 * Mitigated an issue where a view could end twice, for example when the app was terminated in the background.
 * Mitigated an issue where the consents of the previous user could apply to the next one after a device ID change without merge.
 * Mitigated an issue where events and user properties of one user could be sent for the next one after a device ID change without merge.
+* Mitigated an issue where, with consent required, the end of a manually handled session was sent for the next user after a device ID change without merge.
 * Mitigated an issue where user property values were wrong when the same modifier, such as "incrementBy", was called more than once before a save.
 * Mitigated an issue where one user property value that cannot be sent, such as infinity, dropped all user properties waiting for the save.
 * Mitigated an issue where the health check request did not carry the app version.
+* Mitigated an issue where the breadcrumbs of a recorded error were sent again with every later crash report.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.

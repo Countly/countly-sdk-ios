@@ -34,6 +34,7 @@ void CountlyReleaseConsentChanges(BOOL *isHolding);
 @property (nonatomic, readonly) BOOL consentForRemoteConfig;
 @property (nonatomic, readonly) BOOL consentForContent;
 @property (nonatomic, readonly) BOOL consentForMetrics;
+@property (nonatomic, readonly) BOOL consentForClicks;
 
 /// Whether the configuration turned the temporary consent mode on.
 @property (class, nonatomic, readonly) BOOL isTempConsentModeEnabled;

@@ -347,10 +347,13 @@ static void CountlyForgetReplacedCrashHandlers(void)
     [self startCrashReporting];
 
     // after the start, which reads and then deletes the breadcrumbs of a crash report an earlier run left
-    if (self.shouldUsePLCrashReporter && self.customCrashLogs.count)
+    @synchronized (self.customCrashLogs)
     {
-        [CountlyPersistency.sharedInstance writeCustomCrashLogToFile:[self.customCrashLogs componentsJoinedByString:@"\n"]];
-        [self.customCrashLogs removeAllObjects];
+        if (self.shouldUsePLCrashReporter && self.customCrashLogs.count)
+        {
+            [CountlyPersistency.sharedInstance writeCustomCrashLogToFile:[self.customCrashLogs componentsJoinedByString:@"\n"]];
+            [self.customCrashLogs removeAllObjects];
+        }
     }
 }
 
@@ -708,8 +711,12 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
 #endif
     }
 
+    // a breadcrumb goes with one report only. The ones PLCrashReporter keeps in a file wait for the report of a crash, but before a
+    // decision about the consent they are in memory too
     if (isAutoDetect)
         [CountlyCrashReporter.sharedInstance stopCrashReporting];
+    else if (!CountlyCrashReporter.sharedInstance.shouldUsePLCrashReporter || CountlyConsentManager.sharedInstance.isUndecided)
+        [CountlyCrashReporter.sharedInstance clearCrashLogs];
 }
 
 /// The signal handler Countly installs: reports the crash, then hands the signal over to the action Countly replaced.
@@ -792,16 +799,23 @@ void CountlySignalHandler(int signalCode)
     }
     else
     {
-        [self.customCrashLogs addObject:log];
-
-        if (self.customCrashLogs.count > self.crashLogLimit)
+        NSUInteger breadcrumbCount;
+        // an error that is recorded on another thread clears them
+        @synchronized (self.customCrashLogs)
         {
-            CLY_LOG_D(@"%s breadcrumb buffer is full, the oldest breadcrumb is dropped, breadcrumbCount: [%lu], limit: [%lu]", __FUNCTION__, (unsigned long)self.customCrashLogs.count, (unsigned long)self.crashLogLimit);
-            [self.customCrashLogs removeObjectAtIndex:0];
+            [self.customCrashLogs addObject:log];
+            breadcrumbCount = self.customCrashLogs.count;
+            if (breadcrumbCount > self.crashLogLimit)
+                [self.customCrashLogs removeObjectAtIndex:0];
+        }
+
+        if (breadcrumbCount > self.crashLogLimit)
+        {
+            CLY_LOG_D(@"%s breadcrumb buffer is full, the oldest breadcrumb is dropped, breadcrumbCount: [%lu], limit: [%lu]", __FUNCTION__, (unsigned long)breadcrumbCount, (unsigned long)self.crashLogLimit);
         }
         else
         {
-            CLY_LOG_D(@"%s breadcrumb added to the in memory buffer, breadcrumbCount: [%lu]", __FUNCTION__, (unsigned long)self.customCrashLogs.count);
+            CLY_LOG_D(@"%s breadcrumb added to the in memory buffer, breadcrumbCount: [%lu]", __FUNCTION__, (unsigned long)breadcrumbCount);
         }
     }
 }
@@ -816,7 +830,10 @@ void CountlySignalHandler(int signalCode)
         [CountlyPersistency.sharedInstance deleteCustomCrashLogFile];
     }
 
-    [self.customCrashLogs removeAllObjects];
+    @synchronized (self.customCrashLogs)
+    {
+        [self.customCrashLogs removeAllObjects];
+    }
 }
 
 - (NSDictionary *)binaryImagesForStackTrace:(NSArray *)stackTrace

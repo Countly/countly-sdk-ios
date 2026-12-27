@@ -213,15 +213,15 @@ NSString* const kCountlyFBKeyShown          = @"shown";
 {
     CLY_LOG_I(@"%s widget data fetch requested, widgetID: [%@], widgetType: [%@], completionHandlerProvided: [%@]", __FUNCTION__, self.ID, self.type, (completionHandler != nil) ? @"YES" : @"NO");
     
-    if (!CountlyServerConfig.sharedInstance.networkingEnabled)
+    if (!CountlyConsentManager.sharedInstance.consentForFeedback)
     {
-        CLY_LOG_D(@"%s widget data fetch is dropped, networking is disabled by server config", __FUNCTION__);
+        CLY_LOG_V(@"%s no feedback consent given, widget data is not fetched", __FUNCTION__);
         return;
     }
 
-    if (CountlyConsentManager.sharedInstance.isUndecided)
+    if (!CountlyServerConfig.sharedInstance.networkingEnabled)
     {
-        CLY_LOG_D(@"%s widget data fetch is dropped, the user has not decided about the consent", __FUNCTION__);
+        CLY_LOG_D(@"%s widget data fetch is dropped, networking is disabled by server config", __FUNCTION__);
         return;
     }
     
