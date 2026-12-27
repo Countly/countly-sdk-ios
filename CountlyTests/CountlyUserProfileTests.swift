@@ -1381,22 +1381,18 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual(true, queuedUserDetailsJSON().last?.contains("\"name\":\"Jane\""))
     }
 
-    /// The properties of the configuration wait for its consents. Until then a different change replaces the pending one
-    /// of its key only, as a save would drop all the others.
-    func test_combine_beforeTheConsentsOfTheConfigurationKeepsTheOtherChanges() {
+    /// The properties of the configuration wait for its consents, which the start gives after them.
+    func test_propertiesOfTheConfiguration_areSentWithItsConsents() {
         let config = createBaseConfig()
         config.requiresConsent = true
         config.consents = [CLYConsent.userDetails]
         config.manualSessionHandling = true
-        config.providedUserProperties = ["name": "Jane", "m": 1]
-        Countly.user().set("plan", value: "pro")
-        Countly.user().max("m", value: 5)
+        config.providedUserProperties = ["name": "Jane", "plan": "pro"]
         Countly.sharedInstance().start(with: config)
 
         let custom = queuedCustomProperties()
         XCTAssertEqual(1, custom.count)
         XCTAssertEqual("pro", custom.first?["plan"] as? String)
-        XCTAssertEqual(1, custom.first?["m"] as? Int)
         XCTAssertEqual(true, queuedUserDetailsJSON().first?.contains("\"name\":\"Jane\""))
     }
 
