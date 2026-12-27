@@ -1190,7 +1190,7 @@ class CountlyViewBaseTest: CountlyBaseTestCase {
         for event in recordedEvents where event.key == kCountlyReservedEventView {
             // Check for start events with "visit": "1"
             if let eventKey = event.segmentation?["name"] as? String {
-                if let visit = event.segmentation?["visit"], visit as! Int == 1 {
+                if event.segmentation?["visit"] as? Int == 1 {
                     actualStartedEventsCount[eventKey, default: 0] += 1
                 }
                 else {

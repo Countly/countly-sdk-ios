@@ -75,7 +75,7 @@ struct CountlyEventStruct: Codable {
     let duration: TimeInterval
 
     enum CodingKeys: String, CodingKey {
-        case key, ID = "id", CVID = "cvid", PVID = "pvid", PEID = "peid", segmentation, count, sum, timestamp,
+        case key, eventID = "id", CVID = "cvid", PVID = "pvid", PEID = "peid", segmentation, count, sum, timestamp,
              hourOfDay = "hour", dayOfWeek = "dow", duration = "dur"
     }
 
@@ -83,7 +83,7 @@ struct CountlyEventStruct: Codable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         key = try container.decode(String.self, forKey: .key)
-        ID = try container.decode(String.self, forKey: .ID)
+        ID = try container.decode(String.self, forKey: .eventID)
         CVID = try container.decodeIfPresent(String.self, forKey: .CVID)
         PVID = try container.decodeIfPresent(String.self, forKey: .PVID)
         PEID = try container.decodeIfPresent(String.self, forKey: .PEID)
@@ -107,7 +107,7 @@ struct CountlyEventStruct: Codable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(key, forKey: .key)
-        try container.encode(ID, forKey: .ID)
+        try container.encode(ID, forKey: .eventID)
         try container.encode(CVID, forKey: .CVID)
         try container.encode(PVID, forKey: .PVID)
         try container.encode(PEID, forKey: .PEID)

@@ -474,18 +474,18 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
             XCTAssertNotNil(userDetailsMap["picture"], "picture should not be nil")
             XCTAssertNotNil(userDetailsMap["username"], "username should not be nil")
 
-            XCTAssertEqual(1970, userDetailsMap["byear"] as! Int, "byear should be 1970")
+            XCTAssertEqual(1970, userDetailsMap["byear"] as? Int, "byear should be 1970")
 
-            XCTAssertEqual("john@doe.com", userDetailsMap["email"] as! String, "email should be john@doe.com")
-            XCTAssertEqual("M", userDetailsMap["gender"] as! String, "gender should be Male")
-            XCTAssertEqual("John Doe", userDetailsMap["name"] as! String, "name should be John Doe")
-            XCTAssertEqual("United Nations", userDetailsMap["organization"] as! String,
+            XCTAssertEqual("john@doe.com", userDetailsMap["email"] as? String, "email should be john@doe.com")
+            XCTAssertEqual("M", userDetailsMap["gender"] as? String, "gender should be Male")
+            XCTAssertEqual("John Doe", userDetailsMap["name"] as? String, "name should be John Doe")
+            XCTAssertEqual("United Nations", userDetailsMap["organization"] as? String,
                            "organization should be United Nations")
-            XCTAssertEqual("+0123456789", userDetailsMap["phone"] as! String, "phone should be +0123456789")
+            XCTAssertEqual("+0123456789", userDetailsMap["phone"] as? String, "phone should be +0123456789")
             XCTAssertEqual("https://s12.postimg.org/qji0724gd/988a10da33b57631caa7ee8e2b5a9036.jpg",
-                           userDetailsMap["picture"] as! String,
+                           userDetailsMap["picture"] as? String,
                            "picture should be https://s12.postimg.org/qji0724gd/988a10da33b57631caa7ee8e2b5a9036.jpg")
-            XCTAssertEqual("johndoe", userDetailsMap["username"] as! String, "username should be johndoe")
+            XCTAssertEqual("johndoe", userDetailsMap["username"] as? String, "username should be johndoe")
         }
     }
 

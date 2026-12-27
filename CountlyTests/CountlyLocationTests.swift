@@ -136,13 +136,13 @@ class CountlyLocationTests: CountlyBaseTestCase {
 
         let parsedRequest = TestUtils.parseQueryString(queuedRequests[0])
 
-        XCTAssertTrue((parsedRequest["location"] as! String) == "35.689500,139.691700",
-                      "Begin session should contains provided location")
-        XCTAssertTrue((parsedRequest["city"] as! String) == "Tokyo", "Begin session should contains provided city")
-        XCTAssertTrue((parsedRequest["country_code"] as! String) == "JP",
-                      "Begin session should contains provided country code")
-        XCTAssertTrue((parsedRequest["ip_address"] as! String) == "255.255.255.255",
-                      "Begin session should contains provided IP address")
+        XCTAssertEqual(parsedRequest["location"] as? String, "35.689500,139.691700",
+                       "Begin session should contains provided location")
+        XCTAssertEqual(parsedRequest["city"] as? String, "Tokyo", "Begin session should contains provided city")
+        XCTAssertEqual(parsedRequest["country_code"] as? String, "JP",
+                       "Begin session should contains provided country code")
+        XCTAssertEqual(parsedRequest["ip_address"] as? String, "255.255.255.255",
+                       "Begin session should contains provided IP address")
     }
 
     func testLocationInit_CNR_M() throws {
@@ -270,13 +270,13 @@ class CountlyLocationTests: CountlyBaseTestCase {
 
         let parsedRequest = TestUtils.parseQueryString(queuedRequests[0])
 
-        XCTAssertTrue((parsedRequest["location"] as! String) == "35.689500,139.691700",
-                      "Begin session should contains provided location")
-        XCTAssertTrue((parsedRequest["city"] as! String) == "Tokyo", "Begin session should contains provided city")
-        XCTAssertTrue((parsedRequest["country_code"] as! String) == "JP",
-                      "Begin session should contains provided country code")
-        XCTAssertTrue((parsedRequest["ip_address"] as! String) == "255.255.255.255",
-                      "Begin session should contains provided IP address")
+        XCTAssertEqual(parsedRequest["location"] as? String, "35.689500,139.691700",
+                       "Begin session should contains provided location")
+        XCTAssertEqual(parsedRequest["city"] as? String, "Tokyo", "Begin session should contains provided city")
+        XCTAssertEqual(parsedRequest["country_code"] as? String, "JP",
+                       "Begin session should contains provided country code")
+        XCTAssertEqual(parsedRequest["ip_address"] as? String, "255.255.255.255",
+                       "Begin session should contains provided IP address")
     }
 
     /**

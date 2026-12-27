@@ -152,9 +152,10 @@ class TestUtils {
         customValidator(request)
     }
 
-    static func validateEventInRQ(_ eventName: String, _ segmentation: [String: Any], _ idx: Int, _ rqCount: Int,
-                                  _ eventIdx: Int,
-                                  _ eventCount: Int, from source: [String]? = nil) throws {
+    static func validateEventInRQ(
+        _ eventName: String, _ segmentation: [String: Any], _ idx: Int, _ rqCount: Int, _ eventIdx: Int,
+        _ eventCount: Int, from source: [String]? = nil
+    ) throws {
         guard let requestStr = requestAt(idx, from: source) else {
             return
         }

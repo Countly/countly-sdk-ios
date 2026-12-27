@@ -211,9 +211,10 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         XCTAssertEqual(7, (crash["_run"] as? NSNumber)?.intValue)
     }
 
-    func validateCrash(_ stackTrace: String?, breadcrumbs: String, isFatal: Bool, changedBits: Int,
-                       customSegmentation: [String: Any],
-                       idx: Int, customMetrics: [String: Any], metricsToExclude: [String]) throws {
+    func validateCrash(
+        _ stackTrace: String?, breadcrumbs: String, isFatal: Bool, changedBits: Int, customSegmentation: [String: Any],
+        idx: Int, customMetrics: [String: Any], metricsToExclude: [String]
+    ) throws {
 
         if let queuedRequests = CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String] {
             let request = TestUtils.parseQueryString(queuedRequests[idx])

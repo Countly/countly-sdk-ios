@@ -14,6 +14,15 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         var scRequests: [String] = []
     }
 
+    /// How many requests of each kind the SDK sends directly. A kind that is not named is expected zero times.
+    private struct RequestCounts {
+        var healthChecks = 0
+        var feedbacks = 0
+        var remoteConfigs = 0
+        var contentFetches = 0
+        var settingsFetches = 0
+    }
+
     /// Local Countly instances created during tests.
     /// Stored so they can be properly halted in tearDown to prevent zombie
     /// notification observers from polluting subsequent tests.
@@ -265,8 +274,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     #if os(iOS)
     func test_serverConfig_defaults_allFeatures() throws {
 
-        try baseAllFeatures({ _ in }, healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
-                            settingsFetches: 1)
+        try baseAllFeatures({ _ in }, RequestCounts(healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
+                                                    settingsFetches: 1))
     }
 
     /**
@@ -303,7 +312,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
 
-        validateCounts(tracker, healthChecks: 1, feedbacks: 0, remoteConfigs: 0, contentFetches: 0, settingsFetches: 1)
+        validateCounts(tracker, RequestCounts(healthChecks: 1, settingsFetches: 1))
     }
 
     /**
@@ -353,7 +362,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         TestUtils.validateRequest(["location": ""], 0)
         TestUtils.validateRequest(["consent": consents], 1)
 
-        validateCounts(tracker, healthChecks: 1, feedbacks: 0, remoteConfigs: 0, contentFetches: 0, settingsFetches: 1)
+        validateCounts(tracker, RequestCounts(healthChecks: 1, settingsFetches: 1))
     }
 
     /**
@@ -391,16 +400,16 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
                                         ["name": "test_view", "segment": CountlyDeviceInfo.osName()!, "visit": "1"], 1,
                                         7, 1, 2, from: sent)
         TestUtils.validateRequest([:], 2, { request in
-            let userDetails = request["user_details"] as! [String: Any]
-            XCTAssertTrue(TestUtils.compareDictionaries(userDetails["custom"] as! [String: Any],
-                                                        ["test_property": "test_value"]))
+            let userDetails = request["user_details"] as? [String: Any]
+            let custom = userDetails?["custom"] as? [String: Any] ?? [:]
+            XCTAssertTrue(TestUtils.compareDictionaries(custom, ["test_property": "test_value"]))
         }, from: sent)
         TestUtils.validateRequest(["location": "33.689500,139.691700"], 3, from: sent)
         TestUtils.validateRequest([:], 4, { request in
-            let apm = request["apm"] as! [String: Any]
-            XCTAssertEqual("test_trace", apm["name"] as! String)
-            XCTAssertEqual("network", apm["type"] as! String)
-            XCTAssertTrue(TestUtils.compareDictionaries(apm["apm_metrics"] as! [String: Any],
+            let apm = request["apm"] as? [String: Any]
+            XCTAssertEqual("test_trace", apm?["name"] as? String)
+            XCTAssertEqual("network", apm?["type"] as? String)
+            XCTAssertTrue(TestUtils.compareDictionaries(apm?["apm_metrics"] as? [String: Any] ?? [:],
                                                         ["response_time": 1111,
                                                          "response_code": 400,
                                                          "request_payload_size": 2000,
@@ -426,7 +435,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             "platform": CountlyDeviceInfo.osName()!
         ], 7, 8, 1, 2, from: sent)
 
-        validateCounts(tracker, healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2, settingsFetches: 1)
+        validateCounts(tracker, RequestCounts(healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
+                                              settingsFetches: 1))
     }
     #endif
 
@@ -659,16 +669,16 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
                                             ],
                                             2, 7, 0, 1, from: sent)
             TestUtils.validateRequest([:], 3, { request in
-                let userDetails = request["user_details"] as! [String: Any]
-                XCTAssertTrue(TestUtils.compareDictionaries(userDetails["custom"] as! [String: Any],
-                                                            ["test_property": "test_value"]))
+                let userDetails = request["user_details"] as? [String: Any]
+                let custom = userDetails?["custom"] as? [String: Any] ?? [:]
+                XCTAssertTrue(TestUtils.compareDictionaries(custom, ["test_property": "test_value"]))
             }, from: sent)
 
             XCTAssertEqual(8, sent.count)
             XCTAssertFalse(containsEventWithKey(sent, "test_event"))
             XCTAssertTrue(TestUtils.getCurrentEQ()!.isEmpty)
-            validateCounts(tracker, healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
-                           settingsFetches: 1)
+            validateCounts(tracker, RequestCounts(healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
+                                                  settingsFetches: 1))
         }
 
     /**
@@ -697,8 +707,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             XCTAssertTrue(sent[0].contains("begin_session"))
             try TestUtils.validateEventInRQ("test_event", [:], 2, 7, 0, 2, from: sent)
 
-            validateCounts(tracker, healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
-                           settingsFetches: 1)
+            validateCounts(tracker, RequestCounts(healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
+                                                  settingsFetches: 1))
         }
 
         /**
@@ -733,14 +743,14 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
                 }))
             }, from: sent)
             TestUtils.validateRequest([:], 1, { request in
-                let userDetails = request["user_details"] as! [String: Any]
-                XCTAssertTrue(TestUtils.compareDictionaries(userDetails["custom"] as! [String: Any],
-                                                            ["test_property": "test_value"]))
+                let userDetails = request["user_details"] as? [String: Any]
+                let custom = userDetails?["custom"] as? [String: Any] ?? [:]
+                XCTAssertTrue(TestUtils.compareDictionaries(custom, ["test_property": "test_value"]))
             }, from: sent)
             TestUtils.validateRequest(["location": "33.689500,139.691700"], 2, from: sent)
 
-            validateCounts(tracker, healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
-                           settingsFetches: 1)
+            validateCounts(tracker, RequestCounts(healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
+                                                  settingsFetches: 1))
         }
 
     #endif
@@ -829,7 +839,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             XCTAssertEqual(10, longValue.count)
         }
 
-        validateCounts(tracker, healthChecks: 1, feedbacks: 0, remoteConfigs: 0, contentFetches: 0, settingsFetches: 1)
+        validateCounts(tracker, RequestCounts(healthChecks: 1, settingsFetches: 1))
     }
     // MARK: - Helper Methods
 
@@ -991,13 +1001,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         }
     }
 
-    private func setupTestAllFeatures(_ serverConfig: [String: Any], drainQueue: Bool = false,
-                                      answerAfterStart: Bool = false,
-                                      configure: ((CountlyConfig) -> Void)? = nil) -> CountTracker {
-        let tracker = CountTracker()
-        tracker.drainQueue = drainQueue
-        let startReturned = DispatchSemaphore(value: 0)
-
+    /// Answers the requests of the SDK and counts them by kind.
+    /// With a semaphore, the answer with the server config waits for its signal.
+    private func answerRequests(with serverConfig: [String: Any], tracker: CountTracker,
+                                after startReturned: DispatchSemaphore?) {
         // Define the mock behavior
         MockURLProtocol.requestHandler = { request in
             let requestString = request.url?.absoluteString ?? ""
@@ -1015,9 +1022,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             } else if requestString.contains("method=sc") {
                 tracker.counts[4] += 1
                 tracker.scRequests.append(requestString)
-                if answerAfterStart {
-                    _ = startReturned.wait(timeout: .now() + TestUtils.asyncTimeout)
-                }
+                _ = startReturned?.wait(timeout: .now() + TestUtils.asyncTimeout)
                 do {
                     responseString = try JSONSerialization.data(withJSONObject: serverConfig)
                 } catch {
@@ -1044,6 +1049,15 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             }
 
         }
+    }
+
+    private func setupTestAllFeatures(_ serverConfig: [String: Any], drainQueue: Bool = false,
+                                      answerAfterStart: Bool = false,
+                                      configure: ((CountlyConfig) -> Void)? = nil) -> CountTracker {
+        let tracker = CountTracker()
+        tracker.drainQueue = drainQueue
+        let startReturned = DispatchSemaphore(value: 0)
+        answerRequests(with: serverConfig, tracker: tracker, after: answerAfterStart ? startReturned : nil)
 
         // Create a URLSession using the mock protocol
         let config = URLSessionConfiguration.ephemeral
@@ -1078,29 +1092,27 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     /// instant the flow returns is a race: it passes on an idle machine and fails on a busy
     /// one, which is why a different test in this family failed on each CI cell. Polling first
     /// costs nothing when the counts are already there.
-    private func validateCounts(_ tracker: CountTracker, healthChecks: Int, feedbacks: Int, remoteConfigs: Int,
-                                contentFetches: Int, settingsFetches: Int) {
-        let expected = [healthChecks, feedbacks, remoteConfigs, contentFetches, settingsFetches]
-        TestUtils.waitUntil("request counts \(expected)") { tracker.counts == expected }
+    private func validateCounts(_ tracker: CountTracker, _ expected: RequestCounts) {
+        let counts = [expected.healthChecks, expected.feedbacks, expected.remoteConfigs, expected.contentFetches,
+                      expected.settingsFetches]
+        TestUtils.waitUntil("request counts \(counts)") { tracker.counts == counts }
         // Deliberately named differently from this overload: an earlier version called
         // `validateCounts(tracker, ...)` here and recursed until the stack overflowed, which
         // took the whole test bundle down with a SIGSEGV.
-        assertCounts(tracker.counts, healthChecks: healthChecks, feedbacks: feedbacks, remoteConfigs: remoteConfigs,
-                     contentFetches: contentFetches, settingsFetches: settingsFetches)
+        assertCounts(tracker.counts, expected)
     }
 
-    private func assertCounts(_ counts: [Int], healthChecks: Int, feedbacks: Int, remoteConfigs: Int,
-                              contentFetches: Int, settingsFetches: Int) {
-        XCTAssertEqual(healthChecks, counts[0],
-                       "Health check count mismatch. Expected: \(healthChecks), Got: \(counts[0])")
-        XCTAssertEqual(feedbacks, counts[1],
-                       "Feedback request count mismatch. Expected: \(feedbacks), Got: \(counts[1])")
-        XCTAssertEqual(remoteConfigs, counts[2],
-                       "Remote config count mismatch. Expected: \(remoteConfigs), Got: \(counts[2])")
-        XCTAssertEqual(contentFetches, counts[3],
-                       "Content request count mismatch. Expected: \(contentFetches), Got: \(counts[3])")
-        XCTAssertEqual(settingsFetches, counts[4],
-                       "Server config count mismatch. Expected: \(settingsFetches), Got: \(counts[4])")
+    private func assertCounts(_ counts: [Int], _ expected: RequestCounts) {
+        XCTAssertEqual(expected.healthChecks, counts[0],
+                       "Health check count mismatch. Expected: \(expected.healthChecks), Got: \(counts[0])")
+        XCTAssertEqual(expected.feedbacks, counts[1],
+                       "Feedback request count mismatch. Expected: \(expected.feedbacks), Got: \(counts[1])")
+        XCTAssertEqual(expected.remoteConfigs, counts[2],
+                       "Remote config count mismatch. Expected: \(expected.remoteConfigs), Got: \(counts[2])")
+        XCTAssertEqual(expected.contentFetches, counts[3],
+                       "Content request count mismatch. Expected: \(expected.contentFetches), Got: \(counts[3])")
+        XCTAssertEqual(expected.settingsFetches, counts[4],
+                       "Server config count mismatch. Expected: \(expected.settingsFetches), Got: \(counts[4])")
     }
 
     private func flowAllFeatures() -> String {
@@ -1160,9 +1172,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         #endif
     }
 
-    private func baseAllFeatures(_ consumer: (ServerConfigBuilder) -> Void, healthChecks: Int, feedbacks: Int,
-                                 remoteConfigs: Int, contentFetches: Int,
-                                 settingsFetches: Int) throws {
+    private func baseAllFeatures(_ consumer: (ServerConfigBuilder) -> Void, _ counts: RequestCounts) throws {
 
         let settingsBuilder = ServerConfigBuilder()
         consumer(settingsBuilder)
@@ -1190,7 +1200,12 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
 
         let sent = tracker.sentRequests
         XCTAssertEqual(9, sent.count, "Sent request count mismatch")
+        try validateStoredRequests(sent)
+        validateCounts(tracker, counts)
+    }
 
+    /// The nine stored requests of `baseAllFeatures`, in the order the mock saw them.
+    private func validateStoredRequests(_ sent: [String]) throws {
         XCTAssertTrue(sent[0].contains("begin_session"))
         TestUtils.validateRequest([:], 1, { request in
             let crash = request["crash"] as? [String: Any]
@@ -1207,16 +1222,16 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
                                         ],
                                         2, 8, 1, 2, from: sent) // 2, 3
         TestUtils.validateRequest([:], 3, { request in
-            let userDetails = request["user_details"] as! [String: Any]
-            XCTAssertTrue(TestUtils.compareDictionaries(userDetails["custom"] as! [String: Any],
-                                                        ["test_property": "test_value"]))
+            let userDetails = request["user_details"] as? [String: Any]
+            let custom = userDetails?["custom"] as? [String: Any] ?? [:]
+            XCTAssertTrue(TestUtils.compareDictionaries(custom, ["test_property": "test_value"]))
         }, from: sent)
         TestUtils.validateRequest(["location": "33.689500,139.691700"], 4, from: sent)
         TestUtils.validateRequest([:], 5, { request in
-            let apm = request["apm"] as! [String: Any]
-            XCTAssertEqual("test_trace", apm["name"] as! String)
-            XCTAssertEqual("network", apm["type"] as! String)
-            XCTAssertTrue(TestUtils.compareDictionaries(apm["apm_metrics"] as! [String: Any],
+            let apm = request["apm"] as? [String: Any]
+            XCTAssertEqual("test_trace", apm?["name"] as? String)
+            XCTAssertEqual("network", apm?["type"] as? String)
+            XCTAssertTrue(TestUtils.compareDictionaries(apm?["apm_metrics"] as? [String: Any] ?? [:],
                                                         ["response_time": 1111,
                                                          "response_code": 400,
                                                          "request_payload_size": 2000,
@@ -1241,9 +1256,6 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             "closed": "1",
             "platform": CountlyDeviceInfo.osName()!
         ], 8, 9, 1, 2, from: sent)
-
-        validateCounts(tracker, healthChecks: healthChecks, feedbacks: feedbacks, remoteConfigs: remoteConfigs,
-                       contentFetches: contentFetches, settingsFetches: settingsFetches)
     }
 
     private func setServerConfig(_ serverConfig: [String: Any]) {
@@ -2567,7 +2579,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         // Views should still work (reserved events bypass custom event filters)
         XCTAssertTrue(containsEventWithKey(TestUtils.getCurrentRQ()!, "[CLY]_view"))
 
-        validateCounts(tracker, healthChecks: 1, feedbacks: 0, remoteConfigs: 0, contentFetches: 0, settingsFetches: 1)
+        validateCounts(tracker, RequestCounts(healthChecks: 1, settingsFetches: 1))
     }
     #endif
 }
