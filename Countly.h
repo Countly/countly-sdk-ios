@@ -438,6 +438,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /**
  * Disables geo-location based push notifications by clearing all existing location info.
+ * @discussion The location stays disabled when the consent for it is given later.
  * @discussion Once disabled, geo-location based push notifications can be enabled again by calling @c recordLocation: or @c recordCity:andISOCountryCode: or @c recordIP: method.
  */
 - (void)disableLocationInfo;
