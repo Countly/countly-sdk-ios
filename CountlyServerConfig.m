@@ -36,6 +36,7 @@
 @property (nonatomic) BOOL enterContentZone;
 @property (nonatomic) BOOL consentRequired;
 @property (nonatomic) BOOL locationTracking;
+@property (nonatomic) BOOL hasErasedLocation;
 @property (nonatomic) BOOL refreshContentZone;
 @property (nonatomic) BOOL backoffMechanism;
 
@@ -817,13 +818,22 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     });
 }
 
+/// Erases the location once when the behavior settings turn location tracking off. What the app chose stays as it is, so it
+/// applies again when the settings allow the location.
 - (void)applyLocationTrackingState
 {
-    if (_locationTracking || CountlyLocationManager.sharedInstance.isLocationInfoDisabled)
+    if (_locationTracking)
+    {
+        self.hasErasedLocation = NO;
+        return;
+    }
+
+    if (self.hasErasedLocation || CountlyLocationManager.sharedInstance.isLocationInfoDisabled)
         return;
 
     CLY_LOG_D(@"%s location tracking is disabled by behavior settings, location info will be cleared", __FUNCTION__);
-    [CountlyLocationManager.sharedInstance disableLocation];
+    self.hasErasedLocation = YES;
+    [CountlyLocationManager.sharedInstance forgetLocation];
     [CountlyConnectionManager.sharedInstance sendLocationInfo];
 }
 

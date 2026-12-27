@@ -699,11 +699,9 @@ static dispatch_once_t onceToken;
                              kCountlyQSKeySessionBegin, @"1",
                              kCountlyQSKeyMetrics, [CountlyDeviceInfo metrics]];
 
-    if(CountlyServerConfig.sharedInstance.locationTrackingEnabled) {
-        NSString* locationRelatedInfoQueryString = [self locationRelatedInfoQueryString];
-        if (locationRelatedInfoQueryString)
-            queryString = [queryString stringByAppendingString:locationRelatedInfoQueryString];
-    }
+    NSString* locationRelatedInfoQueryString = [self locationRelatedInfoQueryString];
+    if (locationRelatedInfoQueryString)
+        queryString = [queryString stringByAppendingString:locationRelatedInfoQueryString];
 
     [CountlyPersistency.sharedInstance addToQueue:queryString];
     
@@ -1235,7 +1233,8 @@ static dispatch_once_t onceToken;
 
 - (NSString *)locationRelatedInfoQueryString
 {
-    if (!CountlyConsentManager.sharedInstance.consentForLocation || CountlyLocationManager.sharedInstance.isLocationInfoDisabled)
+    BOOL isLocationOff = CountlyLocationManager.sharedInstance.isLocationInfoDisabled || !CountlyServerConfig.sharedInstance.locationTrackingEnabled;
+    if (!CountlyConsentManager.sharedInstance.consentForLocation || isLocationOff)
     {
         //NOTE: Return empty string for location. This is a server requirement to disable IP based location inferring.
         return [NSString stringWithFormat:@"&%@=%@", kCountlyQSKeyLocation, @""];

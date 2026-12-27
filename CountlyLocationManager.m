@@ -119,12 +119,7 @@ static dispatch_once_t onceToken;
     CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s location clearing requested", __FUNCTION__);
 
-    if (!CountlyConsentManager.sharedInstance.consentForLocation)
-    {
-        CLY_LOG_V(@"%s no location consent given, location info is not cleared", __FUNCTION__);
-        return;
-    }
-
+    // also without the consent, so that giving it later does not turn the location on
     [self disableLocation];
     CLY_LOG_I(@"%s location info is cleared and location tracking is disabled for this device", __FUNCTION__);
 

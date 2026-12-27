@@ -16,6 +16,9 @@
 * Mitigated an issue where "getWidgetData" asked the server for the data of a feedback widget without the "feedback" consent.
 * Mitigated an issue where a consent requirement turned on or off in SDK behavior settings took effect only in part while the SDK was running.
 * Mitigated an issue where a running session did not end when SDK behavior settings turned session tracking off.
+* Mitigated an issue where users still got a location from their IP address after SDK behavior settings turned location tracking off.
+* Mitigated an issue where the location stayed off after SDK behavior settings turned location tracking on again.
+* Mitigated an issue where disabling the location before its consent was given had no effect once the consent was given.
 * Mitigated an issue where a view could end twice, for example when the app was terminated in the background.
 * Mitigated an issue where the consents of the previous user could apply to the next one after a device ID change without merge.
 * Mitigated an issue where events and user properties of one user could be sent for the next one after a device ID change without merge.
