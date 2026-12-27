@@ -431,9 +431,7 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
                                       "\(customDict)")
 
                     } else { // Convert to string for comparison
-                        XCTAssertNotEqual("\(customValue)", "\(value)",
-                                          "Value for key \(key) does not match. Expected: \(value), Found: " +
-                                          "\(customValue)")
+                        XCTAssertEqual("\(value)", "\(customValue ?? "nil")", "Value for key \(key) does not match")
                     }
                 }
 
