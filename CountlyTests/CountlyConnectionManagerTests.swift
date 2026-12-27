@@ -111,10 +111,10 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
     /**
      * addCustomNetworkRequestHeaders after SDK init and while initializing the SDK
      * validate that added network headers are existing with outgoing requests and 1 header overridden by post-init
-     * headers
+     *   headers
      * after SDK init validate that given 1 header exists
      * intercept request with a test protocol and validate existance of 2 added headers and validate one header is
-     * overridden
+     *   overridden
      */
     func test_addCustomNetworkRequestHeaders_override() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
@@ -151,7 +151,7 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
     /**
      * addCustomNetworkRequestHeaders after SDK init invalid
      * validate that added network headers are existing with outgoing requests and 1 header not there because it is
-     * invalid
+     *   invalid
      * intercept request with a test protocol and validate that only 1 header exists
      */
     func test_addCustomNetworkRequestHeaders_invalid() throws {

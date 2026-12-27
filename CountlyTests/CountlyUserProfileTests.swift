@@ -791,8 +791,7 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
     }
 
     /// An emoji counts as two characters, so a length limit can fall inside one. The emoji is left out then, because
-    /// half of it
-    /// can not be sent, and neither could the other properties.
+    /// half of it can not be sent, and neither could the other properties.
     func test_internalLimit_leavesOutAnEmojiAcrossTheLimit() {
         let config = createBaseConfig()
         config.requiresConsent = false

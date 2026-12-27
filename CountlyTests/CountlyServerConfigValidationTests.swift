@@ -850,10 +850,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
     }
 
     /// Starts with pinned certificates and an in-process mock, so the immediate session is the kept delegate session
-    /// and
-    /// no TLS challenge ever looks up the pinned certificate file, which does not exist. Logging is off, since
-    /// formatting
-    /// log lines would space out the calls a race needs to overlap.
+    /// and no TLS challenge ever looks up the pinned certificate file, which does not exist. Logging is off, since
+    /// formatting log lines would space out the calls a race needs to overlap.
     private func startWithPinnedCertificatesAndNoLogging() {
         MockURLProtocol.replyEmptyToEveryRequest()
         let cfg = TestUtils.createBaseConfig()

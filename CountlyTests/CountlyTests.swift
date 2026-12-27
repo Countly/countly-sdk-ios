@@ -362,8 +362,7 @@ class CountlyTests: CountlyBaseTestCase {
     }
 
     /// Ends a timed event right after moving its stored system clock start by `clockChange` the other way, which is how
-    /// a
-    /// change of the system clock between start and end looks to the SDK, and verifies the recorded event.
+    /// a change of the system clock between start and end looks to the SDK, and verifies the recorded event.
     private func endTimedEventAfterSystemClockChange(by clockChange: TimeInterval) throws {
         let config = createBaseConfig()
         config.manualSessionHandling = true

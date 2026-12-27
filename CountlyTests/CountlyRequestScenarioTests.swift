@@ -315,8 +315,7 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
     /// The record of the sent requests: each with its path and its parameters, the values that change from run to run
     /// masked, the JSON parameters parsed and the keys of every object sorted. The SDK sends health checks and server
     /// config requests on their own, outside its queue, so they reach the server at no fixed point among the others:
-    /// the
-    /// record keeps the queued requests in the order they were sent, and lists those after them, sorted.
+    /// the record keeps the queued requests in the order they were sent, and lists those after them, sorted.
     private func report() throws -> String {
         let records: [[String: Any]] = sentRequests().map { request in
             var params: [String: Any] = [:]

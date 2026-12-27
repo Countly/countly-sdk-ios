@@ -12,9 +12,8 @@ import XCTest
 class CountlyHealthTrackerTests: CountlyBaseTestCase {
 
     /// Answers every request through `MockURLProtocol` from the base setup on: a health check with an answer that keeps
-    /// the
-    /// counters, every other request with a success, so that no answer of a real server adds or takes away counts mid
-    /// test.
+    /// the counters, every other request with a success, so that no answer of a real server adds or takes away counts
+    /// mid test.
     override func setUpWithError() throws {
         MockURLProtocol.requestHandler = { request in
             guard let url = request.url else { return (nil, nil, nil) }
@@ -954,10 +953,8 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
     }
 
     /// Stores the behavior settings the next start reads, as a stored server answer would be, and removes them when the
-    /// test
-    /// ends, since halting the SDK keeps them. A test using it turns behavior settings updates off, so that no server
-    /// answer
-    /// replaces them while it runs.
+    /// test ends, since halting the SDK keeps them. A test using it turns behavior settings updates off, so that no
+    /// server answer replaces them while it runs.
     private func storeBehaviorSettings(tracking: Bool, networking: Bool) {
         let key = "kCountlyServerConfigPersistencyKey"
         UserDefaults.standard.set(ServerConfigBuilder().tracking(tracking).networking(networking).buildJson(),
@@ -1263,8 +1260,7 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
     }
 
     /// A backoff that continues a run of backoffs is reported as w321 in addition to w320. The longest run is kept as
-    /// it
-    /// grows, and only an answer in time ends a run.
+    /// it grows, and only an answer in time ends a run.
     func testBackoffRunRecordsW321AndKeepsTheLongestRun() {
         let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
         let config = createBaseConfig()
@@ -1306,8 +1302,7 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
     }
 
     /// While consent is required, the health check carries the app version only with the metrics consent. The health
-    /// check
-    /// itself needs no consent.
+    /// check itself needs no consent.
     func testHealthCheckMetricsNeedTheMetricsConsent() {
         let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
         let config = createBaseConfig()
@@ -1465,9 +1460,8 @@ private final class CapturingLogger: NSObject, CountlyLoggerDelegate {
 }
 
 /// Health check behavior that depends on the server's answer. Every request is answered by `MockURLProtocol`: the
-/// health
-/// check with `healthCheckReply`, by default an answer without `result` so that no answer takes counters away mid test,
-/// and every other request with `requestReply`, a success by default.
+/// health check with `healthCheckReply`, by default an answer without `result` so that no answer takes counters away
+/// mid test, and every other request with `requestReply`, a success by default.
 class CountlyHealthCheckAnswerTests: CountlyBaseTestCase {
     private let lock = NSLock()
     private var healthChecks: [[String: Any]] = []
@@ -1475,8 +1469,7 @@ class CountlyHealthCheckAnswerTests: CountlyBaseTestCase {
     private var requestReply: (status: Int, body: Data) = (200, Data("{\"result\":\"Success\"}".utf8))
 
     /// Sets the replies before the base setup starts and halts the SDK, so the requests sent then are answered too, and
-    /// keeps
-    /// that start from sending a health check, so that every health check a test records is its own.
+    /// keeps that start from sending a health check, so that every health check a test records is its own.
     override func setUpWithError() throws {
         MockURLProtocol.requestHandler = { [weak self] request in
             guard let self = self, let url = request.url else { return (nil, nil, nil) }
@@ -1561,8 +1554,7 @@ class CountlyHealthCheckAnswerTests: CountlyBaseTestCase {
     }
 
     /// With disableHealthCheck no health check request is made, also when one is asked for later, while the counters
-    /// keep
-    /// counting. Without the switch the start sends one.
+    /// keep counting. Without the switch the start sends one.
     func test_disabledHealthCheck_isNotSent() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
@@ -1593,8 +1585,7 @@ class CountlyHealthCheckAnswerTests: CountlyBaseTestCase {
     }
 
     /// The health check is marked as sent when it goes out, so one whose answer kept the counters is not sent again
-    /// when
-    /// temporary device ID mode ends: the counters wait for the next start.
+    /// when temporary device ID mode ends: the counters wait for the next start.
     func test_healthCheck_isSentOncePerRun_evenWhenItsAnswerKeepsTheCounters() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
@@ -1620,8 +1611,7 @@ class CountlyHealthCheckAnswerTests: CountlyBaseTestCase {
     }
 
     /// An answer to the health check that is not JSON is no error of the SDK, so it is not logged at error level, which
-    /// the
-    /// health check counts.
+    /// the health check counts.
     func test_unreadableHealthCheckAnswer_isNotLoggedAsAnError() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         setHealthCheckReply(status: 200, body: "<html>captive portal</html>")
@@ -1638,8 +1628,7 @@ class CountlyHealthCheckAnswerTests: CountlyBaseTestCase {
     }
 
     /// A queued request answered with a success status but without "result" is a failed request: the health check
-    /// reports
-    /// it in "sc" and "em", and no log code is recorded for it.
+    /// reports it in "sc" and "em", and no log code is recorded for it.
     func test_successStatusWithoutResult_isReportedInScWithoutALogCode() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         setRequestReply(status: 200, body: Data("{}".utf8))

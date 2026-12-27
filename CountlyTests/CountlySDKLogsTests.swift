@@ -375,8 +375,7 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
     }
 
     /// Lines dropped while undecided count into 'd' only for the levels the adopting gather asks for, and not at all
-    /// when
-    /// gathering is turned off instead.
+    /// when gathering is turned off instead.
     func testLogGathering_undecidedDropsCountOnlyForTheAdoptedLevels() throws {
         capture(maxBufferedLines, level: "v")
         capture(100, level: "e")
@@ -539,8 +538,8 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
     }
 
     /// While requests fail only one gathered batch waits in the request queue: the batch size and the timer hold the
-    /// rest
-    /// in the capped buffer instead of crowding the queue, and going to the background still gets every held line out.
+    /// rest in the capped buffer instead of crowding the queue, and going to the background still gets every held line
+    /// out.
     func testLogGathering_onlyOneBatchWaitsInTheQueueWhileRequestsFail() throws {
         startSDK()
         common.updateLogGatheringState(true, levels: "e", batch: minBatchSize, lgid: "gather_offline")
@@ -871,8 +870,7 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
     }
 
     /// The last batch of the previous user's gather does not carry the next user's device ID, so one user's logs never
-    /// name
-    /// the user after them.
+    /// name the user after them.
     func testLogGathering_deviceIDChangeWithoutMerge_lastBatchDoesNotCarryTheNewDeviceID() throws {
         startSDK()
         let newDeviceID = "next_user_identifier"
@@ -1185,9 +1183,8 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
     }
 
     /// A segmentation value or a user property the behavior settings filter out never reaches the server, so no
-    /// gathered
-    /// line quotes it either: not the line of a timed event's end, and not the line of the user properties given at
-    /// start.
+    /// gathered line quotes it either: not the line of a timed event's end, and not the line of the user properties
+    /// given at start.
     func testLogGathering_valuesTheBehaviorSettingsFilterOutAreNotQuoted() throws {
         let config = createBaseConfig()
         config.manualSessionHandling = true

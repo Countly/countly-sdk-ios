@@ -313,8 +313,7 @@ class CountlyLocationTests: CountlyBaseTestCase {
     }
 
     /// Waits for the request queue to be sent, then checks that the session begin and the empty location reached the
-    /// server
-    /// and that every request received or still queued carries the app key.
+    /// server and that every request received or still queued carries the app key.
     private func assertEveryRequestReachesTheServer(_ server: AppKeyCheckingServer, _ run: String,
                                                     file: StaticString = #filePath, line: UInt = #line) {
         TestUtils.waitUntil("the request queue is sent") { TestUtils.getCurrentRQ()?.isEmpty ?? true }

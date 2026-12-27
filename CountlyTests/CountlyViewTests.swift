@@ -356,8 +356,7 @@ class CountlyViewTrackingTests: CountlyViewBaseTest {
     }
 
     /// The screen already on top when automatic view tracking starts is ended by the next screen too, instead of
-    /// staying
-    /// open next to every later one until the app goes to the background.
+    /// staying open next to every later one until the app goes to the background.
     func testAutomaticViewTrackingEndsTheScreenOnTopAtStart() throws {
         let top = UIViewController()
         top.title = "TopAtStart"
@@ -390,8 +389,7 @@ class CountlyViewTrackingTests: CountlyViewBaseTest {
 
     #if os(iOS)
     /// Content and feedback widgets appear in the SDK's own web view controller, which is not a screen of the app, so
-    /// it
-    /// neither records a view nor ends the view of the screen under it.
+    /// it neither records a view nor ends the view of the screen under it.
     func testAutomaticViewTrackingIgnoresTheSDKsWebViewController() throws {
         let config = createBaseConfig()
         config.enableAutomaticViewTracking = true

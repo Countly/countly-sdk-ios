@@ -566,8 +566,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
     }
 
     /// Halts the SDK after writing an empty request queue to disk. Halt writes the queue it clears in the background,
-    /// so on a
-    /// slow runner the next test's start would otherwise load the crash this test left queued.
+    /// so on a slow runner the next test's start would otherwise load the crash this test left queued.
     private func haltWithAnEmptyStoredQueue() {
         CountlyPersistency.sharedInstance().flushQueue()
         CountlyPersistency.sharedInstance().saveToFileSync()
@@ -575,8 +574,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
     }
 
     /// The messages of the log lines the SDK holds for the running gather that start with the given text, read under
-    /// its
-    /// gathering lock, since the SDK captures into the same arrays from its own threads.
+    /// its gathering lock, since the SDK captures into the same arrays from its own threads.
     private func heldLogLines(startingWith prefix: String) -> [String] {
         let common: CountlyCommon = CountlyCommon.sharedInstance()
         let lock = common.value(forKey: "sdkLogsLock") as AnyObject
