@@ -124,22 +124,6 @@
       "events" : [
         {
           "count" : 1,
-          "dow" : "<masked>",
-          "dur" : "<masked>",
-          "hour" : "<masked>",
-          "id" : "<masked>",
-          "key" : "[CLY]_view",
-          "pvid" : "<masked>",
-          "segmentation" : {
-            "name" : "Home",
-            "segment" : "macOS",
-            "visit" : 1
-          },
-          "sum" : 0,
-          "timestamp" : "<masked>"
-        },
-        {
-          "count" : 1,
           "cvid" : "<masked>",
           "dow" : "<masked>",
           "dur" : 0,
@@ -201,7 +185,7 @@
         "_disk_total" : "<masked>",
         "_error" : "<masked>",
         "_executable_name" : "<masked>",
-        "_logs" : "step of the old user",
+        "_logs" : "",
         "_name" : "of the new user",
         "_nonfatal" : 1,
         "_online" : "<masked>",

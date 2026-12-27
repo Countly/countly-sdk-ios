@@ -194,6 +194,9 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
             countly.endEvent("timed")
             Countly.user().save()
             Self.recordCrash("after all", in: countly)
+            countly.cancelConsent(forFeature: .sessions)
+            countly.giveConsent(forFeature: .sessions)
+            countly.beginSession()
             countly.endSession()
         }
     }
