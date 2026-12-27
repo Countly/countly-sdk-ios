@@ -25,6 +25,120 @@ class CountlyLocationTests: CountlyBaseTestCase {
     
     func testDummy() {
     }
+
+    /**
+     * <pre>
+     * The app turns the location off while its consent is missing. The consent that comes later must not turn it on, as
+     * the server would find the user by the IP address then.
+     *
+     * 1- Start with consent required and no consent given
+     * 2- Disable the location, and verify that it is erased right away
+     * 3- Give the consent for sessions and the location, and verify that the session begins with an empty location
+     * 4- Record a location, and verify that it is sent
+     * </pre>
+     */
+    func test_disableLocationInfo_beforeTheConsent() throws {
+        let config = createBaseConfig()
+        config.requiresConsent = true
+        Countly.sharedInstance().start(with: config)
+        XCTAssertEqual(["location erased"], queuedLocations())
+
+        Countly.sharedInstance().disableLocationInfo()
+        XCTAssertEqual(["location erased", "location erased"], queuedLocations())
+
+        Countly.sharedInstance().giveConsent(forFeatures: [CLYConsent.sessions, CLYConsent.location])
+        XCTAssertEqual("begin erased", queuedLocations().last)
+
+        recordIzmir()
+        XCTAssertEqual("location Izmir", queuedLocations().last)
+    }
+
+    /**
+     * <pre>
+     * The server turns the location off and on again while the SDK runs.
+     *
+     * 1- Start with a location and begin a session, which carries it
+     * 2- Apply settings that turn the location off, and verify that it is erased, that a new one is ignored, and that the
+     *    next session begins with an empty location
+     * 3- Apply settings that allow it again, and verify that the next session leaves the location to the server and that
+     *    a new one is sent
+     * </pre>
+     */
+    func test_serverTurnsTheLocationOffAndOnAgain() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        config.city = "Berlin"
+        config.isoCountryCode = "DE"
+        MockURLProtocol.failEveryRequest()
+        Countly.sharedInstance().start(with: config)
+        beginTheNextSession()
+        XCTAssertEqual(["begin Berlin"], queuedLocations())
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().locationTracking(false), to: config)
+        recordIzmir()
+        beginTheNextSession()
+        XCTAssertEqual(["begin Berlin", "location erased", "begin erased"], queuedLocations())
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder(), to: config)
+        beginTheNextSession()
+        recordIzmir()
+        XCTAssertEqual(["begin Berlin", "location erased", "begin erased", "begin without", "location Izmir"], queuedLocations())
+    }
+
+    /**
+     * <pre>
+     * The app turns the location off while the server has it off too. Its choice still counts when the server allows the
+     * location again.
+     *
+     * 1- Start with settings that turn the location off, and disable it in the app too
+     * 2- Apply settings that allow it again
+     * 3- Verify that the next session begins with an empty location
+     * </pre>
+     */
+    func test_disableLocationInfo_whileTheServerHasItOff() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        config.sdkBehaviorSettings = ServerConfigBuilder().locationTracking(false).build()
+        MockURLProtocol.failEveryRequest()
+        Countly.sharedInstance().start(with: config)
+        Countly.sharedInstance().disableLocationInfo()
+
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder(), to: config)
+        beginTheNextSession()
+        XCTAssertEqual(["location erased", "location erased", "begin erased"], queuedLocations())
+    }
+
+    private func mockedConfig() -> CountlyConfig {
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.protocolClasses = [MockURLProtocol.self]
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        config.urlSessionConfiguration = sessionConfig
+        return config
+    }
+
+    private func beginTheNextSession() {
+        Countly.sharedInstance().endSession()
+        Countly.sharedInstance().beginSession()
+    }
+
+    private func recordIzmir() {
+        Countly.sharedInstance().recordLocation(kCLLocationCoordinate2DInvalid, city: "Izmir", isoCountryCode: "TR", ip: nil)
+    }
+
+    /// The location in every queued request that begins a session or is about the location. "erased" is an empty
+    /// location, "without" is none at all.
+    private func queuedLocations() -> [String] {
+        (TestUtils.getCurrentRQ() ?? []).compactMap { request in
+            let parameters = TestUtils.parseQueryString(request)
+            let beginsSession = parameters["begin_session"] != nil
+            let city = parameters["city"] as? String
+            guard beginsSession || city != nil || parameters["location"] != nil else { return nil }
+            return (beginsSession ? "begin " : "location ") + (city ?? (parameters["location"] == nil ? "without" : "erased"))
+        }
+    }
     
     func testLocationInit_CNR_A() throws {
         let config = createBaseConfig()
