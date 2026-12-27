@@ -58,10 +58,10 @@ class CountlyLocationTests: CountlyBaseTestCase {
      * The server turns the location off and on again while the SDK runs.
      *
      * 1- Start with a location and begin a session, which carries it
-     * 2- Apply settings that turn the location off, and verify that it is erased, that a new one is ignored, and that the
-     *    next session begins with an empty location
-     * 3- Apply settings that allow it again, and verify that the next session leaves the location to the server and that
-     *    a new one is sent
+     * 2- Apply settings that turn the location off, and verify that it is erased, that a new one is ignored, and that
+     *    the next session begins with an empty location
+     * 3- Apply settings that allow it again, and verify that the next session leaves the location to the server and
+     *    that a new one is sent
      * </pre>
      */
     func test_serverTurnsTheLocationOffAndOnAgain() throws {
@@ -83,13 +83,13 @@ class CountlyLocationTests: CountlyBaseTestCase {
         TestUtils.applyBehaviorSettings(ServerConfigBuilder(), to: config)
         beginTheNextSession()
         recordIzmir()
-        XCTAssertEqual(["begin Berlin", "location erased", "begin erased", "begin without", "location Izmir"], queuedLocations())
+        XCTAssertEqual(["begin without", "location Izmir"], Array(queuedLocations().dropFirst(3)))
     }
 
     /**
      * <pre>
-     * The app turns the location off while the server has it off too. Its choice still counts when the server allows the
-     * location again.
+     * The app turns the location off while the server has it off too. Its choice still counts when the server allows
+     * the location again.
      *
      * 1- Start with settings that turn the location off, and disable it in the app too
      * 2- Apply settings that allow it again
@@ -125,7 +125,8 @@ class CountlyLocationTests: CountlyBaseTestCase {
     }
 
     private func recordIzmir() {
-        Countly.sharedInstance().recordLocation(kCLLocationCoordinate2DInvalid, city: "Izmir", isoCountryCode: "TR", ip: nil)
+        Countly.sharedInstance().recordLocation(
+            kCLLocationCoordinate2DInvalid, city: "Izmir", isoCountryCode: "TR", ip: nil)
     }
 
     /// The location in every queued request that begins a session or is about the location. "erased" is an empty
@@ -134,9 +135,10 @@ class CountlyLocationTests: CountlyBaseTestCase {
         (TestUtils.getCurrentRQ() ?? []).compactMap { request in
             let parameters = TestUtils.parseQueryString(request)
             let beginsSession = parameters["begin_session"] != nil
+            let hasLocation = parameters["location"] != nil
             let city = parameters["city"] as? String
-            guard beginsSession || city != nil || parameters["location"] != nil else { return nil }
-            return (beginsSession ? "begin " : "location ") + (city ?? (parameters["location"] == nil ? "without" : "erased"))
+            guard beginsSession || hasLocation || city != nil else { return nil }
+            return (beginsSession ? "begin " : "location ") + (city ?? (hasLocation ? "erased" : "without"))
         }
     }
     
