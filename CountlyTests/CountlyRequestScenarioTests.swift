@@ -108,7 +108,7 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
             countly.recordEvent("of_new_user")
             Countly.user().setProperty("size", value: 1)
             Countly.user().save()
-            Self.recordCrash("of the new user", in: countly)
+            Self.recordCrash("OfTheNewUser", "of the new user", in: countly)
             countly.endSession()
         }
     }
@@ -159,9 +159,9 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
     func testTwoCrashes() throws {
         try assertRequests("two-crashes") { countly, _ in
             countly.recordCrashLog("step one")
-            Self.recordCrash("first crash", in: countly, segmentation: ["tier": "gold"])
+            Self.recordCrash("FirstCrash", "first crash", in: countly, segmentation: ["tier": "gold"])
             countly.recordCrashLog("step two")
-            Self.recordCrash("second crash", in: countly)
+            Self.recordCrash("SecondCrash", "second crash", in: countly)
         }
     }
 
@@ -193,7 +193,7 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
             countly.recordEvent("after_all")
             countly.endEvent("timed")
             Countly.user().save()
-            Self.recordCrash("after all", in: countly)
+            Self.recordCrash("AfterAll", "after all", in: countly)
             countly.cancelConsent(forFeature: .sessions)
             countly.giveConsent(forFeature: .sessions)
             countly.beginSession()
@@ -228,9 +228,11 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
 
     // MARK: - Scenario runner
 
-    /// Records a handled exception with the given reason.
-    private static func recordCrash(_ reason: String, in countly: Countly, segmentation: [String: Any]? = nil) {
-        let exception = NSException(name: NSExceptionName("ParityCrash"), reason: reason, userInfo: nil)
+    /// Records a handled exception of the given type and reason.
+    private static func recordCrash(
+        _ type: String, _ reason: String, in countly: Countly, segmentation: [String: Any]? = nil
+    ) {
+        let exception = NSException(name: NSExceptionName(type), reason: reason, userInfo: nil)
         countly.record(exception, isFatal: false, stackTrace: nil, segmentation: segmentation)
     }
 
