@@ -11,7 +11,7 @@ import XCTest
 @testable import Countly
 
 class CountlyConsentManagerTests: CountlyBaseTestCase {
-    
+
     override func setUp() {
         super.setUp()
         // Initialize or reset necessary objects here
@@ -34,7 +34,7 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
     func test_giveAllConsents() {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = true
-        
+
         Countly.sharedInstance().start(with: config)
         XCTAssertEqual(2, TestUtils.getCurrentRQ()?.count)
         Countly.sharedInstance().giveAllConsents()
@@ -68,8 +68,8 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * Behavior settings that turn the consent requirement on can land after start sent its own consent state, while init
-     * is still running. The consent state and the empty location still go out, once each.
+     * Behavior settings that turn the consent requirement on can land after start sent its own consent state, while
+     * init is still running. The consent state and the empty location still go out, once each.
      *
      * 1- Start without the consent requirement, against a server that requires it
      * 2- Hold the answer until start has handled consent, then hold start until the answer is applied
@@ -80,9 +80,11 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         try TestPlatform.skipUnlessHTTPInterceptable()
         MockURLProtocol.requestHandler = { request in
             if request.url?.absoluteString.contains("method=sc") == true {
-                return (ServerConfigBuilder().consentRequired(true).build().data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+                return (ServerConfigBuilder().consentRequired(true).build().data(using: .utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
             }
-            return (#"{"result":"fail"}"#.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
+            return (#"{"result":"fail"}"#.data(using: .utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
         }
         defer { MockURLProtocol.replyEmptyToEveryRequest() }
         let sessionConfig = URLSessionConfiguration.ephemeral
@@ -95,13 +97,16 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         config.loggerDelegate = logger
         withExtendedLifetime(logger) {
             Countly.sharedInstance().start(with: config)
-            TestUtils.waitUntil("the consent state and the empty location are queued") { (TestUtils.getCurrentRQ()?.count ?? 0) >= 2 }
+            TestUtils
+                .waitUntil("the consent state and the empty location are queued") {
+                (TestUtils.getCurrentRQ()?.count ?? 0) >= 2 }
         }
         XCTAssertTrue(logger.didHoldStart, "the answer landed between start's consent handling and the end of init")
         let queue = TestUtils.getCurrentRQ() ?? []
         XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "the behavior settings require consent")
         XCTAssertEqual(1, queue.filter { $0.contains("consent=") }.count, "the consent state is queued once: \(queue)")
-        XCTAssertEqual(1, queue.filter { TestUtils.parseQueryString($0)["location"] as? String == "" }.count, "the empty location is queued once: \(queue)")
+        XCTAssertEqual(1, queue.filter { TestUtils.parseQueryString($0)["location"] as? String == "" }.count,
+                       "the empty location is queued once: \(queue)")
     }
 
     /**
@@ -119,18 +124,22 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         let release = holdBehaviorSettingsAnswer(ServerConfigBuilder().consentRequired(true))
         defer { MockURLProtocol.replyEmptyToEveryRequest() }
         Countly.sharedInstance().start(with: mockedConfig())
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent, "start finishes without the consent requirement")
-        XCTAssertFalse(TestUtils.getCurrentRQ()?.contains { $0.contains("consent=") } ?? false, "and sends no consent state")
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent,
+                       "start finishes without the consent requirement")
+        XCTAssertFalse(TestUtils.getCurrentRQ()?.contains { $0.contains("consent=") } ?? false,
+                       "and sends no consent state")
 
         release.signal()
         TestUtils.waitUntil("the consent state and the empty location are queued") {
             let queue = TestUtils.getCurrentRQ() ?? []
-            return queue.contains { $0.contains("consent=") } && queue.contains { TestUtils.parseQueryString($0)["location"] as? String == "" }
+            return queue.contains { $0.contains("consent=") } && queue
+                .contains { TestUtils.parseQueryString($0)["location"] as? String == "" }
         }
         let queue = TestUtils.getCurrentRQ() ?? []
         XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "the behavior settings require consent")
         XCTAssertEqual(1, queue.filter { $0.contains("consent=") }.count, "the consent state is queued once: \(queue)")
-        XCTAssertEqual(1, queue.filter { TestUtils.parseQueryString($0)["location"] as? String == "" }.count, "the empty location is queued once: \(queue)")
+        XCTAssertEqual(1, queue.filter { TestUtils.parseQueryString($0)["location"] as? String == "" }.count,
+                       "the empty location is queued once: \(queue)")
     }
 
 #if os(iOS) || os(tvOS)
@@ -156,13 +165,17 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
         XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
                       "the built in behavior settings require consent")
-        XCTAssertFalse(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive, "automatic view tracking waits for its consent")
+        XCTAssertFalse(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive,
+                       "automatic view tracking waits for its consent")
 
         release.signal()
-        TestUtils.waitUntil("automatic view tracking starts") { CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive }
+        TestUtils
+            .waitUntil("automatic view tracking starts") {
+            CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive }
         XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent,
                        "without the server's requirement the developer's applies")
-        XCTAssertTrue(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive, "automatic view tracking starts once nothing waits for consent")
+        XCTAssertTrue(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive,
+                      "automatic view tracking starts once nothing waits for consent")
     }
 #endif
 
@@ -617,9 +630,11 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         MockURLProtocol.requestHandler = { request in
             if request.url?.absoluteString.contains("method=sc") == true {
                 _ = release.wait(timeout: .now() + 10)
-                return (answer.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+                return (answer.data(using: .utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
             }
-            return (#"{"result":"fail"}"#.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
+            return (#"{"result":"fail"}"#.data(using: .utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
         }
         return release
     }
@@ -662,6 +677,3 @@ private final class EndOfStartAnswerLogger: NSObject, CountlyLoggerDelegate {
         return isFirst
     }
 }
-
-
-

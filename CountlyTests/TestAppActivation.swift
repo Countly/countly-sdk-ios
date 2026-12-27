@@ -50,9 +50,9 @@
             _ = NSApplication.shared
             guard
                 let original = class_getInstanceMethod(
-                    NSApplication.self, #selector(getter:NSApplication.isActive)),
+                    NSApplication.self, #selector(getter: NSApplication.isActive)),
                 let stub = class_getInstanceMethod(
-                    NSApplication.self, #selector(getter:NSApplication.cly_testIsActive))
+                    NSApplication.self, #selector(getter: NSApplication.cly_testIsActive))
             else {
                 return false
             }
@@ -96,9 +96,9 @@
         private static let installed: Bool = {
             guard
                 let original = class_getInstanceMethod(
-                    UIApplication.self, #selector(getter:UIApplication.applicationState)),
+                    UIApplication.self, #selector(getter: UIApplication.applicationState)),
                 let stub = class_getInstanceMethod(
-                    UIApplication.self, #selector(getter:UIApplication.cly_testApplicationState))
+                    UIApplication.self, #selector(getter: UIApplication.cly_testApplicationState))
             else {
                 return false
             }

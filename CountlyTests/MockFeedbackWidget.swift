@@ -6,7 +6,6 @@
 //  Copyright © 2025 Countly. All rights reserved.
 //
 
-
 import Countly
 
 // CountlyFeedbackWidget only exposes its API on iOS and visionOS.
