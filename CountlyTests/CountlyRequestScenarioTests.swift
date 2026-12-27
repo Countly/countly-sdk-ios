@@ -294,7 +294,7 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
             XCTFail("no \(path), run this class with TEST_RUNNER_COUNTLY_UPDATE_REQUESTS=1")
             return
         }
-        let normalized = committed.replacingOccurrences(of: "\r\n", with: "\n")
+        let normalized = Self.withShortEmptyValues(committed.replacingOccurrences(of: "\r\n", with: "\n"))
         if normalized != current {
             XCTFail("the requests of the \(name) scenario differ from \(path). If that is deliberate, run this class with TEST_RUNNER_COUNTLY_UPDATE_REQUESTS=1, check the difference and add a line to CHANGELOG.md.\n" + Self.difference(normalized, current))
         }
@@ -418,7 +418,12 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
         let queued = records.filter { !Self.isDirect($0) }
         let direct = try records.filter { Self.isDirect($0) }.sorted { try Self.compact($0) < Self.compact($1) }
         let data = try JSONSerialization.data(withJSONObject: queued + direct, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        return (String(data: data, encoding: .utf8) ?? "") + "\n"
+        return Self.withShortEmptyValues(String(data: data, encoding: .utf8) ?? "") + "\n"
+    }
+
+    /// Writes an empty object or list on one line, as the system versions do not agree on its line breaks.
+    private static func withShortEmptyValues(_ json: String) -> String {
+        return json.replacingOccurrences(of: "([\\[{])\\s+([\\]}])", with: "$1$2", options: .regularExpression)
     }
 
     /// Whether a recorded request is one the SDK sends outside its queue: a health check or a server config request.
