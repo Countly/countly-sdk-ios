@@ -3,10 +3,10 @@
 import PackageDescription
 
 let package = Package(
-    
+
     name: "Countly",
 
-    platforms: 
+    platforms:
     [
         .iOS(.v15),
         .macOS(.v12),
@@ -14,22 +14,22 @@ let package = Package(
         .watchOS(.v9),
         .visionOS(.v1)
     ],
- 
-    products: 
+
+    products:
     [
         .library(
             name: "Countly",
-            targets: ["Countly"]),
+            targets: ["Countly"])
     ],
-        
-    targets: 
+
+    targets:
     [
-        .target( 
-            name: "Countly", 
+        .target(
+            name: "Countly",
             dependencies: [],
             path: ".",
 
-            exclude: 
+            exclude:
             [
                 "Info.plist",
                 "Countly.podspec",
@@ -57,7 +57,7 @@ let package = Package(
                 .headerSearchPath("AI")
             ],
 
-            linkerSettings: 
+            linkerSettings:
             [
                 .linkedFramework("Foundation"),
                 .linkedFramework("UIKit", .when(platforms: [.iOS, .tvOS, .visionOS])),
@@ -68,11 +68,11 @@ let package = Package(
                 .linkedFramework("UserNotifications", .when(platforms: [.iOS, .macOS, .visionOS])),
                 .linkedFramework("CoreLocation"),
                 .linkedFramework("WebKit", .when(platforms: [.iOS, .visionOS])),
-                .linkedFramework("CoreTelephony", .when(platforms: [.iOS])),
+                .linkedFramework("CoreTelephony", .when(platforms: [.iOS]))
             ]),
         .testTarget(
             name: "CountlyTests",
             dependencies: ["Countly"]
-        ),
+        )
     ]
 )

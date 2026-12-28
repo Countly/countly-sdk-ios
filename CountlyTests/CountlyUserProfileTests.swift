@@ -20,7 +20,7 @@ import XCTest
 // CNG:Consent not given (All)
 
 class CountlyUserProfileTests: CountlyBaseTestCase {
-    
+
     override func setUp() {
         super.setUp()
         // Initialize or reset necessary objects here
@@ -37,46 +37,46 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
     // This is a dummy test to cover the edge case clear the cache when SDK is not initialized
     func testDummy() {
         let config = createBaseConfig()
-        config.requiresConsent = false;
-        config.manualSessionHandling = true;
-        Countly.sharedInstance().start(with: config);
+        config.requiresConsent = false
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
         Countly.sharedInstance().halt(true)
     }
-    
+
     func test_200_CNR_A() {
         let config = createBaseConfig()
-        config.requiresConsent = false;
-        Countly.sharedInstance().start(with: config);
+        config.requiresConsent = false
+        Countly.sharedInstance().start(with: config)
         sendUserProperty()
         setUserData()
         XCTAssertEqual(2, CountlyPersistency.sharedInstance().remainingRequestCount())
         if let queuedRequests = CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String] {
             XCTAssertTrue(queuedRequests[0].contains("begin_session=1"), "Begin session failed.")
-            validateUserDetails(request: queuedRequests[1]);
+            validateUserDetails(request: queuedRequests[1])
         }
     }
-    
+
     func test_201_CR_CG_A() {
         let config = createBaseConfig()
-        config.requiresConsent = true;
-        config.enableAllConsents = true;
-        Countly.sharedInstance().start(with: config);
+        config.requiresConsent = true
+        config.enableAllConsents = true
+        Countly.sharedInstance().start(with: config)
         sendUserProperty()
         setUserData()
         XCTAssertEqual(3, CountlyPersistency.sharedInstance().remainingRequestCount())
         if let queuedRequests = CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String] {
             XCTAssertTrue(queuedRequests[0].contains("begin_session=1"), "Begin session failed.")
             XCTAssertTrue(queuedRequests[1].contains("consent="), "Set all consents failed.")
-            validateUserDetails(request: queuedRequests[2]);
+            validateUserDetails(request: queuedRequests[2])
         }
     }
-    
+
     func test_202_CR_CNG_A() {
         let config = createBaseConfig()
-        config.requiresConsent = true;
-        config.enableAllConsents = false;
-        
-        Countly.sharedInstance().start(with: config);
+        config.requiresConsent = true
+        config.enableAllConsents = false
+
+        Countly.sharedInstance().start(with: config)
         sendUserProperty()
         setUserData()
         // consents, location. Both are enqueued asynchronously, so poll rather than assuming
@@ -86,121 +86,123 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         }
         XCTAssertEqual(2, CountlyPersistency.sharedInstance().remainingRequestCount())
     }
-    
+
     func test_203_CNR_A() {
         let config = createBaseConfig()
-        config.requiresConsent = false;
-        Countly.sharedInstance().start(with: config);
-        
-        Countly.sharedInstance().recordEvent("A");
-        Countly.sharedInstance().recordEvent("B");
-        
+        config.requiresConsent = false
+        Countly.sharedInstance().start(with: config)
+
+        Countly.sharedInstance().recordEvent("A")
+        Countly.sharedInstance().recordEvent("B")
+
         setSameData()
-        Countly.sharedInstance().recordEvent("C");
+        Countly.sharedInstance().recordEvent("C")
         setSameData()
-        Countly.sharedInstance().recordEvent("D");
+        Countly.sharedInstance().recordEvent("D")
         setSameData()
-        Countly.sharedInstance().recordEvent("E");
-        
+        Countly.sharedInstance().recordEvent("E")
+
         XCTAssertEqual(7, CountlyPersistency.sharedInstance().remainingRequestCount())
-        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String] else {
+        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String]
+            else {
             fatalError("Failed to get queuedRequests from CountlyPersistency")
         }
         XCTAssertTrue(queuedRequests[0].contains("begin_session=1"), "Begin session failed.")
-        validateEvents(request: queuedRequests[1], keysToCheck: ["A","B"])
+        validateEvents(request: queuedRequests[1], keysToCheck: ["A", "B"])
         validateCustomUserDetails(request: queuedRequests[2], propertiesToCheck: ["a12345": 4])
         validateEvents(request: queuedRequests[3], keysToCheck: ["C"])
         validateCustomUserDetails(request: queuedRequests[4], propertiesToCheck: ["a12345": 4])
         validateEvents(request: queuedRequests[5], keysToCheck: ["D"])
         validateCustomUserDetails(request: queuedRequests[6], propertiesToCheck: ["a12345": 4])
-        
-        guard let recordedEvents =  CountlyPersistency.sharedInstance().value(forKey: "recordedEvents") as? [CountlyEvent] else {
+
+        guard let recordedEvents =  CountlyPersistency.sharedInstance()
+            .value(forKey: "recordedEvents") as? [CountlyEvent] else {
             fatalError("Failed to get recordedEvents from CountlyPersistency")
         }
         XCTAssertEqual(1, recordedEvents.count)
-        
+
         XCTAssertEqual("E", recordedEvents[0].key, "Recorded event should be with key 'E'")
-        
-        
+
     }
-    
+
     func test_205_CR_CG_A() {
         let config = createBaseConfig()
-        config.requiresConsent = true;
-        config.enableAllConsents = true;
-        Countly.sharedInstance().start(with: config);
-        
-        Countly.sharedInstance().recordEvent("A");
-        Countly.sharedInstance().recordEvent("B");
-        
+        config.requiresConsent = true
+        config.enableAllConsents = true
+        Countly.sharedInstance().start(with: config)
+
+        Countly.sharedInstance().recordEvent("A")
+        Countly.sharedInstance().recordEvent("B")
+
         setSameData()
-        Countly.sharedInstance().recordEvent("C");
+        Countly.sharedInstance().recordEvent("C")
         setSameData()
-        Countly.sharedInstance().recordEvent("D");
+        Countly.sharedInstance().recordEvent("D")
         setSameData()
-        Countly.sharedInstance().recordEvent("E");
-        
+        Countly.sharedInstance().recordEvent("E")
+
         XCTAssertEqual(8, CountlyPersistency.sharedInstance().remainingRequestCount())
-        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String] else {
+        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String]
+            else {
             fatalError("Failed to get queuedRequests from CountlyPersistency")
         }
         XCTAssertTrue(queuedRequests[0].contains("begin_session=1"), "Begin session failed.")
         XCTAssertTrue(queuedRequests[1].contains("consent="), "Set all consets failed.")
-        validateEvents(request: queuedRequests[2], keysToCheck: ["A","B"])
+        validateEvents(request: queuedRequests[2], keysToCheck: ["A", "B"])
         validateCustomUserDetails(request: queuedRequests[3], propertiesToCheck: ["a12345": 4])
         validateEvents(request: queuedRequests[4], keysToCheck: ["C"])
         validateCustomUserDetails(request: queuedRequests[5], propertiesToCheck: ["a12345": 4])
         validateEvents(request: queuedRequests[6], keysToCheck: ["D"])
         validateCustomUserDetails(request: queuedRequests[7], propertiesToCheck: ["a12345": 4])
     }
-    
+
     func test_206_CR_CNG_A() {
         let config = createBaseConfig()
-        config.requiresConsent = true;
-        Countly.sharedInstance().start(with: config);
-        
-        Countly.sharedInstance().recordEvent("A");
-        Countly.sharedInstance().recordEvent("B");
-        
+        config.requiresConsent = true
+        Countly.sharedInstance().start(with: config)
+
+        Countly.sharedInstance().recordEvent("A")
+        Countly.sharedInstance().recordEvent("B")
+
         setSameData()
-        Countly.sharedInstance().recordEvent("C");
+        Countly.sharedInstance().recordEvent("C")
         setSameData()
-        Countly.sharedInstance().recordEvent("D");
+        Countly.sharedInstance().recordEvent("D")
         setSameData()
-        Countly.sharedInstance().recordEvent("E");
+        Countly.sharedInstance().recordEvent("E")
         XCTAssertEqual(2, CountlyPersistency.sharedInstance().remainingRequestCount()) // consents, location
     }
-    
+
     func test_207_CNR_M() {
         let config = createBaseConfig()
-        config.requiresConsent = false;
-        config.manualSessionHandling = true;
-        Countly.sharedInstance().start(with: config);
+        config.requiresConsent = false
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
         Countly.sharedInstance().beginSession()
-        
-        Countly.sharedInstance().recordEvent("A");
-        Countly.sharedInstance().recordEvent("B");
-        
+
+        Countly.sharedInstance().recordEvent("A")
+        Countly.sharedInstance().recordEvent("B")
+
         setSameData()
         Countly.sharedInstance().endSession()
-        
-        Countly.sharedInstance().recordEvent("C");
+
+        Countly.sharedInstance().recordEvent("C")
         setUserData()
         Countly.sharedInstance().endSession()
-        
+
         Countly.sharedInstance().changeDeviceID(withMerge: "merge_id")
         setSameData()
         Countly.sharedInstance().changeDeviceIDWithoutMerge("non_merge_id")
         setSameData()
-        Countly.sharedInstance().recordEvent("D");
-        
-        
+        Countly.sharedInstance().recordEvent("D")
+
         XCTAssertEqual(9, CountlyPersistency.sharedInstance().remainingRequestCount())
-        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String] else {
+        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String]
+            else {
             fatalError("Failed to get queuedRequests from CountlyPersistency")
         }
         XCTAssertTrue(queuedRequests[0].contains("begin_session=1"), "Begin session failed.")
-        validateEvents(request: queuedRequests[1], keysToCheck: ["A","B"])
+        validateEvents(request: queuedRequests[1], keysToCheck: ["A", "B"])
         validateCustomUserDetails(request: queuedRequests[2], propertiesToCheck: ["a12345": 4])
         XCTAssertTrue(queuedRequests[3].contains("end_session=1"), "End session failed.")
         validateEvents(request: queuedRequests[4], keysToCheck: ["C"])
@@ -209,50 +211,52 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         validateCustomUserDetails(request: queuedRequests[7], propertiesToCheck: ["a12345": 4])
         XCTAssertTrue(queuedRequests[8].contains("device_id=non_merge_id"), "Non Merge device id failed")
         validateCustomUserDetails(request: queuedRequests[8], propertiesToCheck: ["a12345": 4])
-        
-        guard let recordedEvents =  CountlyPersistency.sharedInstance().value(forKey: "recordedEvents") as? [CountlyEvent] else {
+
+        guard let recordedEvents =  CountlyPersistency.sharedInstance()
+            .value(forKey: "recordedEvents") as? [CountlyEvent] else {
             fatalError("Failed to get recordedEvents from CountlyPersistency")
         }
         XCTAssertEqual(1, recordedEvents.count)
-        
+
         XCTAssertEqual("D", recordedEvents[0].key, "Recorded event should be with key 'D'")
     }
-    
+
     func test_208_CR_CG_M() {
         let config = createBaseConfig()
-        config.requiresConsent = true;
-        config.enableAllConsents = true;
-        config.manualSessionHandling = true;
-        Countly.sharedInstance().start(with: config);
+        config.requiresConsent = true
+        config.enableAllConsents = true
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
         Countly.sharedInstance().beginSession()
-        
-        Countly.sharedInstance().recordEvent("A");
-        Countly.sharedInstance().recordEvent("B");
-        
+
+        Countly.sharedInstance().recordEvent("A")
+        Countly.sharedInstance().recordEvent("B")
+
         setSameData()
         Countly.sharedInstance().endSession()
-        
-        Countly.sharedInstance().recordEvent("C");
+
+        Countly.sharedInstance().recordEvent("C")
         setUserData()
         Countly.sharedInstance().endSession()
-        
+
         Countly.sharedInstance().changeDeviceID(withMerge: "merge_id")
         setSameData()
         Countly.sharedInstance().changeDeviceIDWithoutMerge("non_merge_id")
-        
-        // Give all consent again here, else features will not work because device id without merge change has cancelled all consents
+
+        // Give all consent again here, else features will not work because device id without merge change has cancelled
+        // all consents
         setSameData()
-        Countly.sharedInstance().recordEvent("D");
-        
-        
+        Countly.sharedInstance().recordEvent("D")
+
         XCTAssertEqual(10, CountlyPersistency.sharedInstance().remainingRequestCount())
-        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String] else {
+        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String]
+            else {
             fatalError("Failed to get queuedRequests from CountlyPersistency")
         }
         XCTAssertTrue(queuedRequests[0].contains("consent="), "Set all consets failed.")
         XCTAssertTrue(queuedRequests[1].contains("begin_session=1"), "Begin session failed.")
-        
-        validateEvents(request: queuedRequests[2], keysToCheck: ["A","B"])
+
+        validateEvents(request: queuedRequests[2], keysToCheck: ["A", "B"])
         validateCustomUserDetails(request: queuedRequests[3], propertiesToCheck: ["a12345": 4])
         XCTAssertTrue(queuedRequests[4].contains("end_session=1"), "End session failed.")
         validateEvents(request: queuedRequests[5], keysToCheck: ["C"])
@@ -260,90 +264,94 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertTrue(queuedRequests[7].contains("device_id=merge_id"), "Merge device id failed")
         validateCustomUserDetails(request: queuedRequests[8], propertiesToCheck: ["a12345": 4])
         XCTAssertTrue(queuedRequests[9].contains("location="), "Empty location should send in this case.")
-        
+
 //        XCTAssertTrue(queuedRequests[9].contains("device_id=non_merge_id"), "Non Merge device id failed")
 //        validateCustomUserDetails(request: queuedRequests[9], propertiesToCheck: ["a12345": 4])
     }
-    
+
     func test_209_CR_CNG_M() {
         let config = createBaseConfig()
-        config.requiresConsent = true;
-        config.manualSessionHandling = true;
-        Countly.sharedInstance().start(with: config);
+        config.requiresConsent = true
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
         Countly.sharedInstance().beginSession()
-        
-        Countly.sharedInstance().recordEvent("A");
-        Countly.sharedInstance().recordEvent("B");
-        
+
+        Countly.sharedInstance().recordEvent("A")
+        Countly.sharedInstance().recordEvent("B")
+
         setSameData()
         Countly.sharedInstance().endSession()
-        
-        Countly.sharedInstance().recordEvent("C");
+
+        Countly.sharedInstance().recordEvent("C")
         setUserData()
         Countly.sharedInstance().endSession()
-        
+
         Countly.sharedInstance().changeDeviceID(withMerge: "merge_id")
         setSameData()
         Countly.sharedInstance().changeDeviceIDWithoutMerge("non_merge_id")
         setSameData()
-        Countly.sharedInstance().recordEvent("D");
-        
-        
-        XCTAssertEqual(3, CountlyPersistency.sharedInstance().remainingRequestCount()) // consents, location, device id change
-        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String] else {
+        Countly.sharedInstance().recordEvent("D")
+
+        XCTAssertEqual(3,
+                       CountlyPersistency.sharedInstance().remainingRequestCount()) // consents, location, device id
+                       // change
+        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String]
+            else {
             fatalError("Failed to get queuedRequests from CountlyPersistency")
         }
         XCTAssertTrue(queuedRequests[2].contains("device_id=merge_id"), "Merge device id failed")
         XCTAssertTrue(queuedRequests[2].contains("old_device_id="), "Merge device id failed")
     }
-    
+
     // Test case for Consent Not Required with Manual Sessions enabled
     func test_210_CNR_M() {
         let config = createBaseConfig()
-        config.requiresConsent = false;
+        config.requiresConsent = false
         config.manualSessionHandling = true
-        config.updateSessionPeriod = 5.0;
-        Countly.sharedInstance().start(with: config);
+        config.updateSessionPeriod = 5.0
+        Countly.sharedInstance().start(with: config)
         setUserData()
-        
+
         // Create an expectation for the timer
         let expectation = self.expectation(description: "Wait for timer")
-        
+
         // Schedule a block to fulfill the expectation after 6 seconds
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
             expectation.fulfill()
         }
-        
+
         // Wait for the expectation to be fulfilled, with a timeout
         waitForExpectations(timeout: 10, handler: nil)
-        
+
         // After waiting, perform the assertions
-        
+
         XCTAssertEqual(1, CountlyPersistency.sharedInstance().remainingRequestCount())
-        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String] else {
+        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String]
+            else {
             fatalError("Failed to get queuedRequests from CountlyPersistency")
         }
-        
+
         validateCustomUserDetails(request: queuedRequests[0], propertiesToCheck: getUserDataMap())
     }
-    
+
     func test_eventSaveScenario_sessionCallsTriggersSave_M() {
         let config = createBaseConfig()
-        config.manualSessionHandling = true;
-        config.enableOrientationTracking = false;
-        Countly.sharedInstance().start(with: config);
-        
-        Countly.user().set("beforeBeginSession", value: "1");
+        config.manualSessionHandling = true
+        config.enableOrientationTracking = false
+        Countly.sharedInstance().start(with: config)
+
+        Countly.user().set("beforeBeginSession", value: "1")
         Countly.sharedInstance().beginSession()
-        
-        Countly.user().set("beforeUpdateSession", value: "1");
+
+        Countly.user().set("beforeUpdateSession", value: "1")
         Countly.sharedInstance().updateSession()
-        
-        Countly.user().set("beforeEndSession", value: "1");
+
+        Countly.user().set("beforeEndSession", value: "1")
         Countly.sharedInstance().endSession()
-        
+
         XCTAssertEqual(6, CountlyPersistency.sharedInstance().remainingRequestCount())
-        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String] else {
+        guard let queuedRequests =  CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? [String]
+            else {
             fatalError("Failed to get queuedRequests from CountlyPersistency")
         }
         validateCustomUserDetails(request: queuedRequests[0], propertiesToCheck: ["beforeBeginSession": "1"])
@@ -353,12 +361,12 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         validateCustomUserDetails(request: queuedRequests[4], propertiesToCheck: ["beforeEndSession": "1"])
         XCTAssertTrue(queuedRequests[5].contains("end_session=1"), "End session failed.")
     }
-    
+
     func validateEvents(request: String, keysToCheck: [String]) {
         let parsedRequest = TestUtils.parseQueryString(request)
-        let events = parsedRequest["events"];
-        XCTAssertNotNil(events, "events are nil");
-        if((events) != nil) {
+        let events = parsedRequest["events"]
+        XCTAssertNotNil(events, "events are nil")
+        if (events) != nil {
             guard let eventsString = events as? String,
                   let jsonData = eventsString.data(using: .utf8) else {
                 XCTFail("Failed to convert events JSON string to Data")
@@ -368,10 +376,10 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
                 // Decode JSON data into an array of CountlyEventStruct
                 let countlyEvents = try JSONDecoder().decode([CountlyEventStruct].self, from: jsonData)
                 let eventKeysSet = Set(countlyEvents.map { $0.key })
-                
+
                 XCTAssertNotEqual(0, countlyEvents.count, "No events found")
                 XCTAssertEqual(keysToCheck.count, eventKeysSet.count, "Events count is not matched")
-                
+
                 for key in keysToCheck {
                     XCTAssertTrue(eventKeysSet.contains(key), "Event with key \(key) does not exist in countlyEvents")
                 }
@@ -395,13 +403,12 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
             }
         }
     }
-    
-    
+
     func validateCustomUserDetails(request: String, propertiesToCheck: [String: Any]) {
         let parsedRequest = TestUtils.parseQueryString(request)
-        let userDetails = parsedRequest["user_details"];
-        XCTAssertNotNil(userDetails, "user details are nil");
-        if((userDetails) != nil) {
+        let userDetails = parsedRequest["user_details"]
+        XCTAssertNotNil(userDetails, "user details are nil")
+        if (userDetails) != nil {
             guard let customUserDetails = (userDetails as? [String: Any])?["custom"] else {
                 XCTFail("Failed to get custom user details")
                 return
@@ -409,23 +416,25 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
             do {
                 // Decode JSON data into an array of CountlyEventStruct
                 let custom = customUserDetails as! [String: Any]
-                
+
                 XCTAssertNotEqual(0, custom.count, "No custom properties found")
                 XCTAssertEqual(propertiesToCheck.count, custom.count, "Custom propeties count is not matched")
                 for (key, value) in propertiesToCheck {
                     let customValue = custom[key]
                     XCTAssertNotNil(customValue, "Key \(key) not found in custom properties")
-                    
+
                     // Check if both values are dictionaries
                     if let customDict = customValue as? [String: Any], let checkDict = value as? [String: Any] {
                         // Check if the dictionaries are equal
-                        XCTAssertTrue(TestUtils.compareDictionaries(customDict, checkDict),"Value for key \(key) does not match. Expected: \(checkDict), Found: \(customDict)")
-                        
+                        XCTAssertTrue(TestUtils.compareDictionaries(customDict, checkDict),
+                                      "Value for key \(key) does not match. Expected: \(checkDict), Found: " +
+                                      "\(customDict)")
+
                     } else { // Convert to string for comparison
-                        XCTAssertNotEqual("\(customValue)", "\(value)","Value for key \(key) does not match. Expected: \(value), Found: \(customValue)")
+                        XCTAssertEqual("\(value)", "\(customValue ?? "nil")", "Value for key \(key) does not match")
                     }
                 }
-                
+
             } catch {
                 if let decodingError = error as? DecodingError {
                     switch decodingError {
@@ -446,7 +455,7 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
             }
         }
     }
-    
+
     func validateUserDetails(request: String) {
         let parsedRequest = TestUtils.parseQueryString(request)
         guard let userDetailsMap = parsedRequest["user_details"] as? [String: Any] else {
@@ -462,21 +471,24 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
             XCTAssertNotNil(userDetailsMap["phone"], "phone should not be nil")
             XCTAssertNotNil(userDetailsMap["picture"], "picture should not be nil")
             XCTAssertNotNil(userDetailsMap["username"], "username should not be nil")
-            
-            XCTAssertEqual(1970, userDetailsMap["byear"] as! Int, "byear should be 1970")
-            
-            XCTAssertEqual("john@doe.com", userDetailsMap["email"] as! String, "email should be john@doe.com")
-            XCTAssertEqual("M", userDetailsMap["gender"] as! String, "gender should be Male")
-            XCTAssertEqual("John Doe", userDetailsMap["name"] as! String, "name should be John Doe")
-            XCTAssertEqual("United Nations", userDetailsMap["organization"] as! String, "organization should be United Nations")
-            XCTAssertEqual("+0123456789", userDetailsMap["phone"] as! String, "phone should be +0123456789")
-            XCTAssertEqual("https://s12.postimg.org/qji0724gd/988a10da33b57631caa7ee8e2b5a9036.jpg", userDetailsMap["picture"] as! String, "picture should be https://s12.postimg.org/qji0724gd/988a10da33b57631caa7ee8e2b5a9036.jpg")
-            XCTAssertEqual("johndoe", userDetailsMap["username"] as! String, "username should be johndoe")
+
+            XCTAssertEqual(1970, userDetailsMap["byear"] as? Int, "byear should be 1970")
+
+            XCTAssertEqual("john@doe.com", userDetailsMap["email"] as? String, "email should be john@doe.com")
+            XCTAssertEqual("M", userDetailsMap["gender"] as? String, "gender should be Male")
+            XCTAssertEqual("John Doe", userDetailsMap["name"] as? String, "name should be John Doe")
+            XCTAssertEqual("United Nations", userDetailsMap["organization"] as? String,
+                           "organization should be United Nations")
+            XCTAssertEqual("+0123456789", userDetailsMap["phone"] as? String, "phone should be +0123456789")
+            XCTAssertEqual("https://s12.postimg.org/qji0724gd/988a10da33b57631caa7ee8e2b5a9036.jpg",
+                           userDetailsMap["picture"] as? String,
+                           "picture should be https://s12.postimg.org/qji0724gd/988a10da33b57631caa7ee8e2b5a9036.jpg")
+            XCTAssertEqual("johndoe", userDetailsMap["username"] as? String, "username should be johndoe")
         }
     }
-    
+
     func sendUserProperty() {
-        //default properties
+        // default properties
         Countly.user().name = "John Doe" as CountlyUserDetailsNullableString
         Countly.user().username = "johndoe" as CountlyUserDetailsNullableString
         Countly.user().email = "john@doe.com" as CountlyUserDetailsNullableString
@@ -484,28 +496,30 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         Countly.user().organization = "United Nations" as CountlyUserDetailsNullableString
         Countly.user().gender = "M" as CountlyUserDetailsNullableString
         Countly.user().phone = "+0123456789" as CountlyUserDetailsNullableString
-        
-        //profile photo
-        Countly.user().pictureURL = "https://s12.postimg.org/qji0724gd/988a10da33b57631caa7ee8e2b5a9036.jpg" as CountlyUserDetailsNullableString
-        //or local image on the device
+
+        // profile photo
+        Countly.user()
+            .pictureURL =
+            "https://s12.postimg.org/qji0724gd/988a10da33b57631caa7ee8e2b5a9036.jpg" as CountlyUserDetailsNullableString
+        // or local image on the device
         Countly.user().pictureLocalPath = "" as any CountlyUserDetailsNullableString
         Countly.user().save()
     }
-    
+
     func setUserData() {
-        Countly.user().set("a12345", value: "My Property");
-        Countly.user().increment("b12345");
-        Countly.user().increment(by: "c12345", value: 10);
-        Countly.user().multiply("d12345", value: 20);
-        Countly.user().max("e12345", value: 100);
-        Countly.user().min("f12345", value: 50);
-        Countly.user().setOnce("g12345", value: "200");
-        Countly.user().pushUnique("h12345", value: "morning");
-        Countly.user().push("i12345", value: "morning");
-        Countly.user().pull("j12345", value: "morning");
+        Countly.user().set("a12345", value: "My Property")
+        Countly.user().increment("b12345")
+        Countly.user().increment(by: "c12345", value: 10)
+        Countly.user().multiply("d12345", value: 20)
+        Countly.user().max("e12345", value: 100)
+        Countly.user().min("f12345", value: 50)
+        Countly.user().setOnce("g12345", value: "200")
+        Countly.user().pushUnique("h12345", value: "morning")
+        Countly.user().push("i12345", value: "morning")
+        Countly.user().pull("j12345", value: "morning")
     }
-    
-    func getUserDataMap()-> [String: Any]{
+
+    func getUserDataMap() -> [String: Any] {
         // Single-call $push/$pull/$addToSet serialize as the bare value;
         // accumulation across multiple calls upgrades to array.
         let userProperties = ["a12345": "My Property",
@@ -517,15 +531,15 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
                               "g12345": ["$setOnce": 200],
                               "h12345": ["$addToSet": "morning"],
                               "i12345": ["$push": "morning"],
-                              "j12345": ["$pull": "morning"] ]as [String : Any]
-        return userProperties;
+                              "j12345": ["$pull": "morning"] ]as [String: Any]
+        return userProperties
     }
-    
+
     func setSameData() {
-        Countly.user().set("a12345", value: "1");
-        Countly.user().set("a12345", value: "2");
-        Countly.user().set("a12345", value: "3");
-        Countly.user().set("a12345", value: "4");
+        Countly.user().set("a12345", value: "1")
+        Countly.user().set("a12345", value: "2")
+        Countly.user().set("a12345", value: "3")
+        Countly.user().set("a12345", value: "4")
     }
 
     // MARK: - New API tests (Android `ModuleUserProfileTests` parity)
@@ -555,10 +569,10 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         Countly.user().setProperties(userProperties)
         Countly.user().save()
 
-        guard let rq = TestUtils.getCurrentRQ() else {
+        guard let requestQueue = TestUtils.getCurrentRQ() else {
             XCTFail("RQ is nil"); return
         }
-        guard let userDetailsRequest = rq.first(where: { $0.contains("user_details=") }) else {
+        guard let userDetailsRequest = requestQueue.first(where: { $0.contains("user_details=") }) else {
             XCTFail("No user_details request in RQ"); return
         }
 
@@ -647,8 +661,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         Countly.user().pushUnique("key_set", value: "test2")
         Countly.user().save()
 
-        guard let rq = TestUtils.getCurrentRQ(),
-              let request = rq.first(where: { $0.contains("user_details=") }) else {
+        guard let requestQueue = TestUtils.getCurrentRQ(),
+              let request = requestQueue.first(where: { $0.contains("user_details=") }) else {
             XCTFail("No user_details request"); return
         }
 
@@ -682,8 +696,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         Countly.user().setProperty("key_prop", value: "value_prop")
         Countly.user().save()
 
-        guard let rq = TestUtils.getCurrentRQ(),
-              let request = rq.first(where: { $0.contains("user_details=") }) else {
+        guard let requestQueue = TestUtils.getCurrentRQ(),
+              let request = requestQueue.first(where: { $0.contains("user_details=") }) else {
             XCTFail("No user_details request"); return
         }
 
@@ -717,8 +731,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         Countly.user().setProperty("hair_skin_tone", value: "yellow")
         Countly.user().save()
 
-        guard let rq = TestUtils.getCurrentRQ(),
-              let request = rq.first(where: { $0.contains("user_details=") }) else {
+        guard let requestQueue = TestUtils.getCurrentRQ(),
+              let request = requestQueue.first(where: { $0.contains("user_details=") }) else {
             XCTFail("No user_details request"); return
         }
 
@@ -728,7 +742,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
             XCTFail("custom missing"); return
         }
         XCTAssertEqual("black", custom["hair_color"] as? String,
-                       "hair_color_id (truncated to hair_color), then hair_color_tone (also truncated to hair_color), then hair_color literal — last write wins")
+                       "hair_color_id (truncated to hair_color), then hair_color_tone (also truncated to " +
+                       "hair_color), then hair_color literal — last write wins")
         XCTAssertEqual("yellow", custom["hair_skin_"] as? String,
                        "hair_skin_tone truncated to hair_skin_")
     }
@@ -748,8 +763,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         Countly.user().push("key_push_rock", value: "test3")
         Countly.user().save()
 
-        guard let rq = TestUtils.getCurrentRQ(),
-              let request = rq.first(where: { $0.contains("user_details=") }) else {
+        guard let requestQueue = TestUtils.getCurrentRQ(),
+              let request = requestQueue.first(where: { $0.contains("user_details=") }) else {
             XCTFail("No user_details request"); return
         }
 
@@ -781,8 +796,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         Countly.user().setProperty("picture", value: longURL)
         Countly.user().save()
 
-        guard let rq = TestUtils.getCurrentRQ(),
-              let request = rq.first(where: { $0.contains("user_details=") }) else {
+        guard let requestQueue = TestUtils.getCurrentRQ(),
+              let request = requestQueue.first(where: { $0.contains("user_details=") }) else {
             XCTFail("No user_details request"); return
         }
 
@@ -794,8 +809,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual(4096, pic?.count, "picture should be truncated to 4096, not maxValueSize=2")
     }
 
-    /// An emoji counts as two characters, so a length limit can fall inside one. The emoji is left out then, because half of it
-    /// can not be sent, and neither could the other properties.
+    /// An emoji counts as two characters, so a length limit can fall inside one. The emoji is left out then, because
+    /// half of it can not be sent, and neither could the other properties.
     func test_internalLimit_leavesOutAnEmojiAcrossTheLimit() {
         let config = createBaseConfig()
         config.requiresConsent = false
@@ -809,8 +824,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         Countly.user().push("tags😀s", value: "blue😀!")
         Countly.user().save()
 
-        guard let rq = TestUtils.getCurrentRQ(),
-              let request = rq.first(where: { $0.contains("user_details=") }) else {
+        guard let requestQueue = TestUtils.getCurrentRQ(),
+              let request = requestQueue.first(where: { $0.contains("user_details=") }) else {
             XCTFail("No user_details request"); return
         }
 
@@ -854,10 +869,10 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         Countly.user().setProperty("name", value: "")
         Countly.user().save()
 
-        guard let rq = TestUtils.getCurrentRQ() else {
+        guard let requestQueue = TestUtils.getCurrentRQ() else {
             XCTFail("RQ is nil"); return
         }
-        let userDetailsRequests = rq.filter { $0.contains("user_details=") }
+        let userDetailsRequests = requestQueue.filter { $0.contains("user_details=") }
         XCTAssertGreaterThanOrEqual(userDetailsRequests.count, 2)
 
         let lastClearRequest = userDetailsRequests.last!
@@ -895,14 +910,14 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         Countly.user().save()
         XCTAssertEqual(2, TestUtils.getCurrentRQ()?.count ?? -1)
 
-        guard let rq = TestUtils.getCurrentRQ(), rq.count == 2 else {
+        guard let requestQueue = TestUtils.getCurrentRQ(), requestQueue.count == 2 else {
             XCTFail("Expected exactly 2 requests, got: \(TestUtils.getCurrentRQ() ?? [])"); return
         }
-        validateEvents(request: rq[0], keysToCheck: ["pendingEvent"])
+        validateEvents(request: requestQueue[0], keysToCheck: ["pendingEvent"])
 
-        let parsed = TestUtils.parseQueryString(rq[1])
+        let parsed = TestUtils.parseQueryString(requestQueue[1])
         guard let userDetails = parsed["user_details"] as? [String: Any] else {
-            XCTFail("user_details missing in request: \(rq[1])"); return
+            XCTFail("user_details missing in request: \(requestQueue[1])"); return
         }
         XCTAssertTrue(userDetails["byear"] is NSNull,
                       "Negative byear should serialize as null. Got: \(String(describing: userDetails["byear"]))")
@@ -921,10 +936,10 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
 
         // No request should fire because pictureLocalPath got nilled out and
         // no other user-detail change happened.
-        guard let rq = TestUtils.getCurrentRQ() else {
+        guard let requestQueue = TestUtils.getCurrentRQ() else {
             XCTFail("RQ is nil"); return
         }
-        let userDetailsRequests = rq.filter { $0.contains("user_details=") }
+        let userDetailsRequests = requestQueue.filter { $0.contains("user_details=") }
         XCTAssertEqual(0, userDetailsRequests.count,
                        "Non-existent picturePath should not produce a user_details request")
     }
@@ -987,13 +1002,13 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
 
         // Strict order: events always precede the user_details request that
         // carries the property state they were recorded under.
-        guard let rq = TestUtils.getCurrentRQ(), rq.count == 4 else {
+        guard let requestQueue = TestUtils.getCurrentRQ(), requestQueue.count == 4 else {
             XCTFail("Expected exactly 4 requests, got: \(TestUtils.getCurrentRQ() ?? [])"); return
         }
-        validateEvents(request: rq[0], keysToCheck: ["eventA", "eventB"])
-        assertOnlyCustomProperty(rq[1], key: "level", expected: 42)
-        validateEvents(request: rq[2], keysToCheck: ["eventC"])
-        assertOnlyCustomProperty(rq[3], key: "level", expected: 43)
+        validateEvents(request: requestQueue[0], keysToCheck: ["eventA", "eventB"])
+        assertOnlyCustomProperty(requestQueue[1], key: "level", expected: 42)
+        validateEvents(request: requestQueue[2], keysToCheck: ["eventC"])
+        assertOnlyCustomProperty(requestQueue[3], key: "level", expected: 43)
     }
 
     /// Gap D parity: `providedUserProperties` from CountlyConfig is applied
@@ -1038,14 +1053,14 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual(1, TestUtils.getCurrentEQ()?.count ?? -1)
         XCTAssertEqual(3, TestUtils.getCurrentRQ()?.count ?? -1)
 
-        guard let rq = TestUtils.getCurrentRQ(), rq.count == 3 else {
+        guard let requestQueue = TestUtils.getCurrentRQ(), requestQueue.count == 3 else {
             XCTFail("Expected exactly 3 requests, got: \(TestUtils.getCurrentRQ() ?? [])"); return
         }
 
         // Request 0: init save — named field at top level, custom key nested.
-        let parsed = TestUtils.parseQueryString(rq[0])
+        let parsed = TestUtils.parseQueryString(requestQueue[0])
         guard let userDetails = parsed["user_details"] as? [String: Any] else {
-            XCTFail("user_details missing in init request: \(rq[0])"); return
+            XCTFail("user_details missing in init request: \(requestQueue[0])"); return
         }
         XCTAssertEqual("init@example.com", userDetails["email"] as? String)
         guard let custom = userDetails["custom"] as? [String: Any] else {
@@ -1055,10 +1070,10 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual("blue", custom["favorite_color"] as? String)
 
         // Request 1: the event recorded under favorite_color=blue.
-        validateEvents(request: rq[1], keysToCheck: ["postInitEvent"])
+        validateEvents(request: requestQueue[1], keysToCheck: ["postInitEvent"])
 
         // Request 2: the overwritten property value.
-        assertOnlyCustomProperty(rq[2], key: "favorite_color", expected: "red")
+        assertOnlyCustomProperty(requestQueue[2], key: "favorite_color", expected: "red")
 
         // The second event is still pending in the EQ.
         XCTAssertEqual("secondEvent", TestUtils.getCurrentEQ()?.first?.key)
@@ -1112,11 +1127,15 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
 
         let queue = TestUtils.getCurrentRQ() ?? []
         let userDetails = queue.compactMap { TestUtils.parseQueryString($0)["user_details"] as? [String: Any] }
-        XCTAssertTrue(userDetails.contains { $0["picture"] as? String == "" }, "the picture is cleared with the empty string: \(queue)")
+        XCTAssertTrue(userDetails.contains { $0["picture"] as? String == "" },
+                      "the picture is cleared with the empty string: \(queue)")
         XCTAssertFalse(queue.contains { $0.contains("kCountlyLocalPicturePath") }, "no local picture request is queued")
 
-        let legacyRequest = "app_key=key&device_id=id&user_details=" + "{\"kCountlyLocalPicturePath\":null}".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
-        let upload = CountlyConnectionManager.sharedInstance().perform(NSSelectorFromString("pictureUploadDataForQueryString:"), with: legacyRequest)
+        let legacyRequest = "app_key=key&device_id=id&user_details=" + "{\"kCountlyLocalPicturePath\":null}"
+            .addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
+        let upload = CountlyConnectionManager.sharedInstance()
+            .perform(NSSelectorFromString("pictureUploadDataForQueryString:"),
+                     with: legacyRequest)
         XCTAssertNil(upload, "a queued request with a null path builds no picture upload")
     }
     #endif
@@ -1148,7 +1167,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
     }
 
     /// The custom properties of exactly two queued user details requests. Any other count fails the test alone.
-    func twoQueuedCustomProperties(file: StaticString = #filePath, line: UInt = #line) throws -> (first: [String: Any], second: [String: Any]) {
+    func twoQueuedCustomProperties(file: StaticString = #filePath,
+                                   line: UInt = #line) throws -> (first: [String: Any], second: [String: Any]) {
         let custom = queuedCustomProperties()
         XCTAssertEqual(2, custom.count, file: file, line: line)
         return (try XCTUnwrap(custom.first, file: file, line: line), try XCTUnwrap(custom.last, file: file, line: line))
@@ -1203,7 +1223,7 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
             (999_999_999_999_998, 1, [999_999_999_999_999]),
             (-999_999_999_999_998, -1, [-999_999_999_999_999]),
             (999_999_999_999_999, 1, [999_999_999_999_999, 1]),
-            (-999_999_999_999_999, -1, [-999_999_999_999_999, -1]),
+            (-999_999_999_999_999, -1, [-999_999_999_999_999, -1])
         ]
         for item in cases {
             Countly.user().increment(by: "k", value: NSNumber(value: item.first))
@@ -1211,7 +1231,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
             Countly.user().save()
         }
 
-        XCTAssertEqual(cases.flatMap { $0.sent }, queuedCustomProperties().map { modifierValue($0, "k", "$inc") as? Int64 })
+        XCTAssertEqual(cases.flatMap { $0.sent },
+                       queuedCustomProperties().map { modifierValue($0, "k", "$inc") as? Int64 })
     }
 
     /// A product past the number limit, past the range of a whole number or past that of a fraction is not combined.
@@ -1219,7 +1240,7 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         startForCombining()
         let cases: [(first: NSNumber, second: NSNumber)] = [
             (100_000_000, -100_000_000), (NSNumber(value: Int64.max), 2), (1e200, 1e200),
-            (NSNumber(value: 999_999_999_999_999 as Int64), 1.5),
+            (NSNumber(value: 999_999_999_999_999 as Int64), 1.5)
         ]
         for item in cases {
             Countly.user().multiply("k", value: item.first)
@@ -1227,9 +1248,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
             Countly.user().save()
         }
 
-        XCTAssertEqual(
-            cases.flatMap { [$0.first.doubleValue, $0.second.doubleValue] },
-            queuedCustomProperties().map { (modifierValue($0, "k", "$mul") as? NSNumber)?.doubleValue })
+        XCTAssertEqual(cases.flatMap { [$0.first.doubleValue, $0.second.doubleValue] },
+                       queuedCustomProperties().map { (modifierValue($0, "k", "$mul") as? NSNumber)?.doubleValue })
     }
 
     /// Multiplications of a key multiply.
@@ -1392,8 +1412,17 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
     func test_combine_setPropertiesStaysInOneRequest() throws {
         startForCombining()
         Countly.user().increment("k")
-        Countly.user().setProperties(["name": "Jane", "k": 5, "alpha": "a", "city": "b", "plan": "c", "tier": "d", "zeta": "e"])
-        XCTAssertEqual(["{\"custom\":{\"k\":{\"$inc\":1}}}"], queuedUserDetailsJSON(), "only the increment is saved by the call")
+        Countly.user().setProperties([
+            "name": "Jane",
+            "k": 5,
+            "alpha": "a",
+            "city": "b",
+            "plan": "c",
+            "tier": "d",
+            "zeta": "e"
+        ])
+        XCTAssertEqual(["{\"custom\":{\"k\":{\"$inc\":1}}}"], queuedUserDetailsJSON(),
+                       "only the increment is saved by the call")
         Countly.user().save()
 
         let (_, second) = try twoQueuedCustomProperties()
@@ -1402,33 +1431,42 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual(true, queuedUserDetailsJSON().last?.contains("\"name\":\"Jane\""))
     }
 
-    /// Without the consent a different change replaces the pending one of its key only, as a save would drop all the others.
-    func test_combine_withoutConsentKeepsTheOtherChanges() {
+    /// The properties of the configuration wait for its consents, which the start gives after them.
+    func test_propertiesOfTheConfiguration_areSentWithItsConsents() {
         let config = createBaseConfig()
         config.requiresConsent = true
+        config.consents = [CLYConsent.userDetails]
         config.manualSessionHandling = true
+        config.providedUserProperties = ["name": "Jane", "plan": "pro"]
         Countly.sharedInstance().start(with: config)
-
-        Countly.user().setProperties(["name": "Jane", "plan": "pro"])
-        Countly.user().increment("k")
-        Countly.user().multiply("k", value: 3)
-        Countly.user().max("m", value: 5)
-        Countly.user().setProperty("m", value: 1)
-        Countly.user().set("p", value: "old")
-        Countly.user().push("p", value: "a")
-        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.userDetails)
-        Countly.user().save()
 
         let custom = queuedCustomProperties()
         XCTAssertEqual(1, custom.count)
         XCTAssertEqual("pro", custom.first?["plan"] as? String)
-        XCTAssertEqual(3, modifierValue(custom.first, "k", "$mul") as? Int)
-        XCTAssertEqual(1, custom.first?["m"] as? Int)
-        XCTAssertEqual("a", modifierValue(custom.first, "p", "$push") as? String)
         XCTAssertEqual(true, queuedUserDetailsJSON().first?.contains("\"name\":\"Jane\""))
     }
 
-    /// The custom dictionary follows the same rule: a pending modifier of one of its keys is saved first, a pending value is replaced.
+    /// Nothing that was set without the consent goes out once it is given, whichever call or property set it.
+    func test_setWithoutConsent_isNotSentOnceTheConsentIsGiven() {
+        let config = createBaseConfig()
+        config.requiresConsent = true
+        config.manualSessionHandling = true
+        config.providedUserProperties = ["given_at_start": "value"]
+        Countly.sharedInstance().start(with: config)
+
+        Countly.user().name = "Jane" as CountlyUserDetailsNullableString
+        Countly.user().setProperties(["email": "jane@example.com", "plan": "pro"])
+        Countly.user().increment("k")
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.userDetails)
+        XCTAssertEqual([], queuedUserDetailsJSON())
+
+        Countly.user().set("late", value: "value")
+        Countly.user().save()
+        XCTAssertEqual(["{\"custom\":{\"late\":\"value\"}}"], queuedUserDetailsJSON())
+    }
+
+    /// The custom dictionary follows the same rule: a pending modifier of one of its keys is saved first, a pending
+    /// value is replaced.
     func test_combine_customDictionaryAfterOtherChanges() throws {
         startForCombining()
         Countly.user().set("v", value: "old")
@@ -1478,10 +1516,17 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual(1, modifierValue(second, "abcdefghi", "$inc") as? Int)
     }
 
-    /// A value that can not be sent is left out alone: a number that is not finite, or an unsupported element of a list.
+    /// A value that can not be sent is left out alone: a number that is not finite, or an unsupported element of a
+    /// list.
     func test_unsupportedValue_keepsTheOtherChanges() {
         startForCombining()
-        Countly.user().setProperties(["name": "Jane", "ratio": Double.nan, "scores": [1, Double.infinity, 3], "dates": [Date()], "none": []])
+        Countly.user().setProperties([
+            "name": "Jane",
+            "ratio": Double.nan,
+            "scores": [1, Double.infinity, 3],
+            "dates": [Date()],
+            "none": []
+        ])
         Countly.user().set("plain", numberValue: NSNumber(value: -Double.infinity))
         Countly.user().increment(by: "sum", value: NSNumber(value: Double.nan))
         Countly.user().max("best", value: NSNumber(value: Double.infinity))
@@ -1491,7 +1536,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
 
         let custom = queuedCustomProperties()
         XCTAssertEqual(1, custom.count)
-        XCTAssertEqual(["best", "list", "none", "scores"], custom.first?.keys.sorted(), "a list without any supported element is left out")
+        XCTAssertEqual(["best", "list", "none", "scores"], custom.first?.keys.sorted(),
+                       "a list without any supported element is left out")
         XCTAssertEqual([1, 3], custom.first?["scores"] as? [Int])
         XCTAssertEqual(5, modifierValue(custom.first, "best", "$max") as? Int)
         XCTAssertEqual(["a", "b"], modifierValue(custom.first, "list", "$push") as? [String])
@@ -1516,6 +1562,3 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual("y", custom.first?["d"] as? String)
     }
 }
-
-
-
