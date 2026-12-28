@@ -377,28 +377,8 @@ static dispatch_once_t onceToken;
     
     if (pictureUploadData)
     {
-        request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:serverInputEndpoint]];
-        NSString *contentType = [@"multipart/form-data; boundary=" stringByAppendingString:kCountlyUploadBoundary];
-        [request addValue:contentType forHTTPHeaderField: @"Content-Type"];
-        
-        NSArray *query = [queryString componentsSeparatedByString:@"&"];
-        NSEnumerator *e = [query objectEnumerator];
-        NSString* kvString;
-        while (kvString = [e nextObject]) {
-            NSArray *kv = [kvString componentsSeparatedByString:@"="];
-            [self addMultipart:pictureUploadData andKey:[kv[0] stringByRemovingPercentEncoding] andValue:[kv[1] stringByRemovingPercentEncoding]];
-        }
-        
-        if (self.secretSalt)
-        {
-            NSString* checksum = [[[queryString stringByRemovingPercentEncoding] stringByAppendingString:self.secretSalt] cly_SHA256];
-            [self addMultipart:pictureUploadData andKey:kCountlyQSKeyChecksum256 andValue:checksum];
-        }
-        
-        NSString* boundaryEnd = [NSString stringWithFormat:@"\r\n--%@--\r\n", kCountlyUploadBoundary];
-        [pictureUploadData appendData:[boundaryEnd cly_dataUTF8]];
-        request.HTTPMethod = @"POST";
-        request.HTTPBody = pictureUploadData;
+        [self addMultipart:pictureUploadData fieldsOfQueryString:queryString];
+        request = [self requestWithMultipart:pictureUploadData endpoint:endPoint];
         CLY_LOG_D(@"%s request will be sent as a multipart POST with picture data, endpoint: [%@], upload data size: [%lu] bytes", __FUNCTION__, endPoint, (unsigned long)pictureUploadData.length);
     }
     else if (queryString.length > kCountlyGETRequestMaxLength || self.alwaysUsePOST)
@@ -1063,6 +1043,37 @@ static dispatch_once_t onceToken;
     [self proceedOnQueue];
 }
 
+- (BOOL)sendFile:(NSData *)file field:(NSString *)field fileName:(NSString *)fileName contentType:(NSString *)contentType fields:(NSArray<NSURLQueryItem *> *)fields endpoint:(NSString *)endpoint deviceID:(NSString *)deviceID deviceIDType:(NSUInteger)deviceIDType completion:(void (^)(NSInteger status, NSData *answer))completion
+{
+    if (!self.host.length || !self.appKey.length || !CountlyServerConfig.sharedInstance.networkingEnabled || CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
+    {
+        CLY_LOG_D(@"%s nothing is sent now, reason: SDK networking is disabled from server config, the device ID is the temporary device ID or the SDK is halting, endpoint: [%@]", __FUNCTION__, endpoint);
+        return NO;
+    }
+
+    NSMutableString* queryString = [self baseParametersForDeviceID:deviceID deviceIDType:deviceIDType].mutableCopy;
+    [queryString appendFormat:@"&%@=%@&%@=%lu", kCountlyAppVersionKey, CountlyDeviceInfo.appVersion.cly_URLEscaped, kCountlyQSKeyRemainingRequest, (unsigned long)[CountlyPersistency.sharedInstance remainingRequestCount]];
+    for (NSURLQueryItem* item in fields)
+        [queryString appendFormat:@"&%@=%@", item.name, item.value.cly_URLEscaped ?: @""];
+
+    NSMutableData* uploadData = NSMutableData.new;
+    [self addMultipart:uploadData fieldsOfQueryString:queryString];
+    [self addMultipart:uploadData file:file field:field fileName:fileName contentType:contentType];
+    NSURLRequest* request = [self requestWithMultipart:uploadData endpoint:endpoint];
+    CLY_LOG_D(@"%s sending a file, endpoint: [%@], upload data size: [%lu] bytes", __FUNCTION__, endpoint, (unsigned long)uploadData.length);
+
+    NSURLSessionTask* task = [CountlyCommon.sharedInstance immediateDataTaskWithRequest:request completionHandler:^(NSData* data, NSURLResponse* response, NSError* error)
+    {
+        NSInteger status = !error && [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
+        CLY_LOG_D(@"[CountlyConnectionManager] sendFile completion, endpoint: [%@], status code: [%ld], response size: [%lu] bytes", endpoint, (long)status, (unsigned long)data.length);
+        completion(status, status ? data : nil);
+    }];
+    // IMMEDIATE REQUEST to find them better in search
+    [task resume];
+
+    return YES;
+}
+
 - (void)sendDirectAttributionWithCampaignID:(NSString *)campaignID andCampaignUserID:(NSString *)campaignUserID
 {
     NSMutableString* queryString = [self queryEssentials].mutableCopy;
@@ -1197,10 +1208,11 @@ static dispatch_once_t onceToken;
     return [self queryEssentialsForDeviceID:CountlyDeviceInfo.sharedInstance.deviceID deviceIDType:CountlyDeviceInfo.sharedInstance.deviceIDTypeValue];
 }
 
-/// The parameters every request carries, built for the given device ID and its type value.
-- (NSString *)queryEssentialsForDeviceID:(NSString *)deviceID deviceIDType:(NSUInteger)deviceIDType
+/// The parameters every request carries, built for the given device ID and its type value, also for a request that is no part of
+/// what is recorded now.
+- (NSString *)baseParametersForDeviceID:(NSString *)deviceID deviceIDType:(NSUInteger)deviceIDType
 {
-    NSString* essentials = [NSString stringWithFormat:@"%@=%@&%@=%@&%@=%d&%@=%lld&%@=%d&%@=%d&%@=%d&%@=%@&%@=%@",
+    return [NSString stringWithFormat:@"%@=%@&%@=%@&%@=%d&%@=%lld&%@=%d&%@=%d&%@=%d&%@=%@&%@=%@",
         kCountlyQSKeyAppKey, self.appKey.cly_URLEscaped,
         kCountlyQSKeyDeviceID, deviceID.cly_URLEscaped,
         kCountlyQSKeyDeviceIDType, (int)deviceIDType,
@@ -1210,6 +1222,12 @@ static dispatch_once_t onceToken;
         kCountlyQSKeyTimeZone, (int)CountlyCommon.sharedInstance.timeZone,
         kCountlyQSKeySDKVersion, CountlyCommon.sharedInstance.SDKVersion,
         kCountlyQSKeySDKName, CountlyCommon.sharedInstance.SDKName];
+}
+
+/// The parameters of a request that is made now, built for the given device ID and its type value.
+- (NSString *)queryEssentialsForDeviceID:(NSString *)deviceID deviceIDType:(NSUInteger)deviceIDType
+{
+    NSString* essentials = [self baseParametersForDeviceID:deviceID deviceIDType:deviceIDType];
 
     // while the screen is recorded, a request names the recording stream it was made in
     NSString* recordingStreamID = self.recordingStreamID;
@@ -1326,23 +1344,62 @@ static dispatch_once_t onceToken;
     if (fileExtIndex == 2)
         fileExtIndex = 3;
 
-    NSString* boundaryStart = [NSString stringWithFormat:@"--%@\r\n", kCountlyUploadBoundary];
-    NSString* contentDisposition = [NSString stringWithFormat:@"Content-Disposition: form-data; name=\"pictureFile\"; filename=\"%@\"\r\n", localPicturePath.lastPathComponent];
-    NSString* contentType = [NSString stringWithFormat:@"Content-Type: image/%@\r\n\r\n", allowedFileTypes[fileExtIndex]];
-
     NSMutableData* uploadData = NSMutableData.new;
-    [uploadData appendData:[boundaryStart cly_dataUTF8]];
-    [uploadData appendData:[contentDisposition cly_dataUTF8]];
-    [uploadData appendData:[contentType cly_dataUTF8]];
-    [uploadData appendData:imageData];
+    [self addMultipart:uploadData file:imageData field:@"pictureFile" fileName:localPicturePath.lastPathComponent contentType:[@"image/" stringByAppendingString:allowedFileTypes[fileExtIndex]]];
     return uploadData;
 #endif
     return nil;
 }
 
+/// The line that starts a field of a form. Before the first field there is nothing to end.
+- (NSString *)boundaryStartAfterMultipart:(NSData *)uploadData
+{
+    return [NSString stringWithFormat:@"%@--%@\r\n", uploadData.length ? @"\r\n" : @"", kCountlyUploadBoundary];
+}
+
+/// Adds a file to a form.
+- (void)addMultipart:(NSMutableData *)uploadData file:(NSData *)file field:(NSString *)field fileName:(NSString *)fileName contentType:(NSString *)contentType
+{
+    NSString* boundaryStart = [self boundaryStartAfterMultipart:uploadData];
+    NSString* contentHeaders = [NSString stringWithFormat:@"Content-Disposition: form-data; name=\"%@\"; filename=\"%@\"\r\nContent-Type: %@\r\n\r\n", field, fileName, contentType];
+
+    [uploadData appendData:[boundaryStart cly_dataUTF8]];
+    [uploadData appendData:[contentHeaders cly_dataUTF8]];
+    [uploadData appendData:file];
+}
+
+/// Adds the parameters of a query string to a form, each as a field, and their checksum when there is a salt.
+- (void)addMultipart:(NSMutableData *)uploadData fieldsOfQueryString:(NSString *)queryString
+{
+    for (NSString* kvString in [queryString componentsSeparatedByString:@"&"])
+    {
+        NSArray* kv = [kvString componentsSeparatedByString:@"="];
+        [self addMultipart:uploadData andKey:[kv[0] stringByRemovingPercentEncoding] andValue:[kv[1] stringByRemovingPercentEncoding]];
+    }
+
+    if (self.secretSalt)
+    {
+        NSString* checksum = [[[queryString stringByRemovingPercentEncoding] stringByAppendingString:self.secretSalt] cly_SHA256];
+        [self addMultipart:uploadData andKey:kCountlyQSKeyChecksum256 andValue:checksum];
+    }
+}
+
+/// Ends a form, and makes the request that sends it.
+- (NSMutableURLRequest *)requestWithMultipart:(NSMutableData *)uploadData endpoint:(NSString *)endpoint
+{
+    NSString* boundaryEnd = [NSString stringWithFormat:@"\r\n--%@--\r\n", kCountlyUploadBoundary];
+    [uploadData appendData:[boundaryEnd cly_dataUTF8]];
+
+    NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:[self.host stringByAppendingString:endpoint]]];
+    [request addValue:[@"multipart/form-data; boundary=" stringByAppendingString:kCountlyUploadBoundary] forHTTPHeaderField:@"Content-Type"];
+    request.HTTPMethod = @"POST";
+    request.HTTPBody = uploadData;
+    return request;
+}
+
 - (void)addMultipart:(NSMutableData *)uploadData andKey:(NSString *)key andValue:(NSString *)value
 {
-    NSString* boundaryStart = [NSString stringWithFormat:@"\r\n--%@\r\n", kCountlyUploadBoundary];
+    NSString* boundaryStart = [self boundaryStartAfterMultipart:uploadData];
     NSString* contentDisposition = [NSString stringWithFormat:@"Content-Disposition: form-data; name=\"%@\";\r\n\r\n", key];
 
     [uploadData appendData:[boundaryStart cly_dataUTF8]];

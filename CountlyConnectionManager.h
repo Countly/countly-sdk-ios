@@ -69,6 +69,19 @@ extern NSString* const kCountlyRequestCompressionMarker;
 - (BOOL)sendSdkLogs:(NSString *)sdkLogsJSON;
 /// Queues the connection test report as its own 'ct_results' request under the given device ID, and drops it when there is no app key.
 - (void)sendConnectionTestResults:(NSString *)resultsJSON deviceID:(NSString *)deviceID deviceIDType:(NSUInteger)deviceIDType;
+/// Sends a file with some fields at once, as a request outside the queue. The parameters every request carries come first and are
+/// made at each call, so a file that is sent again carries the time of that attempt.
+/// @param file the content of the file, which is the last field of the form
+/// @param field the name of the field with the file
+/// @param fileName the name of the file
+/// @param contentType what the file is, such as "application/gzip"
+/// @param fields the fields that follow the parameters, in the order they are sent in
+/// @param endpoint the path on the server
+/// @param deviceID the device ID the request is filed under
+/// @param deviceIDType the type value of that device ID
+/// @param completion gets the HTTP status and the body of the answer, or 0 and nil when no answer came, on a background queue
+/// @return NO when nothing may be sent now, as networking is off or the device ID is a temporary one. The completion is not called then.
+- (BOOL)sendFile:(NSData *)file field:(NSString *)field fileName:(NSString *)fileName contentType:(NSString *)contentType fields:(NSArray<NSURLQueryItem *> *)fields endpoint:(NSString *)endpoint deviceID:(NSString *)deviceID deviceIDType:(NSUInteger)deviceIDType completion:(void (^)(NSInteger status, NSData * _Nullable answer))completion;
 - (void)attemptToSendStoredRequests;
 - (void)sendPushToken:(NSString *)token;
 - (void)sendLocationInfo;
