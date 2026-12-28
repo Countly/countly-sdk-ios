@@ -74,6 +74,7 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = false
         config.consents = [CLYConsent.sessionReplay]
+        config.sdkBehaviorSettings = serverAnswer(["rec": true])
         Countly.sharedInstance().start(with: config)
 
         XCTAssertTrue(CountlyConsentManager.sharedInstance().consentForSessionReplay)
@@ -94,10 +95,32 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
         XCTAssertFalse(CountlySessionReplayRecorder.isViewMasked(view))
     }
 
+    func test_recording_isOffUntilTheServerTurnsItOn() {
+        let config = start(with: [:])
+        XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the server says nothing of it")
+        XCTAssertNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
+
+        applyBehaviorSettings(["rec": true], config: config)
+        XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
+        XCTAssertNotNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
+
+        applyBehaviorSettings([:], config: config)
+        XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the server no longer asks for it")
+    }
+
+    func test_study_recordsAlsoWhereRecordingIsOff() {
+        start(with: ["rec_st": studyAnswer(collectsInteractions: true)])
+
+        XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the server asked for the study")
+        let recording = CountlySessionReplay.sharedInstance().sendRecording(withReason: "test")
+        XCTAssertNil(recording, "nothing is kept for a trigger")
+    }
+
     func test_enable_afterTheSDKStartedRecordsAtOnce() {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = false
         config.consents = [CLYConsent.sessionReplay]
+        config.sdkBehaviorSettings = serverAnswer(["rec": true])
         Countly.sharedInstance().start(with: config)
         XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
 
@@ -133,7 +156,7 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
         applyBehaviorSettings(["tracking": false], config: config)
         XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
 
-        applyBehaviorSettings([:], config: config)
+        applyBehaviorSettings(["rec": true], config: config)
         let streamID = CountlyConnectionManager.sharedInstance().recordingStreamID
         XCTAssertNotNil(streamID, "records again once tracking is back")
     }
@@ -162,7 +185,7 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
         replay.seal()
         XCTAssertEqual((replay.value(forKey: "buffer") as? [Any])?.count, 1)
 
-        applyBehaviorSettings(["rec_mask": "strict"], config: config)
+        applyBehaviorSettings(["rec": true, "rec_mask": "strict"], config: config)
         XCTAssertEqual((replay.value(forKey: "buffer") as? [Any])?.count, 0)
 
         replay.seal()

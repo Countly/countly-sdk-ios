@@ -18,18 +18,30 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
     /// A recorder and the frame it read.
     typealias ReadScreen = (recorder: CountlySessionReplayRecorder, frame: [Any])
 
-    /// Starts the SDK with session replay on, its consent given and the given behavior settings. When consent is
-    /// required, no other consent is given.
+    /// Starts the SDK with session replay on, its consent given and recording turned on by the behavior settings, which
+    /// have the given ones too. When consent is required, no other consent is given.
     @discardableResult
     func startRecording(_ behaviorSettings: [String: Any], requiresConsent: Bool = false) -> CountlyConfig {
+        let turnedOn: [String: Any] = ["rec": true]
+        return start(with: turnedOn.merging(behaviorSettings) { _, given in given }, requiresConsent: requiresConsent)
+    }
+
+    /// Starts the SDK with session replay on, its consent given and no behavior settings but the given ones.
+    @discardableResult
+    func start(with behaviorSettings: [String: Any], requiresConsent: Bool = false) -> CountlyConfig {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = requiresConsent
         config.consents = [CLYConsent.sessionReplay]
+        config.sdkBehaviorSettings = serverAnswer(behaviorSettings)
         CountlySessionReplay.sharedInstance().enable(with: nil)
-        let settings = (try? JSONSerialization.data(withJSONObject: ["v": 1, "t": 1, "c": behaviorSettings])) ?? Data()
-        config.sdkBehaviorSettings = String(decoding: settings, as: UTF8.self)
         Countly.sharedInstance().start(with: config)
         return config
+    }
+
+    /// Behavior settings as the text the server answers with.
+    func serverAnswer(_ behaviorSettings: [String: Any]) -> String {
+        let answer = try? JSONSerialization.data(withJSONObject: ["v": 1, "t": 1, "c": behaviorSettings])
+        return String(decoding: answer ?? Data(), as: UTF8.self)
     }
 
     /// Applies behavior settings as a fetched answer does.

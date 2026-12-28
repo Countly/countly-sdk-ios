@@ -47,7 +47,7 @@ extern NSString* const kCountlySRSettingStudy;
 /// thread the ID is returned at once and the recording is made on the main thread.
 - (nullable NSString *)sendRecordingWithReason:(nullable NSString *)reason;
 
-/// The settings in use: what the behavior settings carry, over the defaults.
+/// The settings in use: what the behavior settings carry, over the defaults. Recording is off until they turn it on.
 + (NSDictionary *)resolvedSettings:(nullable NSDictionary *)behaviorSettings maskAllText:(BOOL)maskAllText now:(long long)now;
 /// A stable share between 0 and 1 for a device, the same one the other SDKs and the server compute for it.
 + (double)sampleUnitForDeviceID:(NSString *)deviceID;

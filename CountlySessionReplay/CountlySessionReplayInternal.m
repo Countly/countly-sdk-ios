@@ -400,7 +400,7 @@ static NSString* CountlySRToday(void)
 + (NSDictionary *)resolvedSettings:(NSDictionary *)behaviorSettings maskAllText:(BOOL)maskAllText now:(long long)now
 {
     NSMutableDictionary* settings = @{
-        kCountlySRSettingEnabled: @YES,
+        kCountlySRSettingEnabled: @NO,
         kCountlySRSettingSampleRate: @1,
         kCountlySRSettingWindow: @40,
         kCountlySRSettingAfter: @10,

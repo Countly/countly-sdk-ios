@@ -27,6 +27,7 @@ final class CountlySessionReplayLifecycleTests: CountlySessionReplayTestCase {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = false
         config.consents = [CLYConsent.sessionReplay]
+        config.sdkBehaviorSettings = serverAnswer(["rec": true])
         Countly.sharedInstance().start(with: config)
         CountlySessionReplay.sharedInstance().enable(with: nil)
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))

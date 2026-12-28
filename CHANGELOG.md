@@ -8,6 +8,7 @@
 * Added a new configuration option "enableRageClickTracking" on iOS to record 4 quick taps on one spot of the screen as a rage click. It needs the "CLYConsentClicks" consent when consent is required. Update the Countly server first.
 * Added Session Replay as a separate library, "CountlySessionReplay" in the Swift package and the "Countly/SessionReplay" subspec, released with the SDK under the same tags. An app that does not add it carries none of its code. (Experimental!)
   * It records what the app's screens show as boxes, colors and text, never as pictures of the screen, together with touches, and sends a recording for a Behaviour study or when a trigger set in the SDK behavior settings fires.
+  * Recording is off until the SDK behavior settings of the server turn it on.
   * Typed text is never recorded, and a secure text field, a password or a code, is recorded with the same number of placeholders whatever its length.
   * Turn it on with "enableWithConfig:" of "CountlySessionReplay", before or after the SDK starts, and control it with "start", "stop", "sendRecordingWithReason:", "maskView:" and "blockView:".
   * Record the texts of a view where every text is masked with "showView:". Typed text, masked and blocked views and the screens the SDK behavior settings name stay hidden, and an email, a card number, an IBAN or a phone number is recorded only as what it is.

@@ -26,16 +26,17 @@ NS_ASSUME_NONNULL_BEGIN
  * Turns Session Replay on. The SDK then records what the app's screens show as boxes, colors and text, never as
  * pictures of the screen, together with touches, and sends a recording when the server asks for one: for a Behaviour
  * study, or when a trigger set in the SDK behavior settings fires. Typed text is never recorded.
- * Call it once, before or after the SDK starts. Recording starts only after consent for @c CLYConsentSessionReplay is
- * given, also when consents are not required. This is a one-way switch.
+ * Call it once, before or after the SDK starts. It records once the SDK behavior settings of the server turn it on.
+ * Recording starts only after consent for @c CLYConsentSessionReplay is given, also when consents are not required.
+ * This is a one-way switch.
  * @param config The recording options, or nil for the defaults
  */
 - (void)enableWithConfig:(nullable CountlySessionReplayConfig *)config;
 
 /**
  * This is an experimental feature and it can have breaking changes.
- * Lets Session Replay record again after @c stop. It records by itself once it is enabled and the SDK has started, so
- * this is only needed after a @c stop call.
+ * Lets Session Replay record again after @c stop. It records by itself once it is enabled, the SDK has started and the
+ * server has turned recording on, so this is only needed after a @c stop call.
  */
 - (void)start;
 

@@ -27,8 +27,10 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
 
     func test_settings_defaultsWithoutBehaviorSettings() {
         let settings = CountlySessionReplayInternal.resolvedSettings(nil, maskAllText: false, now: 1000)
+        let withoutRecording = CountlySessionReplayInternal.resolvedSettings([:], maskAllText: false, now: 1000)
 
-        XCTAssertEqual(settings[kCountlySRSettingEnabled] as? Bool, true)
+        XCTAssertEqual(settings[kCountlySRSettingEnabled] as? Bool, false, "off until the server turns it on")
+        XCTAssertEqual(withoutRecording[kCountlySRSettingEnabled] as? Bool, false)
         XCTAssertEqual(settings[kCountlySRSettingSampleRate] as? Double, 1)
         XCTAssertEqual(settings[kCountlySRSettingWindow] as? Int, 40)
         XCTAssertEqual(settings[kCountlySRSettingAfter] as? Int, 10)
@@ -43,13 +45,13 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
 
     func test_settings_behaviorSettingsOverrideDefaults() {
         let behaviorSettings: [String: Any] = [
-            "rec": false, "rec_sr": 0.25, "rec_w": 60, "rec_a": 5, "rec_md": 120, "rec_mb": 500000, "rec_pd": 3,
+            "rec": true, "rec_sr": 0.25, "rec_w": 60, "rec_a": 5, "rec_md": 120, "rec_mb": 500000, "rec_pd": 3,
             "rec_tcf": false, "rec_tcn": false, "rec_te": ["checkout_failed"], "rec_tv": ["Checkout"],
             "rec_mask": "strict"
         ]
         let settings = CountlySessionReplayInternal.resolvedSettings(behaviorSettings, maskAllText: false, now: 1000)
 
-        XCTAssertEqual(settings[kCountlySRSettingEnabled] as? Bool, false)
+        XCTAssertEqual(settings[kCountlySRSettingEnabled] as? Bool, true)
         XCTAssertEqual(settings[kCountlySRSettingSampleRate] as? Double, 0.25)
         XCTAssertEqual(settings[kCountlySRSettingWindow] as? Int, 60)
         XCTAssertEqual(settings[kCountlySRSettingAfter] as? Int, 5)
