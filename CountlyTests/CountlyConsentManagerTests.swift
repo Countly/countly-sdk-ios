@@ -415,6 +415,32 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
+     * Removing every consent at once ends the running views and then the session, before the consent state is sent.
+     *
+     * 1- Give every consent, begin a session, start a view and set a user property without saving it
+     * 2- Remove every consent and verify the end of the view goes out before the end of the session, once each
+     * 3- Verify the user property is not sent with them
+     * </pre>
+     */
+    func test_everyConsentRemoved_endsTheViewsAndThenTheSession() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        config.requiresConsent = true
+        config.enableAllConsents = true
+        startWithFailingRequests(config)
+        Countly.sharedInstance().beginSession()
+        Countly.sharedInstance().views().startView("Home")
+        Countly.user().set("not_saved", value: "value")
+
+        Countly.sharedInstance().cancelConsentForAllFeatures()
+        XCTAssertEqual(["events", "end_session", "location", "consent"], Array(queuedRequestKinds().suffix(4)))
+        XCTAssertEqual(["Home starts", "Home ends"], queuedEvents().filter { $0.hasPrefix("Home") })
+        XCTAssertEqual([], devicesOfRequests(containing: "not_saved"))
+    }
+
+    /**
+     * <pre>
      * Saving user details without their consent discards them, so they do not reach the next user.
      *
      * 1- Require consent, give none, set a user property and save

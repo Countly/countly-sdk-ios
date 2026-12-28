@@ -300,8 +300,16 @@ static dispatch_once_t onceToken;
         return;
     }
 
+    // while every feature still has its consent, and user details first, as sending the events would send them too
+    if ([features containsObject:CLYConsentUserDetails] && self.consentForUserDetails)
+        [CountlyUserDetails.sharedInstance clearUserDetails];
+
+    if ([features containsObject:CLYConsentViewTracking] && self.consentForViewTracking)
+        [CountlyViewTrackingInternal.sharedInstance stopAllViewsInternal:nil];
+
     if ([features containsObject:CLYConsentSessions] && self.consentForSessions)
     {
+        [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
         [CountlyConnectionManager.sharedInstance endSession];
         self.consentForSessions = NO;
     }
@@ -769,6 +777,11 @@ static dispatch_once_t onceToken;
     if (consentForUserDetails)
     {
         CLY_LOG_D(@"%s consent granted, feature: [%@], orientation will be recorded and user details will be saved", __FUNCTION__, CLYConsentUserDetails);
+
+        // what waits was set without the consent, unless the start is still about to send the user properties of the configuration
+        if (CountlyCommon.sharedInstance.hasFinishedInit)
+            [CountlyUserDetails.sharedInstance clearUserDetails];
+
         [CountlyCommon.sharedInstance recordOrientation];
         [CountlyUserDetails.sharedInstance save];
     }

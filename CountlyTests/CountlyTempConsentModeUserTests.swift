@@ -141,8 +141,7 @@ class CountlyTempConsentModeUserTests: TempConsentModeTestCase {
         sdk.changeDeviceIDWithoutMerge("next_user")
         waitForRequest("end_session")
         settle()
-        XCTAssertEqual(
-            ["consent", "begin_session", "events", "events", "end_session"], server.queued.map { $0.kind })
+        XCTAssertEqual(["consent", "begin_session", "events", "end_session"], server.queued.map { $0.kind })
         let views = server.received("events").flatMap { $0.events }.map { $0["segmentation"] as? [String: Any] }
         XCTAssertEqual([true, false], views.map { $0?["visit"] != nil }, "the start of the view and its end")
     }
@@ -234,7 +233,7 @@ class CountlyTempConsentModeUserTests: TempConsentModeTestCase {
     /**
      * <pre>
      * While no consent is required the option changes nothing at a device ID change without merge, also not that a
-     * running view goes on for the next user.
+     * running view ends with its user.
      *
      * 1- Start without a requirement, with and without the option, start a view and change the device ID without merge
      * 2- Verify the same requests are stored under the same device IDs
@@ -265,7 +264,8 @@ class CountlyTempConsentModeUserTests: TempConsentModeTestCase {
             endRun()
             return requests
         }
-        XCTAssertTrue(runs[0].contains { $0.hasPrefix("next_user events") && $0.contains("Home") }, "\(runs[0])")
+        XCTAssertEqual(2, runs[0].filter { $0.hasPrefix("deviceId events") && $0.contains("Home") }.count, "\(runs[0])")
+        XCTAssertFalse(runs[0].contains { $0.hasPrefix("next_user") && $0.contains("Home") }, "\(runs[0])")
         XCTAssertEqual(runs[0], runs[1])
     }
 

@@ -1,0 +1,277 @@
+[
+  {
+    "params" : {
+      "app_key" : "parity-app-key",
+      "av" : "<masked>",
+      "begin_session" : "1",
+      "device_id" : "parity-device-001",
+      "dow" : "<masked>",
+      "hour" : "<masked>",
+      "metrics" : {
+        "_app_version" : "<masked>",
+        "_density" : "<masked>",
+        "_device" : "<masked>",
+        "_device_type" : "<masked>",
+        "_has_hinge" : "<masked>",
+        "_locale" : "<masked>",
+        "_os" : "<masked>",
+        "_os_version" : "<masked>",
+        "_resolution" : "<masked>"
+      },
+      "rr" : "<masked>",
+      "sdk_name" : "objc-native-ios",
+      "sdk_version" : "<masked>",
+      "t" : "0",
+      "timestamp" : "<masked>",
+      "tz" : "<masked>"
+    },
+    "path" : "/i"
+  },
+  {
+    "params" : {
+      "app_key" : "parity-app-key",
+      "av" : "<masked>",
+      "device_id" : "parity-device-001",
+      "dow" : "<masked>",
+      "events" : [
+        {
+          "count" : 1,
+          "dow" : "<masked>",
+          "dur" : "<masked>",
+          "hour" : "<masked>",
+          "id" : "<masked>",
+          "key" : "[CLY]_view",
+          "pvid" : "<masked>",
+          "segmentation" : {
+            "name" : "Home",
+            "segment" : "iOS",
+            "start" : 1,
+            "visit" : 1
+          },
+          "sum" : 0,
+          "timestamp" : "<masked>"
+        }
+      ],
+      "hour" : "<masked>",
+      "rr" : "<masked>",
+      "sdk_name" : "objc-native-ios",
+      "sdk_version" : "<masked>",
+      "t" : "0",
+      "timestamp" : "<masked>",
+      "tz" : "<masked>"
+    },
+    "path" : "/i"
+  },
+  {
+    "params" : {
+      "app_key" : "parity-app-key",
+      "av" : "<masked>",
+      "device_id" : "parity-device-001",
+      "dow" : "<masked>",
+      "hour" : "<masked>",
+      "rr" : "<masked>",
+      "sdk_name" : "objc-native-ios",
+      "sdk_version" : "<masked>",
+      "t" : "0",
+      "timestamp" : "<masked>",
+      "tz" : "<masked>",
+      "user_details" : {
+        "custom" : {
+          "color" : "red"
+        }
+      }
+    },
+    "path" : "/i"
+  },
+  {
+    "params" : {
+      "app_key" : "parity-app-key",
+      "av" : "<masked>",
+      "device_id" : "parity-device-001",
+      "dow" : "<masked>",
+      "events" : [
+        {
+          "count" : 1,
+          "dow" : "<masked>",
+          "dur" : "<masked>",
+          "hour" : "<masked>",
+          "id" : "<masked>",
+          "key" : "[CLY]_view",
+          "pvid" : "<masked>",
+          "segmentation" : {
+            "name" : "Home",
+            "segment" : "iOS"
+          },
+          "sum" : 0,
+          "timestamp" : "<masked>"
+        }
+      ],
+      "hour" : "<masked>",
+      "rr" : "<masked>",
+      "sdk_name" : "objc-native-ios",
+      "sdk_version" : "<masked>",
+      "t" : "0",
+      "timestamp" : "<masked>",
+      "tz" : "<masked>"
+    },
+    "path" : "/i"
+  },
+  {
+    "params" : {
+      "app_key" : "parity-app-key",
+      "av" : "<masked>",
+      "device_id" : "parity-device-002",
+      "dow" : "<masked>",
+      "events" : [
+        {
+          "count" : 1,
+          "cvid" : "<masked>",
+          "dow" : "<masked>",
+          "dur" : 0,
+          "hour" : "<masked>",
+          "id" : "<masked>",
+          "key" : "of_new_user",
+          "peid" : "<masked>",
+          "sum" : 0,
+          "timestamp" : "<masked>"
+        }
+      ],
+      "hour" : "<masked>",
+      "rr" : "<masked>",
+      "sdk_name" : "objc-native-ios",
+      "sdk_version" : "<masked>",
+      "t" : "0",
+      "timestamp" : "<masked>",
+      "tz" : "<masked>"
+    },
+    "path" : "/i"
+  },
+  {
+    "params" : {
+      "app_key" : "parity-app-key",
+      "av" : "<masked>",
+      "device_id" : "parity-device-002",
+      "dow" : "<masked>",
+      "hour" : "<masked>",
+      "rr" : "<masked>",
+      "sdk_name" : "objc-native-ios",
+      "sdk_version" : "<masked>",
+      "t" : "0",
+      "timestamp" : "<masked>",
+      "tz" : "<masked>",
+      "user_details" : {
+        "custom" : {
+          "size" : 1
+        }
+      }
+    },
+    "path" : "/i"
+  },
+  {
+    "params" : {
+      "app_key" : "parity-app-key",
+      "av" : "<masked>",
+      "crash" : {
+        "_app_build" : "<masked>",
+        "_app_version" : "<masked>",
+        "_architecture" : "unknown",
+        "_background" : "<masked>",
+        "_binary_images" : "<masked>",
+        "_build_uuid" : "<masked>",
+        "_custom" : {
+        },
+        "_device" : "<masked>",
+        "_disk_current" : "<masked>",
+        "_disk_total" : "<masked>",
+        "_error" : "<masked>",
+        "_executable_name" : "<masked>",
+        "_logs" : "",
+        "_name" : "of the new user",
+        "_nonfatal" : 1,
+        "_online" : "<masked>",
+        "_orientation" : "<masked>",
+        "_os" : "<masked>",
+        "_os_version" : "<masked>",
+        "_ram_current" : "<masked>",
+        "_ram_total" : "<masked>",
+        "_resolution" : "<masked>",
+        "_root" : "<masked>",
+        "_run" : "<masked>",
+        "_type" : "OfTheNewUser"
+      },
+      "device_id" : "parity-device-002",
+      "dow" : "<masked>",
+      "hour" : "<masked>",
+      "rr" : "<masked>",
+      "sdk_name" : "objc-native-ios",
+      "sdk_version" : "<masked>",
+      "t" : "0",
+      "timestamp" : "<masked>",
+      "tz" : "<masked>"
+    },
+    "path" : "/i"
+  },
+  {
+    "params" : {
+      "app_key" : "parity-app-key",
+      "av" : "<masked>",
+      "device_id" : "parity-device-002",
+      "dow" : "<masked>",
+      "end_session" : "1",
+      "hour" : "<masked>",
+      "rr" : "<masked>",
+      "sdk_name" : "objc-native-ios",
+      "sdk_version" : "<masked>",
+      "session_duration" : "<masked>",
+      "t" : "0",
+      "timestamp" : "<masked>",
+      "tz" : "<masked>"
+    },
+    "path" : "/i"
+  },
+  {
+    "params" : {
+      "app_key" : "parity-app-key",
+      "av" : "<masked>",
+      "device_id" : "parity-device-001",
+      "dow" : "<masked>",
+      "hc" : {
+        "bom" : "<masked>",
+        "cbom" : "<masked>",
+        "el" : "<masked>",
+        "em" : "<masked>",
+        "fu" : "<masked>",
+        "lc" : "<masked>",
+        "sc" : "<masked>",
+        "wl" : "<masked>"
+      },
+      "hour" : "<masked>",
+      "metrics" : {
+        "_app_version" : "<masked>"
+      },
+      "sdk_name" : "objc-native-ios",
+      "sdk_version" : "<masked>",
+      "t" : "0",
+      "timestamp" : "<masked>",
+      "tz" : "<masked>"
+    },
+    "path" : "/i"
+  },
+  {
+    "params" : {
+      "app_key" : "parity-app-key",
+      "av" : "<masked>",
+      "device_id" : "parity-device-001",
+      "dow" : "<masked>",
+      "hour" : "<masked>",
+      "jt" : "1",
+      "method" : "sc",
+      "sdk_name" : "objc-native-ios",
+      "sdk_version" : "<masked>",
+      "t" : "0",
+      "timestamp" : "<masked>",
+      "tz" : "<masked>"
+    },
+    "path" : "/o/sdk"
+  }
+]

@@ -1410,31 +1410,38 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual(true, queuedUserDetailsJSON().last?.contains("\"name\":\"Jane\""))
     }
 
-    /// Without the consent a different change replaces the pending one of its key only, as a save would drop all the
-    /// others.
-    func test_combine_withoutConsentKeepsTheOtherChanges() {
+    /// The properties of the configuration wait for its consents, which the start gives after them.
+    func test_propertiesOfTheConfiguration_areSentWithItsConsents() {
         let config = createBaseConfig()
         config.requiresConsent = true
+        config.consents = [CLYConsent.userDetails]
         config.manualSessionHandling = true
+        config.providedUserProperties = ["name": "Jane", "plan": "pro"]
         Countly.sharedInstance().start(with: config)
-
-        Countly.user().setProperties(["name": "Jane", "plan": "pro"])
-        Countly.user().increment("k")
-        Countly.user().multiply("k", value: 3)
-        Countly.user().max("m", value: 5)
-        Countly.user().setProperty("m", value: 1)
-        Countly.user().set("p", value: "old")
-        Countly.user().push("p", value: "a")
-        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.userDetails)
-        Countly.user().save()
 
         let custom = queuedCustomProperties()
         XCTAssertEqual(1, custom.count)
         XCTAssertEqual("pro", custom.first?["plan"] as? String)
-        XCTAssertEqual(3, modifierValue(custom.first, "k", "$mul") as? Int)
-        XCTAssertEqual(1, custom.first?["m"] as? Int)
-        XCTAssertEqual("a", modifierValue(custom.first, "p", "$push") as? String)
         XCTAssertEqual(true, queuedUserDetailsJSON().first?.contains("\"name\":\"Jane\""))
+    }
+
+    /// Nothing that was set without the consent goes out once it is given, whichever call or property set it.
+    func test_setWithoutConsent_isNotSentOnceTheConsentIsGiven() {
+        let config = createBaseConfig()
+        config.requiresConsent = true
+        config.manualSessionHandling = true
+        config.providedUserProperties = ["given_at_start": "value"]
+        Countly.sharedInstance().start(with: config)
+
+        Countly.user().name = "Jane" as CountlyUserDetailsNullableString
+        Countly.user().setProperties(["email": "jane@example.com", "plan": "pro"])
+        Countly.user().increment("k")
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.userDetails)
+        XCTAssertEqual([], queuedUserDetailsJSON())
+
+        Countly.user().set("late", value: "value")
+        Countly.user().save()
+        XCTAssertEqual(["{\"custom\":{\"late\":\"value\"}}"], queuedUserDetailsJSON())
     }
 
     /// The custom dictionary follows the same rule: a pending modifier of one of its keys is saved first, a pending

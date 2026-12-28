@@ -946,6 +946,8 @@ static dispatch_once_t onceToken;
     }
     else
     {
+        // before the SDK suspends, which would start manual views again for the next user
+        [CountlyViewTrackingInternal.sharedInstance stopAllViewsInternal:nil];
         [self suspend];
 
         // in the background the SDK is suspended already, so what was recorded since then is still waiting
@@ -958,6 +960,7 @@ static dispatch_once_t onceToken;
 
         [CountlyCommon.sharedInstance stopSdkLogGatheringForDeviceIDChange];
         [CountlyConsentManager.sharedInstance forgetUserBeforeDeviceIDChange];
+        [CountlyCrashReporter.sharedInstance clearCrashLogs];
         CLY_LOG_D(@"%s device ID change detail, deviceID: [%@], onServer: [NO]", __FUNCTION__, deviceID);
 
         CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount++;
