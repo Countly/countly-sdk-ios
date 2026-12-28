@@ -803,15 +803,15 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * An app that starts to terminate while old requests are dropped sends nothing more. The fresh request stays queued
-     * for the next start, which would otherwise send it a second time.
+     * An app that starts to terminate while old requests are dropped stops after the one it is dropping. The others stay
+     * queued for the next start.
      *
      * 1- Queue two old requests and a fresh one
      * 2- Process the queue, and terminate when the first old request is dropped
-     * 3- Verify nothing is sent and only the fresh request is still queued
+     * 3- Verify nothing is sent, the second old request and the fresh one are still queued, and one drop is counted
      * </pre>
      */
-    func test_oldRequests_appTerminatesWhileTheyAreDropped_freshOneStaysQueued() throws {
+    func test_oldRequests_appTerminatesWhileTheyAreDropped_theOthersStayQueued() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         let received = startForDropAge()
         queueProbe("old1", old: true)
@@ -825,7 +825,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
         XCTAssertNil(CountlyConnectionManager.sharedInstance().connection, "no request is on its way")
         XCTAssertEqual([], received.probes)
-        XCTAssertEqual(["fresh"], Self.probes(TestUtils.getCurrentRQ() ?? []))
+        XCTAssertEqual(["old2", "fresh"], Self.probes(TestUtils.getCurrentRQ() ?? []))
+        XCTAssertEqual(1, countedLogCode("w330"))
     }
 
     /**

@@ -224,8 +224,8 @@ static dispatch_once_t onceToken;
     while ([self proceedOnQueueOnce]) {}
 }
 
-/// Sends the request at the head of the queue, after dropping the requests ahead of it that are older than the drop age.
-/// Returns YES when another pass has to run: old requests were dropped, or a request was queued while the pass was finishing.
+/// Sends the request at the head of the queue, or drops it when it is older than the drop age. Returns YES when another
+/// pass has to run: a request was dropped, or one was queued while the pass was finishing.
 - (BOOL)proceedOnQueueOnce
 {
     if (!CountlyServerConfig.sharedInstance.networkingEnabled)
@@ -274,37 +274,7 @@ static dispatch_once_t onceToken;
         CLY_LOG_D(@"%s queue processing is started, queued request count: [%lu]", __FUNCTION__, (unsigned long)[CountlyPersistency.sharedInstance remainingRequestCount]);
     }
 
-    // lines logged while sending a gathered log batch are not gathered, or every tick would upload a batch about the
-    // last one. The caller may already be marked (the delivery loop lands here), so its mark is restored on the way out
-    BOOL callerTransportWork = CountlyCommon.sharedInstance.isSdkLogsTransportWork;
-
     NSString* firstItemInQueue = [CountlyPersistency.sharedInstance firstItemInQueue];
-    BOOL hasDroppedOldRequests = NO;
-    while (firstItemInQueue)
-    {
-        // marked before the age is checked, which logs a line about the request
-        [CountlyCommon.sharedInstance setSdkLogsTransportWork:callerTransportWork || [CountlyPersistency isSdkLogRequest:firstItemInQueue]];
-        if (![CountlyPersistency.sharedInstance isOldRequest:firstItemInQueue])
-            break;
-
-        CLY_LOG_W(@"%s dropping the request at the head of the queue, reason: request age exceeded the configured drop age, request size: [%lu] bytes", __FUNCTION__, (unsigned long)firstItemInQueue.length);
-        [CountlyHealthTracker.sharedInstance recordLogCode:@"w330"];
-        [CountlyPersistency.sharedInstance removeFromQueue:firstItemInQueue];
-        hasDroppedOldRequests = YES;
-        firstItemInQueue = [CountlyPersistency.sharedInstance firstItemInQueue];
-    }
-    [CountlyCommon.sharedInstance setSdkLogsTransportWork:callerTransportWork];
-
-    if (hasDroppedOldRequests)
-    {
-        [CountlyPersistency.sharedInstance saveToFile];
-
-        // a crash, a termination, a backoff or a networking switch can have stopped sending while the requests were
-        // dropped, so the next pass checks all of them again before it sends
-        atomic_store(&_isProcessingQueue, NO);
-        return YES;
-    }
-
     if (!firstItemInQueue)
     {
         // Calculate total time when the queue becomes empty
@@ -347,9 +317,27 @@ static dispatch_once_t onceToken;
         }
         return NO;
     }
-
+    
+    // lines logged while sending a gathered log batch are not gathered, or every tick would upload a batch about the
+    // last one. The caller may already be marked (the delivery loop lands here), so its mark is restored on the way out
     BOOL isSdkLogsTransport = [CountlyPersistency isSdkLogRequest:firstItemInQueue];
+    BOOL callerTransportWork = CountlyCommon.sharedInstance.isSdkLogsTransportWork;
     [CountlyCommon.sharedInstance setSdkLogsTransportWork:callerTransportWork || isSdkLogsTransport];
+
+    BOOL isOldRequest = [CountlyPersistency.sharedInstance isOldRequest:firstItemInQueue];
+    if(isOldRequest)
+    {
+        CLY_LOG_W(@"%s dropping the request at the head of the queue, reason: request age exceeded the configured drop age, request size: [%lu] bytes", __FUNCTION__, (unsigned long)firstItemInQueue.length);
+        [CountlyHealthTracker.sharedInstance recordLogCode:@"w330"];
+        [CountlyPersistency.sharedInstance removeFromQueue:firstItemInQueue];
+        
+        [CountlyPersistency.sharedInstance saveToFile];
+
+        atomic_store(&_isProcessingQueue, NO);
+        [CountlyCommon.sharedInstance setSdkLogsTransportWork:callerTransportWork];
+        return YES;
+    }
+
 
     NSString* temporaryDeviceIDQueryString = [NSString stringWithFormat:@"&%@=%@", kCountlyQSKeyDeviceID, CLYTemporaryDeviceID];
     if ([firstItemInQueue containsString:temporaryDeviceIDQueryString])
