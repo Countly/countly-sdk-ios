@@ -51,8 +51,8 @@ final class RecordingHooks: NSObject, CountlySessionReplayHooks {
     #endif
 }
 
-/// The part of Session Replay in the SDK itself: its consent, and what the SDK tells the library of the user and of
-/// events.
+/// The part of Session Replay in the SDK itself: its consent, its settings, and what the SDK tells the library of the
+/// user and of events.
 final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
 
     override func tearDownWithError() throws {
@@ -76,6 +76,17 @@ final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
         defer { objc_sync_exit(lock) }
         let lines = common.value(forKey: "sdkLogsAwaitingConsent") as? [[String: Any]] ?? []
         return lines.compactMap { $0["m"] as? String }
+    }
+
+    /// The settings kept on the device, "c" of the server's answer.
+    private func storedSettings() -> [String: Any] {
+        CountlyPersistency.sharedInstance().retrieveServerConfig()?["c"] as? [String: Any] ?? [:]
+    }
+
+    /// How many wrong settings the health check will report.
+    private func reportedWrongSettings() -> Int {
+        let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
+        return tracker.hcQueue.sync { (tracker.logCodes["w121"] as? NSNumber)?.intValue ?? 0 }
     }
 
     /// Starts the SDK of an app that turned the library on.
@@ -264,5 +275,62 @@ final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
         Countly.sharedInstance().recordEvent("[CLY]_action", segmentation: click)
         XCTAssertEqual(1, recordedClicks())
         XCTAssertEqual([NSDictionary(dictionary: click)], hooks.clicks)
+    }
+
+    /**
+     * <pre>
+     * The recording settings are handed to the library. In an app without it they change nothing: they are not stored,
+     * a wrong one is not reported, and the next user does not ask for settings of their own.
+     *
+     * 1- Start without and with the library, and have the server send recording settings with one out of its range
+     * 2- Verify what is stored and what is reported
+     * 3- Change the device ID without merge, and verify whether the settings are asked for again
+     * </pre>
+     */
+    func test_serverSettings_doNothingWithoutTheLibrary() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let study: [String: Any] = ["id": "study", "until": 4_102_444_800_000]
+        let settings: [String: Any] = ["rec": true, "rec_w": 1, "rec_st": study, "tracking": true]
+        let reply: [String: Any] = ["v": 2, "t": 2, "c": settings]
+        let answer = try JSONSerialization.data(withJSONObject: reply)
+        let lock = NSLock()
+        var fetches = 0
+        let fetchCount = { () -> Int in
+            lock.lock()
+            defer { lock.unlock() }
+            return fetches
+        }
+        MockURLProtocol.requestHandler = { request in
+            let isFetch = request.url?.absoluteString.contains("method=sc") == true
+            lock.lock()
+            fetches += isFetch ? 1 : 0
+            lock.unlock()
+            let url = request.url ?? URL(fileURLWithPath: "/")
+            let response = HTTPURLResponse(url: url, statusCode: isFetch ? 200 : 400, httpVersion: nil,
+                                           headerFields: nil)
+            return (isFetch ? answer : Data("{}".utf8), response, nil)
+        }
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+
+        for hooks in [nil, RecordingHooks()] {
+            CountlySessionReplayHooksRegister(hooks)
+            let config = TestUtils.createBaseConfig()
+            config.disableHealthCheck = true
+            let sessionConfig = URLSessionConfiguration.ephemeral
+            sessionConfig.protocolClasses = [MockURLProtocol.self]
+            config.urlSessionConfiguration = sessionConfig
+            Countly.sharedInstance().start(with: config)
+            XCTAssertTrue(TestUtils.waitUntil("the settings are stored") { storedSettings()["tracking"] != nil })
+
+            let hasLibrary = hooks != nil
+            XCTAssertEqual(hasLibrary ? ["rec", "rec_st", "tracking"] : ["tracking"], storedSettings().keys.sorted())
+            XCTAssertEqual(hasLibrary ? 1 : 0, reportedWrongSettings())
+
+            let fetchesBefore = fetchCount()
+            Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+            TestUtils.waitUntil("a settings request", timeout: 1) { fetchCount() > fetchesBefore }
+            XCTAssertEqual(hasLibrary ? 1 : 0, fetchCount() - fetchesBefore)
+            Countly.sharedInstance().halt(true)
+        }
     }
 }

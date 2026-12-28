@@ -53,7 +53,8 @@ extern NSString* const kCountlySCKeySC;
 - (NSInteger)requestTimeoutDuration;
 /// The session replay settings the behavior settings carry, by their keys ("rec", "rec_w", "rec_st" and so on). Empty or nil when they carry none.
 - (NSDictionary *)sessionReplaySettings;
-/// The study a user records for is one the server chose for them: the next user of the device asks for their own.
+/// The study a user records for is one the server chose for them: the next user of the device asks for their own, in an app
+/// that turned Session Replay on.
 - (void)fetchSessionReplayStudyOfNextUser;
 
 #pragma mark - Listing Filters

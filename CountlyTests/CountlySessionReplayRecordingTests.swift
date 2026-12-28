@@ -128,6 +128,17 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
         XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "a second call changes nothing")
     }
 
+    func test_enable_afterTheSDKStartedRecordsWithTheSettingsOfAnEarlierRun() {
+        startRecording([:])
+        for _ in 0..<2 {
+            Countly.sharedInstance().halt(false)
+            Countly.sharedInstance().start(with: TestUtils.createBaseConfig())
+            XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
+            CountlySessionReplay.sharedInstance().enable(with: nil)
+            XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
+        }
+    }
+
     func test_settings_trackingTurnedOffByTheServerStopsRecording() {
         let config = startRecording([:])
         XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the buffer records")

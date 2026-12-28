@@ -154,7 +154,6 @@ NSString *const kRGzip = @"gzip";
 NSString *const kRContentTriggers = @"jt";
 
 NSString *const kRSessionReplay = @"rec";
-NSString *const kRSessionReplayRecorders = @"rec_r";
 NSString *const kRSessionReplaySampleRate = @"rec_sr";
 NSString *const kRSessionReplayWindow = @"rec_w";
 NSString *const kRSessionReplayAfter = @"rec_a";
@@ -312,6 +311,9 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
 
     self.behaviorSettingsStoredAtStart = persistentBehaviorSettings[kRConfig] != nil;
     [self populateServerConfig:persistentBehaviorSettings withConfig:config];
+    // the app can turn Session Replay on after the start, so what is stored for it stays
+    if (self.sessionReplaySettings.count)
+        [persistentBehaviorSettings[kRConfig] addEntriesFromDictionary:self.sessionReplaySettings];
     [CountlyPersistency.sharedInstance storeServerConfig:persistentBehaviorSettings];
 }
 
@@ -684,7 +686,10 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         kRJourneyTriggerEvents,
         kRJourneyTriggerViews
     ]];
-    [knownKeys addObjectsFromArray:[self sessionReplaySettingTypes].allKeys];
+    [self readSessionReplaySettings:dictionary];
+    // without Session Replay they are dropped like every setting the SDK does not know
+    if (CountlySessionReplayHooksCurrent())
+        [knownKeys addObjectsFromArray:[self sessionReplaySettingTypes].allKeys];
 
     // Remove unknown keys
     for (NSString *key in dictionary.allKeys)
@@ -731,8 +736,6 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
 
     [self updateListingFilters:dictionary logString:logString];
 
-    [self readSessionReplaySettings:dictionary];
-
     [self revertSettingsMissingFrom:dictionary];
 
     // session replay also follows the tracking switch, so it reads the settings once all of them are applied
@@ -764,7 +767,6 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
 {
     return @{
         kRSessionReplay: NSNumber.class,
-        kRSessionReplayRecorders: NSDictionary.class,
         kRSessionReplaySampleRate: NSNumber.class,
         kRSessionReplayWindow: NSNumber.class,
         kRSessionReplayAfter: NSNumber.class,
@@ -796,9 +798,11 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
 }
 
 /// Keeps the session replay settings of the behavior settings, dropping a value of the wrong type or, for a number, out
-/// of its range, so that a wrong value can not keep a whole session in memory.
+/// of its range, so that a wrong value can not keep a whole session in memory. In an app that did not turn Session Replay
+/// on they are only kept, as it can do so later, and a wrong value is not reported.
 - (void)readSessionReplaySettings:(NSMutableDictionary *)dictionary
 {
+    BOOL isInUse = CountlySessionReplayHooksCurrent() != nil;
     NSDictionary<NSString *, NSArray<NSNumber *> *> *ranges = [self sessionReplaySettingRanges];
     NSMutableDictionary *settings = NSMutableDictionary.new;
     [[self sessionReplaySettingTypes] enumerateKeysAndObjectsUsingBlock:^(NSString *key, Class type, BOOL *stop) {
@@ -808,8 +812,12 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
 
         if (![value isKindOfClass:type])
         {
-            CLY_LOG_W(@"%s dropping behavior setting, the value has an unexpected type, key: [%@], receivedType: [%@]", __FUNCTION__, key, [value class]);
-            [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
+            if (isInUse)
+            {
+                CLY_LOG_W(@"%s dropping behavior setting, the value has an unexpected type, key: [%@], receivedType: [%@]", __FUNCTION__, key, [value class]);
+                [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
+            }
+
             [dictionary removeObjectForKey:key];
             return;
         }
@@ -818,8 +826,12 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         double number = range ? [value doubleValue] : 0;
         if (range && (isnan(number) || number < range[0].doubleValue || number > range[1].doubleValue))
         {
-            CLY_LOG_W(@"%s dropping behavior setting, the value is out of its range, key: [%@], value: [%@], min: [%@], max: [%@]", __FUNCTION__, key, value, range[0], range[1]);
-            [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
+            if (isInUse)
+            {
+                CLY_LOG_W(@"%s dropping behavior setting, the value is out of its range, key: [%@], value: [%@], min: [%@], max: [%@]", __FUNCTION__, key, value, range[0], range[1]);
+                [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
+            }
+
             [dictionary removeObjectForKey:key];
             return;
         }
@@ -1002,7 +1014,7 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     NSMutableDictionary* settings = self.sessionReplaySettings.mutableCopy;
     [settings removeObjectForKey:kRSessionReplayStudy];
     self.sessionReplaySettings = settings;
-    if (_startConfig && !CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
+    if (CountlySessionReplayHooksCurrent() && _startConfig && !CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
         [self fetchServerConfig:_startConfig];
 }
 

@@ -57,8 +57,8 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
 
     /// Behavior settings as the text the server answers with.
     func serverAnswer(_ behaviorSettings: [String: Any]) -> String {
-        let answer = try? JSONSerialization.data(withJSONObject: ["v": 1, "t": 1, "c": behaviorSettings])
-        return String(decoding: answer ?? Data(), as: UTF8.self)
+        let answer: [String: Any] = ["v": 1, "t": 1, "c": behaviorSettings]
+        return String(decoding: (try? JSONSerialization.data(withJSONObject: answer)) ?? Data(), as: UTF8.self)
     }
 
     /// Applies behavior settings as a fetched answer does.
