@@ -156,8 +156,8 @@ extern NSString* const kCountlyAIEventFeedback;
 - (void)recordOpenTimers;
 
 /**
- * A number that changes when another user comes, or when the user refuses the consent in temporary consent mode.
- * @discussion A call reads it when it begins and compares it before its events are stored, so that they never reach another user.
+ * A number that changes when another user comes, and when the user gives, removes or refuses the consent for events.
+ * @discussion A call reads it when it begins and compares it before its events are stored, so that they never reach another user and hold nothing from a time without consent.
  */
 + (NSUInteger)userMark;
 

@@ -10,8 +10,8 @@
 import XCTest
 @testable import Countly
 
-/// AI observability: calls that are open for a while. What a timer measures, what a halt, the end of the app and
-/// another user do with an open call, and calls around the start of the SDK.
+/// AI observability: calls that are open for a while. What a timer measures, what a halt, the end of the app, another
+/// user and a changed consent do with an open call, and calls around the start of the SDK.
 class CountlyAITimerTests: CountlyAITestCase {
     /// The timer measures the latency and the time to first token, and fills in the model and provider it was started
     /// with.
@@ -194,6 +194,47 @@ class CountlyAITimerTests: CountlyAITestCase {
         XCTAssertEqual(0, try aiEvents().count, "nothing waits for the next user")
         XCTAssertEqual(["user-1"], usersOfTheRequestsWithACall())
         XCTAssertEqual(["incomplete"], byKey(try sentEvents(), Self.interaction).map { $0["status"] as? String })
+    }
+
+    /// A call that is open when the events consent changes is not recorded: neither when the consent was removed, also
+    /// when it is given again before the call ends, nor when the call began without it. Changes that leave the events
+    /// consent as it was keep the call.
+    func test_openCallWhoseConsentChanged_isNotRecorded() throws {
+        let sdk = Countly.sharedInstance()
+        let require = { CountlyConsentManager.sharedInstance().applyConsentRequirement($0) }
+        let give = { sdk.giveConsent(forFeature: .events) }
+        let remove = { sdk.cancelConsent(forFeature: .events) }
+        let views = { sdk.giveConsent(forFeature: .viewTracking); sdk.cancelConsent(forFeature: .viewTracking) }
+        let all = { sdk.cancelConsentForAllFeatures(); sdk.giveAllConsents() }
+
+        let dropping: [() -> Void] = [remove, { remove(); give() }, all]
+        for change in dropping {
+            XCTAssertFalse(try isRecorded(consents: [.events], after: change))
+        }
+        XCTAssertFalse(try isRecorded(consents: [.viewTracking], after: give))
+        XCTAssertFalse(try isRecorded(consents: nil, after: { require(true); require(false) }))
+
+        let keeping: [() -> Void] = [{}, give, views, { require(false); require(true) }]
+        for change in keeping {
+            XCTAssertTrue(try isRecorded(consents: [.events], after: change))
+        }
+        XCTAssertTrue(try isRecorded(consents: nil, after: { remove(); give() }))
+    }
+
+    /// Whether a call is recorded that begins with these consents and ends after the change. Without a list no consent
+    /// is required.
+    private func isRecorded(consents: [CLYConsent]?, after change: () -> Void) throws -> Bool {
+        startSDK { config in
+            guard let consents = consents else { return }
+            config.requiresConsent = true
+            config.consents = consents
+        }
+        defer { Countly.sharedInstance().halt(true) }
+        let open = ai().startInteraction(model: "gpt-4o", provider: nil)
+        change()
+        let isRecorded = open.end(usage: nil, status: .success) != nil
+        XCTAssertEqual(isRecorded ? [Self.interaction] : [], keys(try aiEvents()))
+        return isRecorded
     }
 
     /// The device ID of each queued request that carries a model call, in the order of the queue.

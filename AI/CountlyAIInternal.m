@@ -134,15 +134,15 @@ static dispatch_once_t onceToken;
     return info;
 }
 
-/// Records the events of a model call and returns its IDs, or nil when the call is not wanted any more, because the consent was refused,
-/// the user changed or the SDK was halted since the user mark was read. The app's run ID provider runs before and its prompt callback
+/// Records the events of a model call and returns its IDs, or nil when the call is not wanted any more, because the consent for events
+/// or the user changed or the SDK was halted since the user mark was read. The app's run ID provider runs before and its prompt callback
 /// after, so no lock is held while they do.
 - (CountlyAIPromptInfo *)storeInteraction:(CountlyAIInteraction *)interaction runID:(NSString *)runID method:(NSString *)method timer:(CountlyAITimerValues *)timer userMark:(NSUInteger)userMark
 {
     CLY_HOLD_CONSENT_CHANGES();
     if (userMark != CountlyAIInternal.userMark)
     {
-        CLY_LOG_D(@"%s %@, the consent was refused or the user changed since the call began, it is not recorded", __FUNCTION__, method);
+        CLY_LOG_D(@"%s %@, the consent for events or the user changed since the call began, it is not recorded", __FUNCTION__, method);
         return nil;
     }
 
@@ -314,7 +314,8 @@ static dispatch_once_t onceToken;
 
 + (NSUInteger)userMark
 {
-    return CountlyConsentManager.sharedInstance.refusalCount + CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount;
+    CountlyConsentManager* consentManager = CountlyConsentManager.sharedInstance;
+    return consentManager.refusalCount + consentManager.eventsConsentChangeCount + CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount;
 }
 
 /// Whether this module belongs to the running SDK, the consent for events is given and the server allows tracking.
