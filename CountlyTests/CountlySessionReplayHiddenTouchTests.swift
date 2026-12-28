@@ -16,30 +16,6 @@ import XCTest
 /// is hidden looks the same while it is pressed.
 final class CountlySessionReplayHiddenTouchTests: CountlySessionReplayTestCase {
 
-    /// A finger the test moves.
-    private final class Finger: UITouch {
-        var place = CGPoint.zero
-        var now = UITouch.Phase.began
-        weak var target: UIView?
-        weak var shownIn: UIWindow?
-        override var phase: UITouch.Phase { now }
-        override var view: UIView? { target }
-        override var window: UIWindow? { shownIn }
-        override func location(in view: UIView?) -> CGPoint { place }
-    }
-
-    /// The touch event of one finger.
-    private final class FingerEvent: UIEvent {
-        let finger: Finger
-        init(_ finger: Finger) { self.finger = finger }
-        override var type: UIEvent.EventType { .touches }
-        override var allTouches: Set<UITouch>? { [finger] }
-    }
-
-    /// A window named as the ones the system shows its keyboard in.
-    @objc(UIRemoteKeyboardTestWindow)
-    private final class KeyboardWindow: UIWindow {}
-
     private var window = UIWindow()
     private var pad = UIView()
     private var key = UIButton()
@@ -68,10 +44,6 @@ final class CountlySessionReplayHiddenTouchTests: CountlySessionReplayTestCase {
         window.addSubview(pad)
         window.addSubview(other)
         window.isHidden = false
-    }
-
-    private func middle(of view: UIView) -> CGPoint {
-        view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
     }
 
     /// Puts a finger down on one view and lifts it on another, or on the same. It is a new finger unless one is given.

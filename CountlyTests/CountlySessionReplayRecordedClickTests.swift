@@ -1,0 +1,391 @@
+//
+//  CountlySessionReplayRecordedClickTests.swift
+//  CountlyTests
+//
+//  This code is provided under the MIT License.
+//
+//  Please visit www.count.ly for more information.
+//
+
+import SwiftUI
+import XCTest
+@testable import Countly
+
+#if os(iOS)
+/// Which taps become events of a recording, when, and for whom.
+final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase {
+
+    private var replay: CountlySessionReplayInternal { CountlySessionReplayInternal.sharedInstance() }
+    private var recorder: CountlySessionReplayRecorder? {
+        replay.value(forKey: "recorder") as? CountlySessionReplayRecorder
+    }
+    private var study: [String: Any] { studyAnswer(collectsInteractions: true) }
+    private let pinIsHidden: [[String: Any]] = [["v": "Pin", "m": "all"]]
+    private let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+    /// Longer than what is on the screen waits in case it turns out to be hidden, in seconds.
+    private let aMoment: TimeInterval = 1.6
+
+    override func tearDown() {
+        window.isHidden = true
+        super.tearDown()
+    }
+
+    /// Starts with the given behavior settings, and has the recorder read the window of the test.
+    @discardableResult
+    private func record(_ settings: [String: Any], requiresConsent: Bool = false) throws -> CountlyConfig {
+        window.isHidden = false
+        let config = start(with: settings, requiresConsent: requiresConsent)
+        let recorder = try XCTUnwrap(self.recorder)
+        recorder.windowsOverride = [window]
+        return config
+    }
+
+    /// Reads the screen as the timer of the recorder does.
+    private func readScreen() {
+        replay.perform(NSSelectorFromString("onCaptureTimer:"), with: nil)
+    }
+
+    /// Shows a button in place of what is on the screen, and has it read.
+    private func showButton(_ title: String) -> UIButton {
+        window.subviews.forEach { $0.removeFromSuperview() }
+        let button = UIButton(type: .system)
+        button.frame = CGRect(x: 40, y: 300, width: 200, height: 44)
+        button.setTitle(title, for: .normal)
+        window.addSubview(button)
+        window.layoutIfNeeded()
+        readScreen()
+        return button
+    }
+
+    /// Taps the middle of a view, as the SDK gets it from the system.
+    private func tap(_ view: UIView) {
+        let finger = Finger()
+        finger.shownIn = view.window
+        finger.place = middle(of: view)
+        finger.target = view.window?.hitTest(finger.place, with: nil)
+        let event = FingerEvent(finger)
+        CountlyRageClickTracker.sharedInstance()?.follow(event)
+        finger.now = .ended
+        finger.time = ProcessInfo.processInfo.systemUptime
+        CountlyRageClickTracker.sharedInstance()?.follow(event)
+    }
+
+    /// Makes a recording, as the app or a trigger does.
+    private func trigger() {
+        XCTAssertNotNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
+    }
+
+    private func openRecordings() -> Int {
+        (replay.value(forKey: "triggeredRecordings") as? [Any] ?? []).count
+    }
+
+    /// The app names the screen shown.
+    private func name(_ screen: String) {
+        Countly.sharedInstance().views().startAutoStoppedView(screen)
+    }
+
+    /// The app names a screen that is not hidden, as if a moment ago: until then more of it is hidden.
+    private func nameHome() {
+        name("Home")
+        recorder?.hides = .nothing
+    }
+
+    private func wait(_ seconds: TimeInterval) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+    }
+
+    /// The taps in the event queue, oldest first.
+    private func clicks() -> [CountlyEvent] {
+        (TestUtils.getCurrentEQ() ?? []).filter { $0.key == "[CLY]_recording_click" }
+    }
+
+    /// The words of the taps in the event queue.
+    private func words() -> [String?] {
+        clicks().map { $0.segmentation["txt"] as? String }
+    }
+
+    /// The requests with a tap.
+    private func requestsWithClicks() -> [String] {
+        (TestUtils.getCurrentRQ() ?? []).filter { $0.contains("recording_click") }
+    }
+
+    /// While a study collects interactions each tap is recorded at once, with what a click event says, the words and
+    /// its time.
+    func test_aStudyOfInteractions_recordsEachTapAtOnce() throws {
+        try record(["rec_st": study])
+        Countly.sharedInstance().views().startView("Checkout")
+        let button = showButton("Pay now")
+        button.accessibilityIdentifier = "pay"
+        tap(button)
+
+        let click = try XCTUnwrap(clicks().first)
+        let told: NSDictionary = [
+            "x": 140, "y": 322, "width": 390, "height": 844, "view": "Checkout", "sel": "UIButton#pay", "txt": "Pay now"
+        ]
+        XCTAssertEqual(told, NSDictionary(dictionary: click.segmentation))
+        XCTAssertEqual(1, click.count)
+        XCTAssertEqual(0, click.sum)
+        XCTAssertEqual(0, click.duration)
+        XCTAssertEqual(Date().timeIntervalSince1970, click.timestamp, accuracy: 1)
+
+        tap(showButton("Sign out"))
+        XCTAssertEqual(["Pay now", "Sign out"], words())
+    }
+
+    /// A study that does not collect interactions records no tap.
+    func test_aStudyWithoutInteractions_recordsNoTap() throws {
+        for collectsInteractions in [false, true] {
+            try record(["rec_st": studyAnswer(collectsInteractions: collectsInteractions)])
+            tap(showButton("Pay now"))
+            XCTAssertEqual(collectsInteractions ? ["Pay now"] : [], words())
+            Countly.sharedInstance().halt(true)
+        }
+    }
+
+    /// A recording that a trigger opens starts with the taps kept, each with its own time. It takes the next ones at
+    /// once, and none after its end.
+    func test_aTrigger_recordsTheKeptTapsAndThenEachUntilTheEnd() throws {
+        try record(["rec": true, "rec_a": 1])
+        tap(showButton("First"))
+        replay.seal()
+        let second = showButton("Second")
+        tap(second)
+        XCTAssertEqual([], words(), "nothing is recorded yet")
+
+        let triggered = Date().timeIntervalSince1970
+        trigger()
+        XCTAssertEqual(["First", "Second"], words())
+        let times = clicks().map { $0.timestamp }
+        XCTAssertEqual(times.sorted(), times)
+        XCTAssertEqual(2, Set(times).count)
+        XCTAssertLessThanOrEqual(times.last ?? .infinity, triggered)
+
+        tap(second)
+        XCTAssertEqual(["First", "Second", "Second"], words())
+        XCTAssertTrue(TestUtils.waitUntil("the recording ends") { openRecordings() == 0 })
+        tap(second)
+        XCTAssertEqual(["First", "Second", "Second"], words())
+    }
+
+    /// A tap that is in a study and in several triggered recordings is recorded once.
+    func test_aTapInSeveralRecordings_isRecordedOnce() throws {
+        try record(["rec": true, "rec_a": 60, "rec_st": study])
+        tap(showButton("Pay now"))
+        trigger()
+        trigger()
+        tap(showButton("Sign out"))
+        trigger()
+        XCTAssertEqual(3, openRecordings())
+        XCTAssertEqual(["Pay now", "Sign out"], words())
+    }
+
+    /// A chunk takes fifty taps, and the next one takes taps again.
+    func test_aChunk_takesFiftyTaps() throws {
+        try record(["rec_st": study])
+        let button = showButton("Pay now")
+        for _ in 0..<60 {
+            replay.tapReceived(button, segmentation: [:], timestamp: Date().timeIntervalSince1970)
+        }
+        XCTAssertEqual(50, clicks().count)
+
+        replay.seal()
+        tap(button)
+        XCTAssertEqual(51, clicks().count)
+    }
+
+    /// The tap that signs a user out is sent as theirs, in the stream it was made in.
+    func test_aTapThatSignsOut_belongsToTheUserWhoMadeIt() throws {
+        try record(["rec_st": study])
+        let stream = try XCTUnwrap(CountlyConnectionManager.sharedInstance().recordingStreamID)
+        tap(showButton("Sign out"))
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+
+        let request = TestUtils.parseQueryString(try XCTUnwrap(requestsWithClicks().first))
+        XCTAssertEqual(TestUtils.commonDeviceId, request["device_id"] as? String)
+        XCTAssertEqual(stream, request["rsid"] as? String)
+        XCTAssertEqual([], words())
+    }
+
+    /// A tap kept for a trigger is not recorded for the next user.
+    func test_aKeptTap_isNotRecordedForTheNextUser() throws {
+        try record(["rec": true, "rec_a": 60])
+        tap(showButton("Sign out"))
+        // when the app changes the user on another thread, a trigger can come before Session Replay hears of it
+        CountlySessionReplayHooksRegister(nil)
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        CountlySessionReplayHooksRegister(replay)
+        trigger()
+        XCTAssertEqual([], words())
+
+        tap(showButton("Buy"))
+        XCTAssertEqual(["Buy"], words(), "the one of the next user is")
+    }
+
+    /// A tap that waits when the device ID or the app key changes is recorded only when the same user goes on.
+    func test_aTapThatWaits_isRecordedOnlyForTheUserWhoMadeIt() throws {
+        let changes: [String: () -> Void] = [
+            "same user": { Countly.sharedInstance().changeDeviceID(withMerge: "same_user") },
+            "another user": { Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user") },
+            "another app": { Countly.sharedInstance().setNewAppKey("next_app") }
+        ]
+        for (whoGoesOn, change) in changes {
+            try record(["rec_st": study, "rec_scr": pinIsHidden])
+            tap(showButton("Sign out"))
+            XCTAssertEqual(0, clicks().count, "it waits")
+            change()
+            wait(aMoment)
+            XCTAssertEqual(whoGoesOn == "same user" ? 1 : 0, clicks().count, whoGoesOn)
+            XCTAssertEqual([], requestsWithClicks(), whoGoesOn)
+            Countly.sharedInstance().halt(true)
+        }
+    }
+
+    /// Taps need the "session-replay" consent and no other one, also when they are recorded a moment later.
+    func test_aTap_needsTheConsentOfSessionReplay() throws {
+        for isRemoved in [false, true] {
+            try record(["rec_st": study, "rec_scr": pinIsHidden], requiresConsent: true)
+            tap(showButton("Pay now"))
+            if isRemoved {
+                Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.sessionReplay)
+            }
+            wait(aMoment)
+            XCTAssertEqual(isRemoved ? 0 : 1, clicks().count)
+            Countly.sharedInstance().halt(true)
+        }
+    }
+
+    /// Who wants the tap on a screen that turns out to be hidden.
+    private enum Wanted: CaseIterable {
+        case byAStudy, byATriggerBeforeTheName, byATriggerAfterTheName
+    }
+
+    /// While the project hides screens a tap waits as chunks do. One on a screen that turns out to be hidden goes with
+    /// what the recording showed of it, and the others are recorded with their own time.
+    func test_aTapOnAScreenThatTurnsOutToBeHidden_isNotRecorded() throws {
+        for wanted in Wanted.allCases {
+            let wants: [String: Any] = wanted == .byAStudy ? ["rec_st": study] : ["rec": true, "rec_a": 60]
+            try record(wants.merging(["rec_scr": pinIsHidden]) { own, _ in own })
+            nameHome()
+            tap(showButton("Open"))
+            let tapped = Date().timeIntervalSince1970
+            XCTAssertEqual([], words(), "it waits")
+            wait(aMoment)
+
+            // drawn and tapped before the app names it
+            tap(showButton("Digit 5"))
+            if wanted == .byATriggerBeforeTheName {
+                trigger()
+            }
+            name("Pin")
+            wait(0.3)
+            if wanted == .byATriggerAfterTheName {
+                trigger()
+            }
+            wait(aMoment)
+            XCTAssertEqual(["Open"], words(), "\(wanted)")
+            XCTAssertLessThanOrEqual(clicks().first?.timestamp ?? .infinity, tapped)
+            Countly.sharedInstance().halt(true)
+        }
+    }
+
+    /// A tap on a hidden screen is no event.
+    func test_aTapOnAHiddenScreen_isNotRecorded() throws {
+        try record(["rec_st": study, "rec_scr": pinIsHidden])
+        name("Pin")
+        tap(showButton("Digit 5"))
+        nameHome()
+        tap(showButton("Open"))
+        wait(aMoment)
+        XCTAssertEqual(["Open"], words())
+    }
+
+    /// A tap on something masked or blocked, or on the keyboard, is no event.
+    func test_aTapOnSomethingHidden_isNotRecorded() throws {
+        try record(["rec_st": study])
+        let key = showButton("5")
+        let marks = CountlySessionReplay.sharedInstance()
+        marks.maskView(key)
+        tap(key)
+        marks.unmaskView(key)
+        marks.blockView(key)
+        tap(key)
+        marks.unblockView(key)
+        let marker = CountlySessionReplayMarkerView(frame: key.frame)
+        window.addSubview(marker)
+        tap(key)
+        marker.removeFromSuperview()
+
+        let keyboard = KeyboardWindow(frame: window.bounds)
+        let letter = UIButton(frame: key.frame)
+        keyboard.addSubview(letter)
+        keyboard.isHidden = false
+        tap(letter)
+        keyboard.isHidden = true
+        XCTAssertEqual(0, clicks().count)
+
+        tap(key)
+        XCTAssertEqual(["5"], words(), "nothing hides it now")
+    }
+
+    /// Settings that hide more drop the taps kept with what was read without them.
+    func test_settingsThatHideMore_dropTheKeptTaps() throws {
+        let config = try record(["rec": true, "rec_a": 60])
+        tap(showButton("Order 12500"))
+        applyBehaviorSettings(["rec": true, "rec_a": 60, "rec_mask": "strict"], config: config)
+        trigger()
+        XCTAssertEqual(0, clicks().count)
+
+        tap(showButton("Order 12500"))
+        XCTAssertEqual([nil], words(), "one without words")
+    }
+
+    /// While the screen can not be read under settings that hide more, a tap has no words of what was read before.
+    func test_aScreenThatCanNotBeRead_hasNoWordsOfBefore() throws {
+        let config = try record(["rec_st": study])
+        let button = showButton("Order 12500")
+        tap(button)
+        let unreadable = CountlySessionReplayMarkerView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        unreadable.mode = .text
+        unreadable.setValue(5, forKey: "text")
+        window.addSubview(unreadable)
+        applyBehaviorSettings(["rec_st": study, "rec_mask": "strict"], config: config)
+        tap(button)
+        unreadable.removeFromSuperview()
+        XCTAssertEqual(["Order 12500", nil], words())
+    }
+
+    /// The marker a SwiftUI modifier lays over its content.
+    private func marker(in view: UIView) -> CountlySessionReplayMarkerView? {
+        if let marker = view as? CountlySessionReplayMarkerView {
+            return marker
+        }
+        return view.subviews.compactMap { marker(in: $0) }.first
+    }
+
+    /// A tap on a SwiftUI button has the words the app gives for its text, as nothing else tells them.
+    func test_aSwiftUIButton_hasTheWordsTheAppGives() throws {
+        try record(["rec_st": study])
+        let host = UIHostingController(rootView: SwiftUIButtonFixture())
+        window.rootViewController = host
+        host.view.frame = window.bounds
+        let isRead = TestUtils.waitUntil("SwiftUI has laid out its button", timeout: 5) {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            CATransaction.flush()
+            readScreen()
+            return "\(replay.value(forKey: "currentChunk") ?? "")".contains("Pay now")
+        }
+        XCTAssertTrue(isRead)
+        tap(try XCTUnwrap(marker(in: host.view)))
+        XCTAssertEqual(["Pay now"], words())
+    }
+}
+
+/// A SwiftUI screen with a button, whose text the app gives for recordings.
+private struct SwiftUIButtonFixture: View {
+    /// The screen.
+    var body: some View {
+        Button(action: {}, label: { Text("Pay now").countlyText("Pay now") })
+    }
+}
+#endif

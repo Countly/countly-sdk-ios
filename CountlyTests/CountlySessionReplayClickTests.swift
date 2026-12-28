@@ -13,7 +13,7 @@ import UIKit
 import XCTest
 @testable import Countly
 
-/// What Session Replay gets of the touches and the rage clicks, and that they stay the SDK's own.
+/// What Session Replay gets of the touches, the taps and the rage clicks, and that rage clicks stay the SDK's own.
 final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
 
     private let hooks = RecordingHooks()
@@ -44,36 +44,145 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
         XCTAssertEqual([.began, .ended, .began, .ended, .began, .ended, .began, .ended], hooks.touches)
         XCTAssertEqual(0, rageClicks().count)
 
-        hooks.asksForRageClicks = true
+        hooks.asksForTaps = true
         rageClicks(1, on: button)
         XCTAssertEqual(1, rageClicks().count)
         let click = NSDictionary(dictionary: try XCTUnwrap(rageClicks().first?.segmentation))
         XCTAssertEqual("rage_click", click["type"] as? String)
         XCTAssertEqual([click], hooks.clicks)
 
-        hooks.asksForRageClicks = false
+        hooks.asksForTaps = false
         rageClicks(1, on: button)
         XCTAssertEqual(1, rageClicks().count)
     }
 
     /**
      * <pre>
-     * A touch the library asks for only when it starts, or only when it ends, is no tap.
+     * The library is told of each tap it asks for as a click event has it: with the element, the view, the place and
+     * its own time, also in an app that did not turn rage clicks on.
      *
-     * 1- Start without rage clicks and tap 8 times, with the library asking for one half of each tap
-     * 2- Verify nothing is recorded
+     * 1- Start without rage clicks, start a view, and tap a label in a button 4 times while the library asks
+     * 2- Verify it got 4 taps on the button, each with its own time, and that the rage click says the same
+     * 3- Tap once more while it does not ask, and verify it got no more
+     * </pre>
+     */
+    func test_aTap_reachesTheLibraryAsAClickEventHasIt() throws {
+        start { $0.enableRageClickTracking = false }
+        Countly.sharedInstance().views().startView("Checkout")
+        let label = UILabel()
+        button.addSubview(label)
+        hooks.asksForTaps = true
+        taps(4, on: label)
+
+        let told: NSDictionary = [
+            "x": 160, "y": 322, "width": 393, "height": 852, "view": "Checkout", "sel": "UIButton#pay"
+        ]
+        XCTAssertEqual(Array(repeating: told, count: 4), hooks.taps)
+        XCTAssertEqual([button, button, button, button], hooks.tappedViews)
+        let click = NSMutableDictionary(dictionary: try XCTUnwrap(rageClicks().first?.segmentation))
+        click.removeObject(forKey: "type")
+        XCTAssertEqual(told, click)
+
+        let age = ProcessInfo.processInfo.systemUptime - time
+        XCTAssertEqual(Date().timeIntervalSince1970 - age, hooks.tapTimes.last ?? 0, accuracy: 1)
+        for (last, next) in zip(hooks.tapTimes, hooks.tapTimes.dropFirst()) {
+            XCTAssertEqual(0.25, next - last, accuracy: 0.1)
+        }
+
+        hooks.asksForTaps = false
+        tap(button, at: spot)
+        XCTAssertEqual(4, hooks.taps.count)
+    }
+
+    /**
+     * <pre>
+     * A drag, a long press, a cancelled touch, two fingers and a tap in a window above the normal level are no taps for
+     * the library either.
+     *
+     * 1- Do each of them while the library asks, and verify it got no tap
+     * 2- Tap once, and verify it got that one
+     * </pre>
+     */
+    func test_onlyTaps_reachTheLibrary() {
+        start()
+        hooks.asksForTaps = true
+        send(.began, button)
+        send(.moved, button, at: CGPoint(x: spot.x, y: spot.y + 11))
+        send(.ended, button)
+        send(.began, button)
+        time += 0.5
+        send(.ended, button)
+        send(.began, button)
+        send(.cancelled, button)
+        send(.began, button)
+        follow([touch(.stationary, button, spot), touch(.began, button, CGPoint(x: spot.x + 20, y: spot.y))])
+        send(.ended, button)
+        window.windowLevel = .statusBar
+        tap(button, at: spot)
+        window.windowLevel = .normal
+        XCTAssertEqual(0, hooks.taps.count)
+
+        tap(button, at: spot)
+        XCTAssertEqual(1, hooks.taps.count)
+    }
+
+    /**
+     * <pre>
+     * A tap is one on the element the finger went down on, also when the app takes that away before the finger goes up.
+     *
+     * 1- Put a finger on a button, take the button off the screen and lift the finger, while the library asks
+     * 2- Verify it got a tap on the button
+     * </pre>
+     */
+    func test_aTapOnAViewTheAppTakesAway_reachesTheLibrary() {
+        start()
+        hooks.asksForTaps = true
+        send(.began, button)
+        button.removeFromSuperview()
+        send(.ended, button)
+        XCTAssertEqual(["UIButton#pay"], hooks.taps.map { $0["sel"] as? String })
+        XCTAssertEqual([button], hooks.tappedViews)
+    }
+
+    /**
+     * <pre>
+     * Taps count also on a view that is left out of rage clicks.
+     *
+     * 1- Mark a button as tapped fast on purpose, and tap it 4 times while the library asks
+     * 2- Verify the library got 4 taps, and there is no rage click
+     * </pre>
+     */
+    func test_aViewLeftOutOfRageClicks_hasTaps() {
+        start()
+        hooks.asksForTaps = true
+        button.accessibilityIdentifier = "plus cly_frustration_ignore"
+        rageClicks(1, on: button)
+        XCTAssertEqual(4, hooks.taps.count)
+        XCTAssertEqual(0, rageClicks().count)
+    }
+
+    /**
+     * <pre>
+     * A touch the library asks for only when it starts, or only when it ends, is no tap for it.
+     *
+     * 1- Start without rage clicks and with them, and tap 8 times with the library asking for one half of each tap
+     * 2- Verify it got no tap, and only the app's own rage click is recorded
      * </pre>
      */
     func test_aTouchThatIsHalfAskedFor_isNoTap() {
-        start { $0.enableRageClickTracking = false }
-        for index in 0..<8 {
-            time += 0.125
-            hooks.asksForRageClicks = index % 2 == 0
-            send(.began, button)
-            hooks.asksForRageClicks = index % 2 == 1
-            send(.ended, button)
+        for isTurnedOn in [false, true] {
+            start { $0.enableRageClickTracking = isTurnedOn }
+            for index in 0..<8 {
+                time += 0.125
+                hooks.asksForTaps = index % 2 == 0
+                send(.began, button)
+                hooks.asksForTaps = index % 2 == 1
+                send(.ended, button)
+            }
+            XCTAssertEqual(isTurnedOn ? 1 : 0, rageClicks().count)
+            XCTAssertEqual(0, hooks.taps.count)
+            Countly.sharedInstance().halt(true)
         }
-        XCTAssertEqual(0, rageClicks().count)
     }
 
     /**
@@ -89,7 +198,7 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
         rageClicks(1, on: button)
         XCTAssertEqual(1, rageClicks().count)
 
-        hooks.asksForRageClicks = true
+        hooks.asksForTaps = true
         rageClicks(1, on: button)
         XCTAssertEqual(2, rageClicks().count)
         XCTAssertEqual(2, hooks.clicks.count)
@@ -97,15 +206,15 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
 
     /**
      * <pre>
-     * The "session-replay" consent does not stand in for the "clicks" consent.
+     * The "session-replay" consent does not stand in for the "clicks" consent, which only rage clicks need.
      *
-     * 1- Start with the consent of Session Replay only and have the library ask for rage clicks
-     * 2- Make one, and verify nothing is recorded
+     * 1- Start with the consent of Session Replay only and have the library ask for taps
+     * 2- Make a rage click, and verify nothing is recorded and the library got its taps
      * 3- Give the "clicks" consent, make one, and verify it is recorded
      * </pre>
      */
     func test_rageClicks_needTheClicksConsent() {
-        hooks.asksForRageClicks = true
+        hooks.asksForTaps = true
         start {
             $0.enableRageClickTracking = false
             $0.requiresConsent = true
@@ -113,6 +222,7 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
         }
         rageClicks(1, on: button)
         XCTAssertEqual(0, rageClicks().count)
+        XCTAssertEqual(4, hooks.taps.count)
 
         Countly.sharedInstance().giveConsent(forFeature: .clicks)
         rageClicks(1, on: button)

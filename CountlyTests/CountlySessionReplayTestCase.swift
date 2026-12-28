@@ -28,6 +28,32 @@ extension CountlySessionReplayRecorder {
     }
 }
 
+/// A finger a test moves, as an app can not make a touch itself.
+final class Finger: UITouch {
+    var place = CGPoint.zero
+    var now = UITouch.Phase.began
+    var time = ProcessInfo.processInfo.systemUptime
+    weak var target: UIView?
+    weak var shownIn: UIWindow?
+    override var phase: UITouch.Phase { now }
+    override var timestamp: TimeInterval { time }
+    override var view: UIView? { target }
+    override var window: UIWindow? { shownIn }
+    override func location(in view: UIView?) -> CGPoint { place }
+}
+
+/// The touch event of one finger.
+final class FingerEvent: UIEvent {
+    let finger: Finger
+    init(_ finger: Finger) { self.finger = finger }
+    override var type: UIEvent.EventType { .touches }
+    override var allTouches: Set<UITouch>? { [finger] }
+}
+
+/// A window named as the ones the system shows its keyboard in.
+@objc(UIRemoteKeyboardTestWindow)
+final class KeyboardWindow: UIWindow {}
+
 /// What the Session Replay tests share: the nodes of a frame the recorder read, and the SDK started with Session
 /// Replay on.
 class CountlySessionReplayTestCase: CountlyBaseTestCase {
@@ -92,6 +118,11 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
             color.setFill()
             UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: cornerRadius).fill()
         }
+    }
+
+    /// The middle of a view, in its window.
+    func middle(of view: UIView) -> CGPoint {
+        view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
     }
 
     /// The place and the size of a node.

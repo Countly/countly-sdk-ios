@@ -14,6 +14,7 @@
 * Added Session Replay (Experimental!), a library of its own ("CountlySessionReplay" in the Swift package, "Countly/SessionReplay" in CocoaPods) that records the screens of the app as boxes, colors and text, never as pictures, together with the touches.
   * Recording is off until the SDK behavior settings of the server turn it on.
   * Recording needs the "CLYConsentSessionReplay" consent when consent is required.
+  * The taps in a recording are sent as events, with the words the recording shows on what was tapped.
   * Rage clicks are recorded while the screen is, also without "enableRageClickTracking", and need the "CLYConsentClicks" consent.
   * "maskView:", "blockView:" and "enableTextMasking" hide the text of a view, a whole view, or every text in recordings.
   * "showView:" records the texts of a view where every text is masked.

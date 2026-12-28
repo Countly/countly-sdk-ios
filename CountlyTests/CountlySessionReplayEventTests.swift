@@ -11,8 +11,8 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
-/// How Session Replay's events sit beside the app's: the start of a recording stays out of the app's event chain, and
-/// triggers match the view name the app gave and the rage clicks of the SDK.
+/// How Session Replay's events sit beside the app's: the start of a recording and its taps stay out of the app's event
+/// chain, and triggers match the view name the app gave and the rage clicks of the SDK.
 final class CountlySessionReplayEventTests: CountlySessionReplayTestCase {
 
     private func events(_ key: String) -> [CountlyEvent] {
@@ -34,6 +34,18 @@ final class CountlySessionReplayEventTests: CountlySessionReplayTestCase {
         let first = try XCTUnwrap(events("first").first)
         let second = try XCTUnwrap(events("second").first)
         XCTAssertEqual(second.peid, first.id, "the app's next event follows its own last event")
+    }
+
+    func test_aRecordedTap_staysOutOfTheAppsEventChainAndIsNoTrigger() throws {
+        startRecording(["rec_te": ["[CLY]_recording_click"]])
+        Countly.sharedInstance().recordEvent("first")
+        Countly.sharedInstance().recordReservedEvent("[CLY]_recording_click", segmentation: [:])
+        Countly.sharedInstance().recordEvent("second")
+        TestUtils.drainMainQueue()
+
+        XCTAssertEqual(events("[CLY]_recording_click").count, 1)
+        XCTAssertEqual(try XCTUnwrap(events("second").first).peid, try XCTUnwrap(events("first").first).id)
+        XCTAssertEqual(openRecordings(), 0)
     }
 
     func test_recordingStart_needsTheSessionReplayConsentAlone() {

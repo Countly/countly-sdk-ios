@@ -53,6 +53,7 @@ static const long long kCountlySRPointerIntervalMs = 50;
 static const long long kCountlySRRecentActivityMs = 60000;
 // the longest trigger key the server accepts in a recording's meta
 static const NSUInteger kCountlySRMaxTriggerKeyLength = 256;
+static const NSUInteger kCountlySRMostClicksInChunk = 50;
 
 typedef NS_ENUM(NSInteger, CLYSRPointerKind)
 {
@@ -123,7 +124,7 @@ static NSString* CountlySRToday(void)
     BOOL _isStudyOver;
     // the rules the frames read so far follow
     NSArray<NSDictionary *> *_hiddenScreensUsed;
-    // what waits a moment before it is sent, in case it shows a screen that turns out to be hidden: its chunks and how to send them
+    // what waits a moment before it is sent or recorded, in case it shows a screen that turns out to be hidden: its chunks and how to send them
     NSMutableArray<NSMutableDictionary *> *_waiting;
     long long _lastActivity;
     long long _lastPointerMove;
@@ -789,6 +790,7 @@ static NSString* CountlySRToday(void)
     for (NSDictionary* recording in [_triggeredRecordings arrayByAddingObjectsFromArray:_waiting])
         [self hideChunksIn:recording[@"chunks"] since:since];
 
+    [self dropClicks:_currentChunk[@"clicks"] since:since];
     NSPredicate* isBefore = [NSPredicate predicateWithBlock:^BOOL(NSArray* entry, NSDictionary* bindings) { return [entry[0] longLongValue] <= since; }];
     [(NSMutableArray *)_currentChunk[@"frames"] filterUsingPredicate:isBefore];
     [(NSMutableArray *)_currentChunk[@"pointer"] filterUsingPredicate:isBefore];
@@ -808,6 +810,7 @@ static NSString* CountlySRToday(void)
         if ([chunk[@"t1"] longLongValue] <= since)
             continue;
 
+        [self dropClicks:chunk[@"clicks"] since:since];
         NSMutableDictionary* shorter = chunk.mutableCopy;
         NSArray* frames = [chunk[@"data"][@"frames"] filteredArrayUsingPredicate:isBefore];
         if (frames.count)
@@ -828,7 +831,18 @@ static NSString* CountlySRToday(void)
     }
 }
 
-/// Sends chunks: at once, or after a moment while the project hides screens, so that what turns out to show one can still be dropped.
+/// Drops the clicks made since a time, also the ones that wait to be recorded.
+- (void)dropClicks:(NSArray<NSMutableDictionary *> *)clicks since:(long long)since
+{
+    for (NSMutableDictionary* click in clicks)
+    {
+        if ([click[@"ts"] doubleValue] * 1000 > since)
+            click[@"isDone"] = @YES;
+    }
+}
+
+/// Sends chunks, or records clicks: at once, or after a moment while the project hides screens, so that what turns out to show one can
+/// still be dropped.
 - (void)sendSoon:(NSArray<NSDictionary *> *)chunks with:(void (^)(NSArray<NSDictionary *> *chunks))send
 {
     if (_isEnding || ![_settings[kCountlySRSettingHiddenScreens] count])
@@ -1172,6 +1186,7 @@ static NSString* CountlySRToday(void)
         @"viewport": NSMutableArray.new,
         @"visibility": NSMutableArray.new,
         @"location": NSMutableArray.new,
+        @"clicks": NSMutableArray.new,
     }.mutableCopy;
 
     // whose screen it shows, as another user can go on before it is packed and sent
@@ -1277,6 +1292,7 @@ static NSString* CountlySRToday(void)
             @"visibility": finished[@"visibility"],
             @"location": finished[@"location"],
         },
+        @"clicks": finished[@"clicks"],
         @"data": data,
     };
 
@@ -1471,6 +1487,8 @@ static NSString* CountlySRToday(void)
     _lastRecordingID = recording[@"rid"];
     CLY_LOG_D(@"%s a recording was triggered, trigger: [%@], recording: [%@], keptChunkCount: [%lu]", __FUNCTION__, type, _lastRecordingID, (unsigned long)_buffer.count);
     [self recordStartOfRecording:recording];
+    for (NSDictionary* chunk in recording[@"chunks"])
+        [self recordClicks:chunk[@"clicks"]];
 
     NSTimeInterval after = MIN([_settings[kCountlySRSettingAfter] doubleValue], [_settings[kCountlySRSettingMaxDuration] doubleValue]);
     NSUInteger generation = _generation;
@@ -1615,7 +1633,7 @@ static NSString* CountlySRToday(void)
 
 - (void)eventRecorded:(NSString *)key segmentation:(NSDictionary *)segmentation
 {
-    if (!_isEnabledByDeveloper || [key isEqualToString:kCountlyReservedEventRecordingStart])
+    if (!_isEnabledByDeveloper || [key isEqualToString:kCountlyReservedEventRecordingStart] || [key isEqualToString:kCountlyReservedEventRecordingClick])
         return;
 
     dispatch_async(dispatch_get_main_queue(), ^
@@ -1688,7 +1706,7 @@ static NSString* CountlySRToday(void)
 }
 
 /// Follows the first finger for the pointer track; a touch also restarts a study recording that ended idle. Returns
-/// whether the SDK should look for rage clicks with the touches, as what the user does is recorded. Main thread only.
+/// whether the SDK should look for a tap and for rage clicks with the touches, as what the user does is recorded. Main thread only.
 - (BOOL)followTouches:(NSSet<UITouch *> *)touches
 {
     if (_studyEndedIdle)
@@ -1765,6 +1783,55 @@ static NSString* CountlySRToday(void)
 {
     id collectsInteractions = _studyRecording[@"studyAnswer"][@"ia"];
     return [collectsInteractions isKindOfClass:NSNumber.class] && [collectsInteractions boolValue];
+}
+
+- (void)tapReceived:(UIView *)element segmentation:(NSDictionary *)segmentation timestamp:(NSTimeInterval)timestamp
+{
+    NSMutableArray<NSMutableDictionary *>* clicks = _currentChunk[@"clicks"];
+    if (!clicks || clicks.count >= kCountlySRMostClicksInChunk)
+        return;
+
+    NSMutableDictionary* told = segmentation.mutableCopy;
+    @try
+    {
+        // while the screen can not be read, the scene read last can show what is hidden since then
+        if ([_currentChunk[@"frames"] count])
+            told[@"txt"] = [_recorder wordsOnView:element at:CGPointMake([segmentation[@"x"] doubleValue], [segmentation[@"y"] doubleValue])];
+    }
+    @catch (NSException* exception)
+    {
+        CLY_LOG_W(@"%s the words on a tapped view could not be read, exception: [%@]", __FUNCTION__, exception.name);
+    }
+
+    NSMutableDictionary* click = @{@"segmentation": told, @"ts": @(timestamp), @"owner": [self ownerOfClicks]}.mutableCopy;
+    [clicks addObject:click];
+    if (_triggeredRecordings.count || [self isStudyCollectingInteractions])
+        [self recordClicks:@[click]];
+}
+
+/// Whose clicks are made now: another one's after a change of the device ID without a merge, or of the app key.
+- (NSString *)ownerOfClicks
+{
+    return [NSString stringWithFormat:@"%lu %@", (unsigned long)CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount, CountlyConnectionManager.sharedInstance.appKey];
+}
+
+/// Records the clicks that are not recorded yet, when chunks can be sent: with the consent, and only for the user who made them.
+- (void)recordClicks:(NSArray<NSMutableDictionary *> *)clicks
+{
+    [self sendSoon:@[] with:^(NSArray<NSDictionary *>* chunks)
+    {
+        if (!CountlyConsentManager.sharedInstance.consentForSessionReplay)
+            return;
+
+        for (NSMutableDictionary* click in clicks)
+        {
+            if (click[@"isDone"] || ![click[@"owner"] isEqual:[self ownerOfClicks]])
+                continue;
+
+            click[@"isDone"] = @YES;
+            [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventRecordingClick segmentation:click[@"segmentation"] count:1 sum:0 duration:0 ID:CountlyCommon.sharedInstance.randomEventID timestamp:[click[@"ts"] doubleValue]];
+        }
+    }];
 }
 
 /// Where a touch is on the screen, in points.

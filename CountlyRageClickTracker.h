@@ -12,7 +12,7 @@
 
 /**
  * Finds rage clicks, 4 taps on one spot of the screen within a second, and records each as a "[CLY]_action" event of the type
- * "rage_click". It follows the touches the app gets, tells Session Replay of them and changes none.
+ * "rage_click". It follows the touches the app gets and changes none. It tells Session Replay of them, and of the taps it asks for.
  */
 @interface CountlyRageClickTracker : NSObject <Resettable>
 
@@ -21,7 +21,7 @@
 /// Starts to look for rage clicks among the touches the app gets.
 - (void)startRageClickTracking;
 
-/// Starts to follow the touches the app gets for Session Replay. Rage clicks are looked for while it asks for them.
+/// Starts to follow the touches the app gets for Session Replay. Taps and rage clicks are looked for while it asks for them.
 - (void)startFollowingTouches;
 
 /**

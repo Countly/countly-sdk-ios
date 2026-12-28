@@ -7,10 +7,12 @@
 #import <Foundation/Foundation.h>
 
 @class UIEvent;
+@class UIView;
 
 NS_ASSUME_NONNULL_BEGIN
 
 extern NSString* const kCountlyReservedEventRecordingStart;
+extern NSString* const kCountlyReservedEventRecordingClick;
 
 /// What the SDK tells the Session Replay package once the app has added the package and turned it on. The package is a
 /// separate library, so the SDK never names its classes and calls it only through this protocol.
@@ -43,8 +45,16 @@ extern NSString* const kCountlyReservedEventRecordingStart;
 #if (TARGET_OS_IOS)
 /// The app gets touches, which it handles after this call. The event is not to be changed or kept. Called on the main
 /// thread.
-/// @return YES when the SDK should look for rage clicks with these touches, also in an app that did not turn that on
+/// @return YES when the SDK should find the tap these touches can be, for @c tapReceived:segmentation:timestamp: and for rage
+/// clicks, also in an app that did not turn those on
 - (BOOL)touchesReceived:(UIEvent *)event;
+
+/// The user tapped a view, with touches that @c touchesReceived: asked for from the first to the last. The app handles the
+/// tap after this call. Called on the main thread.
+/// @param element The control or the cell the tapped view is part of, or the tapped view itself. nil when it is gone already
+/// @param segmentation The tap as a click event tells it: "x", "y", "width", "height", "view" and "sel"
+/// @param timestamp When it happened, in seconds since 1970
+- (void)tapReceived:(nullable UIView *)element segmentation:(NSDictionary *)segmentation timestamp:(NSTimeInterval)timestamp;
 #endif
 
 /// The SDK halts: the package forgets this run, and deletes the chunks waiting to be sent when the storage is cleared.

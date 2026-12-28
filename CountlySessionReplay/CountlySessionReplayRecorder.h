@@ -67,6 +67,11 @@ typedef NS_ENUM(NSInteger, CLYSRHides)
 /// The frames of one chunk as its data: the styles they use, once, and the frames pointing into them.
 - (NSDictionary *)packChunk:(NSArray<NSArray *> *)frames;
 
+/// The words on a view the user tapped, as the scene read last has them and never more than it: all texts in a view that is
+/// tapped as one, such as a button or a row, else the text at the place of the tap, as a label lets touches through to what is
+/// behind it. Nil when there are none, or only placeholders. The place is in the window's coordinates. Main thread only.
+- (nullable NSString *)wordsOnView:(nullable UIView *)view at:(CGPoint)point NS_SWIFT_NAME(words(on:at:));
+
 /// Whether views of the app's windows still wait for their layout, so that the screen is not what a user gets to see
 /// yet. Main thread only.
 + (BOOL)isScreenWaitingForLayout;

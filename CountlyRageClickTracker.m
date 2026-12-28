@@ -28,8 +28,12 @@ static NSString* const kCountlyFrustrationIgnore = @"cly_frustration_ignore";
 
 //NOTE: The touch that is followed, with what a tap records about the element the finger went down on.
 @property (nonatomic) BOOL canBeTap;
+//NOTE: Whether Session Replay asked for the touch from its start on, and whether a tap counts for rage clicks.
+@property (nonatomic) BOOL isAskedFor;
+@property (nonatomic) BOOL isForRageClicks;
 @property (nonatomic) CGPoint touchDownPoint;
 @property (nonatomic) NSTimeInterval touchDownTime;
+@property (nonatomic, weak) UIView* touchDownElement;
 @property (nonatomic) NSDictionary* touchDownSegmentation;
 @property (nonatomic) NSString* touchDownStay;
 
@@ -105,20 +109,15 @@ static dispatch_once_t onceToken;
     if (event.type != UIEventTypeTouches)
         return;
 
-    BOOL isAskedFor = [CountlySessionReplayHooksCurrent() touchesReceived:event];
-    if (!self.isActive && !isAskedFor)
-    {
-        self.canBeTap = NO;
-        return;
-    }
-
-    if (event.allTouches.count != 1)
-    {
-        self.canBeTap = NO;
-        return;
-    }
-
     UITouch* touch = event.allTouches.anyObject;
+    BOOL isAskedForNow = [CountlySessionReplayHooksCurrent() touchesReceived:event];
+    self.isAskedFor = isAskedForNow && (self.isAskedFor || touch.phase == UITouchPhaseBegan);
+    if (event.allTouches.count != 1 || (!self.isActive && !self.isAskedFor))
+    {
+        self.canBeTap = NO;
+        return;
+    }
+
     CGPoint point = [touch locationInView:nil];
 
     if (touch.phase == UITouchPhaseBegan)
@@ -132,7 +131,7 @@ static dispatch_once_t onceToken;
     self.canBeTap = self.canBeTap && isInPlace && isShort && touch.phase != UITouchPhaseCancelled;
 
     if (self.canBeTap && touch.phase == UITouchPhaseEnded)
-        [self addTapEndedAt:touch.timestamp];
+        [self endTapAt:touch.timestamp];
 }
 
 /**
@@ -144,31 +143,45 @@ static dispatch_once_t onceToken;
  */
 - (BOOL)startTouch:(UITouch *)touch atPoint:(CGPoint)point
 {
-    if (!CountlyConsentManager.sharedInstance.consentForClicks)
-        return NO;
-
     // a window above the normal level is no screen of the app, such as the keyboard or the content this SDK shows
     UIWindow* window = touch.window;
     if (!window || window.windowLevel != UIWindowLevelNormal)
         return NO;
 
     UIView* view = [self elementOfView:touch.view ?: window];
-    if ([self isIgnored:view])
+    self.isForRageClicks = CountlyConsentManager.sharedInstance.consentForClicks && ![self isIgnored:view];
+    if (!self.isForRageClicks && !self.isAskedFor)
         return NO;
 
     self.touchDownPoint = point;
     self.touchDownTime = touch.timestamp;
+    self.touchDownElement = view;
     self.touchDownSegmentation = [self segmentationForTapOnView:view inWindow:window atPoint:point];
     self.touchDownStay = [self stayOnScreenOfView:view];
     return YES;
 }
 
 /**
+ * Tells Session Replay of the tap of the followed touch when it asked for it, and looks for a rage click when the tap counts for one.
+ * @param time The time the touch ended, on the clock of touch events
+ */
+- (void)endTapAt:(NSTimeInterval)time
+{
+    NSTimeInterval timestamp = NSDate.date.timeIntervalSince1970 - (NSProcessInfo.processInfo.systemUptime - time);
+    if (self.isAskedFor)
+        [CountlySessionReplayHooksCurrent() tapReceived:self.touchDownElement segmentation:self.touchDownSegmentation timestamp:timestamp];
+
+    if (self.isForRageClicks)
+        [self addTapEndedAt:time timestamp:timestamp];
+}
+
+/**
  * Adds the tap of the followed touch to the row of taps it continues, or starts a new row with it. A row is a rage click once its last
  * 4 taps fall within a second, which records it once.
  * @param time The time the touch ended, on the clock of touch events
+ * @param timestamp The same time, in seconds since 1970
  */
-- (void)addTapEndedAt:(NSTimeInterval)time
+- (void)addTapEndedAt:(NSTimeInterval)time timestamp:(NSTimeInterval)timestamp
 {
     BOOL continuesRow = self.lastTapTimes.count > 0
     && time - self.lastTapTimes.lastObject.doubleValue <= kCountlyRageDuration
@@ -179,7 +192,7 @@ static dispatch_once_t onceToken;
         [self.lastTapTimes removeAllObjects];
         self.isRowRecorded = NO;
         self.firstTapPoint = self.touchDownPoint;
-        self.firstTapTimestamp = NSDate.date.timeIntervalSince1970 - (NSProcessInfo.processInfo.systemUptime - time);
+        self.firstTapTimestamp = timestamp;
         self.firstTapSegmentation = self.touchDownSegmentation;
         self.firstTapStay = self.touchDownStay;
     }
@@ -216,13 +229,15 @@ static dispatch_once_t onceToken;
 
     CLY_LOG_I(@"%s recording a rage click, element: [%@]", __FUNCTION__, self.firstTapSegmentation[@"sel"]);
 
-    [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventAction segmentation:self.firstTapSegmentation count:1 sum:0 duration:0 ID:CountlyCommon.sharedInstance.randomEventID timestamp:self.firstTapTimestamp];
+    NSMutableDictionary* segmentation = self.firstTapSegmentation.mutableCopy;
+    segmentation[@"type"] = @"rage_click";
+    [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventAction segmentation:segmentation count:1 sum:0 duration:0 ID:CountlyCommon.sharedInstance.randomEventID timestamp:self.firstTapTimestamp];
 }
 
 #pragma mark -
 
 /**
- * What the event of a rage click says about its first tap.
+ * What a click event says about a tap.
  * @param view The tapped element
  * @param window The window it is in
  * @param point The place of the tap in the window
@@ -231,7 +246,6 @@ static dispatch_once_t onceToken;
 - (NSDictionary *)segmentationForTapOnView:(UIView *)view inWindow:(UIWindow *)window atPoint:(CGPoint)point
 {
     NSMutableDictionary* segmentation = NSMutableDictionary.new;
-    segmentation[@"type"] = @"rage_click";
     segmentation[@"x"] = @(lround(point.x));
     segmentation[@"y"] = @(lround(point.y));
     segmentation[@"width"] = @(lround(window.bounds.size.width));

@@ -134,6 +134,9 @@ let recordingID = CountlySessionReplay.sharedInstance().sendRecording(withReason
 - Masking happens on the device. Text hidden by `enableTextMasking`, `maskView:` or the server's strict masking never
   leaves it.
 - Touches on the keyboard are never recorded.
+- Taps outside of what is hidden are sent while a Behaviour study that collects interactions or a triggered recording
+  records: the place, the name of the tapped view and the words on it as the recording shows them. Taps in a window above
+  the normal level are not sent, and one on a SwiftUI screen has words only on a text given with `countlyText`.
 - Web views, maps, video and views drawn by other UI toolkits are recorded as boxes.
 
 ## Releases

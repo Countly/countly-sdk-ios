@@ -7,6 +7,7 @@
 #import "CountlySessionReplayHooks.h"
 
 NSString* const kCountlyReservedEventRecordingStart = @"[CLY]_recording_start";
+NSString* const kCountlyReservedEventRecordingClick = @"[CLY]_recording_click";
 
 static id<CountlySessionReplayHooks> s_sessionReplayHooks = nil;
 static NSObject* s_sessionReplayHooksLock = nil;

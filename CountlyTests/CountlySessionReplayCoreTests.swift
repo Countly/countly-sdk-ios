@@ -41,12 +41,21 @@ final class RecordingHooks: NSObject, CountlySessionReplayHooks {
     func resetInstance(_ clearStorage: Bool) {}
 
     #if os(iOS)
-    var asksForRageClicks = false
+    var asksForTaps = false
     private(set) var touches: [UITouch.Phase] = []
+    private(set) var taps: [NSDictionary] = []
+    private(set) var tapTimes: [TimeInterval] = []
+    private(set) var tappedViews: [UIView?] = []
 
     func touchesReceived(_ event: UIEvent) -> Bool {
         touches += (event.allTouches ?? []).map { $0.phase }
-        return asksForRageClicks
+        return asksForTaps
+    }
+
+    func tapReceived(_ element: UIView?, segmentation: [AnyHashable: Any], timestamp: TimeInterval) {
+        taps.append(NSDictionary(dictionary: segmentation))
+        tapTimes.append(timestamp)
+        tappedViews.append(element)
     }
     #endif
 }
