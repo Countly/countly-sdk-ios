@@ -25,6 +25,7 @@
 * Mitigated an issue where, with consent required, the end of a manually handled session was sent for the next user after a device ID change without merge.
 * Mitigated an issue where the app could crash after a long time offline, when many queued requests were older than "requestDropAgeHours".
 * Mitigated an issue where the app could crash when a request finished while the request queue was being processed.
+* Mitigated an issue where, on iOS 15 and 16, "requestDropAgeHours" dropped new direct requests that had characters not valid in a URL.
 * Mitigated an issue where user property values were wrong when the same modifier, such as "incrementBy", was called more than once before a save.
 * Mitigated an issue where one user property value that cannot be sent, such as infinity, dropped all user properties waiting for the save.
 * Mitigated an issue where an event, a crash report or user properties were lost when a length limit cut a text in the middle of an emoji.
