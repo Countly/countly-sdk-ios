@@ -386,7 +386,9 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
         capture(maxBufferedLines, level: "e")
         capture(100, level: "v")
         common.updateLogGatheringState(true, levels: "ew", batch: maxBufferedLines, lgid: "gather_errors_and_warnings")
-        XCTAssertEqual(100, dropCount, "the dropped lines were errors, which this gather asked for")
+        XCTAssertGreaterThanOrEqual(dropCount, 100)
+        XCTAssertEqual(maxBufferedLines - harnessLines.count, dropCount,
+                       "the dropped lines were errors, which this gather asked for")
 
         forceUndecided()
         capture(maxBufferedLines + 30, level: "e")
@@ -1355,10 +1357,12 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
         let long = String(repeating: "c", count: maxMessageLength - 100)
         capture(40, message: long)
 
-        // 40 x 4000 is past 128 KB, so the oldest went, and they count once a gather adopts the rest
-        XCTAssertLessThanOrEqual(bufferedLines.count, 32)
+        // 40 x 4000 is past 128 KB, so the oldest went, and they count once a gather adopts the rest. The SDK's own
+        // lines are left out: the requests of the starts in setUp can fail, and log it, at any time
+        let kept = bufferedLines.compactMap { $0["m"] as? String }.filter { $0.hasPrefix(long) }
+        XCTAssertLessThanOrEqual(kept.count, 32)
         XCTAssertLessThanOrEqual(bufferedLines.reduce(0) { $0 + (($1["m"] as? String)?.count ?? 0) }, 128 * 1024)
-        XCTAssertEqual(long + " 39", bufferedLines.last?["m"] as? String)
+        XCTAssertEqual(long + " 39", kept.last)
 
         common.updateLogGatheringState(true, levels: "d", batch: maxBufferedLines, lgid: "gather_long_lines_ceiling")
         XCTAssertGreaterThanOrEqual(dropCount, 8)
