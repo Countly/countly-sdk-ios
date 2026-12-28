@@ -959,7 +959,7 @@ static dispatch_once_t onceToken;
     else
     {
         // before the SDK suspends, which would start manual views again for the next user
-        [CountlyViewTrackingInternal.sharedInstance stopAllViewsInternal:nil];
+        [CountlyViewTrackingInternal.sharedInstance stopViewsOfLeavingUser];
         [self suspend];
 
         // in the background the SDK is suspended already, so what was recorded since then is still waiting
@@ -984,6 +984,9 @@ static dispatch_once_t onceToken;
         [CountlyConsentManager.sharedInstance startAutomaticFeaturesWhileUndecided];
 
         [CountlyPersistency.sharedInstance clearAllTimedEvents];
+
+        // the server can have other settings for the next user
+        [CountlyServerConfig.sharedInstance fetchServerConfig:_startConfig];
     }
 
     

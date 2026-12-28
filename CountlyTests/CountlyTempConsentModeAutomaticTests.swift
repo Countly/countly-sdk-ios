@@ -97,6 +97,38 @@ class CountlyTempConsentModeAutomaticTests: TempConsentModeTestCase {
             XCTAssertEqual(1, view?["start"] as? Int, "the first view of the next user's session")
         }
 
+        /**
+         * <pre>
+         * While no consent is required, the view of the screen on top starts again for the next user, and each time the
+         * app comes back from the background.
+         *
+         * 1- Start with automatic view tracking while a screen is on top, and change the device ID without merge
+         * 2- Move the app to the background, to the foreground, and to the background again
+         * 3- Verify each of the three sessions has a start and an end of the view, under the device ID of its user
+         * </pre>
+         */
+        func test_automaticView_startsAgainForTheNextUserAndInTheForeground() throws {
+            let restore = try putScreenOnTop()
+            defer { restore() }
+            let config = plainConfig()
+            config.enableAutomaticViewTracking = true
+            sdk.start(with: config)
+            sdk.changeDeviceIDWithoutMerge("next_user")
+            ["suspend", "resume", "suspend"].forEach { systemCalls($0) }
+            waitForRequest("end_session", count: 3)
+            settle()
+
+            let views = server.received("events").flatMap { request in
+                request.events.map { event -> String in
+                    let details = event["segmentation"] as? [String: Any] ?? [:]
+                    let step = details["visit"] == nil ? "end" : "start, first: \(details["start"] != nil)"
+                    return "\(request.parameters["device_id"] ?? "") \(details["name"] ?? "") \(step)"
+                }
+            }
+            let users = [TestUtils.commonDeviceId, "next_user", "next_user"]
+            XCTAssertEqual(users.flatMap { ["\($0) Screen start, first: true", "\($0) Screen end"] }, views)
+        }
+
         /// Makes the SDK find a screen with the title "Screen" on top. Returns a block that ends this.
         private func putScreenOnTop() throws -> () -> Void {
             let screen = UIViewController()
