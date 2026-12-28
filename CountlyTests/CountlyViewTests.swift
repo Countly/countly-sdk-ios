@@ -385,6 +385,44 @@ class CountlyViewTrackingTests: CountlyViewBaseTest {
                               endedEventsDurations: ["TopAtStart": [2]])
     }
 
+    /// The screen that is shown gets a new view when the app comes back from the background, also when the app turned
+    /// the restart of its own views off. A screen that appeared in the background is the one that is shown.
+    func testAutomaticViewStartsAgainInTheForeground() throws {
+        let config = createBaseConfig()
+        config.enableAutomaticViewTracking = true
+        config.disableViewRestartForManualRecording = true
+        Countly.sharedInstance().start(with: config)
+        let tracking: CountlyViewTrackingInternal = CountlyViewTrackingInternal.sharedInstance()
+
+        showScreen("First")
+        tracking.applicationDidEnterBackground()
+        tracking.applicationWillEnterForeground()
+        var expected = ["First start", "First end", "First start"]
+        XCTAssertEqual(expected, recordedSteps(of: ["First", "Second"]))
+
+        tracking.applicationDidEnterBackground()
+        showScreen("Second")
+        tracking.applicationWillEnterForeground()
+        expected += ["First end", "Second start"]
+        XCTAssertEqual(expected, recordedSteps(of: ["First", "Second"]))
+    }
+
+    /// Has automatic view tracking see a screen with the given title appear.
+    private func showScreen(_ title: String) {
+        let screen = UIViewController()
+        screen.title = title
+        CountlyViewTrackingInternal.sharedInstance()
+            .perform(NSSelectorFromString("performAutoViewTrackingForViewController:"), with: screen)
+    }
+
+    /// The starts and the ends of the given screens in the event queue, in their order.
+    private func recordedSteps(of screens: [String]) -> [String] {
+        getRecordedViews().compactMap { view in
+            guard let name = view.segmentation?["name"] as? String, screens.contains(name) else { return nil }
+            return name + (view.segmentation?["visit"] == nil ? " end" : " start")
+        }
+    }
+
     #endif
 
     #if os(iOS)

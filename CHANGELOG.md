@@ -27,6 +27,8 @@
 * Mitigated an issue where disabling the location before its consent was given had no effect once the consent was given.
 * Mitigated an issue where a view could end twice, for example when the app was terminated in the background.
 * Mitigated an issue where the consents of the previous user could apply to the next one after a device ID change without merge.
+* Mitigated an issue where automatic view tracking did not record the screen on display when the app returned from the background, or for the next user after a device ID change without merge.
+* Mitigated an issue where SDK behavior settings were not requested for the next user after a device ID change without merge.
 * Mitigated an issue where events and user properties of one user could be sent for the next one after a device ID change without merge.
 * Mitigated an issue where, with consent required, the end of a manually handled session was sent for the next user after a device ID change without merge.
 * Mitigated an issue where user property values were wrong when the same modifier, such as "incrementBy", was called more than once before a save.

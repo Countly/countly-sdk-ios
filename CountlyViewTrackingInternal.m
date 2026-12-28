@@ -718,15 +718,6 @@ static dispatch_once_t onceToken;
 }
 
 
-- (void)stopCurrentView
-{
-    if (self.currentView)
-    {
-        [self stopViewWithIDInternal:self.currentView.viewID customSegmentation:nil];
-    }
-}
-
-
 - (void)stopRunningViewsInternal
 {
     CLY_LOG_D(@"%s running views will be stopped automatically and marked for restart, view count: [%lu]", __FUNCTION__, (unsigned long)self.viewDataDictionary.count);
@@ -780,6 +771,11 @@ static dispatch_once_t onceToken;
         // Retrieve and update the newly created viewData
         CountlyViewData *viewDataNew = self.viewDataDictionary[viewID];
         viewDataNew.segmentation = viewData.segmentation.mutableCopy;
+
+#if (TARGET_OS_IOS || TARGET_OS_TV)
+        if (viewID && self.isAutoViewTrackingActive)
+            [CountlyHealthTracker.sharedInstance recordUsage:@"views" method:@"start:a"];
+#endif
     }
     
     // Remove the entries from the dictionary
@@ -946,8 +942,9 @@ static dispatch_once_t onceToken;
     }
 
     NSString* viewTitle = [self titleForViewController:viewController];
+    CountlyViewData* currentView = self.currentView;
 
-    if (self.currentView && [self.currentView.viewName isEqualToString:viewTitle])
+    if (currentView && !currentView.willStartAgain && [currentView.viewName isEqualToString:viewTitle])
     {
         CLY_LOG_V(@"%s appeared view controller is already the current view, it will not be started again, name: [%@]", __FUNCTION__, viewTitle);
         return;
@@ -971,6 +968,13 @@ static dispatch_once_t onceToken;
     // auto stopped, so the next screen ends this one, as automatic views do on Android
     if (!isException)
     {
+        if (currentView.willStartAgain)
+        {
+            CLY_LOG_D(@"%s this screen appeared in the background, so the one before it will not start again, name: [%@]", __FUNCTION__, currentView.viewName);
+            [self.viewDataDictionary removeObjectForKey:currentView.viewID];
+            [self forgetViewID:currentView.viewID];
+        }
+
         [CountlyHealthTracker.sharedInstance recordUsage:@"views" method:@"start:a"];
         [self startViewInternal:viewTitle customSegmentation:nil isAutoStoppedView:YES];
     }
@@ -1010,34 +1014,45 @@ static dispatch_once_t onceToken;
 #pragma mark - Public function for application state
 
 - (void)applicationWillEnterForeground {
-#if (TARGET_OS_IOS || TARGET_OS_TV)
-    if (!self.isAutoViewTrackingActive && self.isManualViewRestartActive) {
-        CLY_LOG_D(@"%s app entered foreground with manual view restart active, stopped views will be started automatically", __FUNCTION__);
-        [self startStoppedViewsInternal];
-    }
-#else
-    if (self.isManualViewRestartActive) {
-        CLY_LOG_D(@"%s app entered foreground on a non UIKit platform, stopped views will be started automatically", __FUNCTION__);
-        [self startStoppedViewsInternal];
-    }
-#endif
+    if (!self.areViewsRestartedInForeground)
+        return;
+
+    CLY_LOG_D(@"%s app entered foreground, the views that the background stopped will be started automatically", __FUNCTION__);
+    [self startStoppedViewsInternal];
 }
+
 - (void)applicationDidEnterBackground {
+    if (!self.areViewsRestartedInForeground)
+        return;
+
+    CLY_LOG_D(@"%s app entered background, running views will be stopped automatically", __FUNCTION__);
+    [self stopRunningViewsInternal];
+}
+
+/// Whether the background stops the running views and the foreground starts them again. An app can turn this off for the views it
+/// starts itself, not for the automatic ones.
+- (BOOL)areViewsRestartedInForeground
+{
 #if (TARGET_OS_IOS || TARGET_OS_TV)
-    if (self.isAutoViewTrackingActive) {
-        CLY_LOG_D(@"%s app entered background while automatic view tracking is active, current view will be stopped automatically", __FUNCTION__);
-        [self stopCurrentView];
-    }
-    else if (self.isManualViewRestartActive) {
-        CLY_LOG_D(@"%s app entered background with manual view restart active, running views will be stopped automatically", __FUNCTION__);
-        [self stopRunningViewsInternal];
-    }
-#else
-    if (self.isManualViewRestartActive) {
-        CLY_LOG_D(@"%s app entered background on a non UIKit platform, running views will be stopped automatically", __FUNCTION__);
-        [self stopRunningViewsInternal];
-    }
+    if (self.isAutoViewTrackingActive)
+        return YES;
 #endif
+
+    return self.isManualViewRestartActive;
+}
+
+/**
+ * Stops the views of the user who leaves with a device ID change without merge, before the SDK suspends for that change.
+ * An automatic view that needs no consent is left to the suspend, so that the resume starts it again for the next user.
+ */
+- (void)stopViewsOfLeavingUser
+{
+#if (TARGET_OS_IOS || TARGET_OS_TV)
+    if (self.isAutoViewTrackingActive && !CountlyConsentManager.sharedInstance.requiresConsent)
+        return;
+#endif
+
+    [self stopAllViewsInternal:nil];
 }
 
 - (void)applicationWillTerminate {

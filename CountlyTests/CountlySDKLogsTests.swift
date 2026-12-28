@@ -900,7 +900,9 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
         let answerAfterTheChange = DispatchSemaphore(value: 0)
         MockURLProtocol.requestHandler = { request in
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            guard request.url?.absoluteString.contains("method=sc") == true else {
+            let url = request.url?.absoluteString ?? ""
+            // the settings of the next user are requested too, and do not ask for gathering
+            guard url.contains("method=sc"), !url.contains("device_id=new_user") else {
                 return ("{}".data(using: .utf8), response, nil)
             }
             _ = answerAfterTheChange.wait(timeout: .now() + 5)

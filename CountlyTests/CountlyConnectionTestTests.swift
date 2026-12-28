@@ -94,10 +94,15 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
     /// Answers the behavior settings fetch with the given response, records probes and answers them
     /// from the status table (400 by default), and fails every queued request so it stays in the queue.
     /// With 'holdSettingsUntil', the settings reply, and so the battery, waits until the test signals it.
+    /// The server arms the test for one user, so the fetch for a user who replaces them gets an empty response.
     private func installHandler(scResponse: String, probeStatus: [String: Int] = [:], probeError: [String: Error] = [:],
                                 probeDelay: TimeInterval = 0, holdSettingsUntil: DispatchSemaphore? = nil) {
         MockURLProtocol.requestHandler = { [self] request in
             let urlString = request.url?.absoluteString ?? ""
+            if urlString.contains("device_id=replacement_user") {
+                return ("{}".data(using: .utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+            }
             if urlString.contains("method=sc") && urlString.contains("app_key=") {
                 _ = holdSettingsUntil?.wait(timeout: .now() + 5)
                 return (scResponse.data(using: .utf8),

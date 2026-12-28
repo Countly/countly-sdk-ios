@@ -87,7 +87,7 @@ class CountlyTempConsentModeUserTests: TempConsentModeTestCase {
      * 1- Give all consents, record an event, a view and an unsaved property on a manual session
      * 2- Change the device ID without merge and record an error
      * 3- Verify the old user's data arrives under their device ID, and nothing of the next user
-     * 4- Give all consents and verify the error arrives, without a second settings request or health check
+     * 4- Give all consents and verify the error arrives, with a settings request but without a second health check
      * </pre>
      */
     func test_withoutMergeAfterAYes_sendsTheOldUserAndHoldsTheNext() {
@@ -115,8 +115,10 @@ class CountlyTempConsentModeUserTests: TempConsentModeTestCase {
         server.forgetReceived()
         sdk.giveAllConsents()
         waitForRequest("consent")
+        waitForRequest("method=sc")
         settle()
-        XCTAssertEqual(["crash", "consent"], server.received.map { $0.kind })
+        XCTAssertEqual(["crash", "consent"], server.queued.map { $0.kind })
+        XCTAssertEqual(3, server.received.count, "one settings request beside them")
         XCTAssertTrue(server.received.allSatisfy { $0.parameters["device_id"] as? String == "next_user" })
     }
 
@@ -171,7 +173,7 @@ class CountlyTempConsentModeUserTests: TempConsentModeTestCase {
 
         sdk.giveAllConsents()
         waitForRequest("consent")
-        XCTAssertEqual(["begin_session", "crash", "consent"], server.received.map { $0.kind })
+        XCTAssertEqual(["begin_session", "crash", "consent"], server.queued.map { $0.kind })
     }
 
     /**
@@ -228,6 +230,36 @@ class CountlyTempConsentModeUserTests: TempConsentModeTestCase {
         XCTAssertEqual(["begin_session", "crash", "consent"], server.queued.map { $0.kind })
         XCTAssertEqual(5, server.received.count)
         XCTAssertTrue(server.received.allSatisfy { $0.parameters["device_id"] as? String == "real_user" })
+    }
+
+    /**
+     * <pre>
+     * The behavior settings are requested again for the next user, as the server can have others for them.
+     *
+     * 1- Start without a consent requirement and change the device ID without merge
+     * 2- Set the same device ID again, change it with merge, and enter temporary device ID mode
+     * 3- Verify one request for the user of the start and one for the next user
+     * 4- Turn the updates of the settings off, change the device ID without merge, and verify there is no request
+     * </pre>
+     */
+    func test_withoutMerge_requestsTheSettingsOfTheNextUser() {
+        sdk.start(with: plainConfig())
+        sdk.changeDeviceIDWithoutMerge("next_user")
+        sdk.changeDeviceIDWithoutMerge("next_user")
+        sdk.changeDeviceID(withMerge: "merged")
+        sdk.enableTemporaryDeviceIDMode()
+        waitForRequest("method=sc", count: 2)
+        settle()
+        let users = server.received("method=sc").map { $0.parameters["device_id"] as? String ?? "" }
+        XCTAssertEqual([TestUtils.commonDeviceId, "next_user"], users.sorted())
+
+        endRun()
+        let config = plainConfig()
+        config.disableSDKBehaviorSettingsUpdates = true
+        sdk.start(with: config)
+        sdk.changeDeviceIDWithoutMerge("next_user")
+        settle()
+        XCTAssertEqual(0, server.received("method=sc").count)
     }
 
     /**

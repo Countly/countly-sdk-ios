@@ -49,6 +49,8 @@ extern NSString* const kCountlyVTKeyName;
 - (void)applicationDidEnterBackground;
 - (void)applicationWillEnterForeground;
 - (void)applicationWillTerminate;
+/// Stops the views of the user who leaves with a device ID change without merge, before the SDK suspends for that change.
+- (void)stopViewsOfLeavingUser;
 - (void)resetFirstView;
 /// Forgets every view without recording an end, so that no later event or view names one of them.
 - (void)forgetViews;
