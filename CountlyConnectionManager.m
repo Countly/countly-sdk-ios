@@ -367,9 +367,6 @@ static dispatch_once_t onceToken;
             requestCallback = self.internalRequestCallbacks[callbackID];
         });
     }
-    
-    
-    [CountlyCommon.sharedInstance startBackgroundTask];
 
     queryString = [self appendRemainingRequest:queryString];
     NSMutableData* pictureUploadData = [self pictureUploadDataForQueryString:queryString];
@@ -527,6 +524,8 @@ static dispatch_once_t onceToken;
         [CountlyCommon.sharedInstance setSdkLogsTransportWork:NO];
     }];
 
+    // only now, because a save that finishes on another thread ends the background task while there is no connection
+    [CountlyCommon.sharedInstance startBackgroundTask];
     [self.connection resume];
 
     [self logRequest:request];
