@@ -10,9 +10,22 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// What an answer means for the chunk that was sent.
+typedef NS_ENUM(NSInteger, CLYSROutcome)
+{
+    /// The server has the chunk.
+    CLYSROutcomeDelivered = 0,
+    /// The recording of the chunk waits, the others go on.
+    CLYSROutcomePutOff,
+    /// The recording is dropped, with every chunk of it.
+    CLYSROutcomeRefused,
+    /// The server did not answer: nothing is sent for a while.
+    CLYSROutcomeNoAnswer,
+};
+
 /// Has the SDK send recording chunks one at a time and in order, apart from the request queue, so a chunk never holds up
-/// events. Waiting chunks are kept on disk and sent after a restart. A recording the server puts off waits on its own,
-/// while the others go on.
+/// events. Waiting chunks are kept on disk and sent after a restart. A recording the server puts off waits on its own, for
+/// longer each time, while the others go on. While the server does not answer nothing is sent, also for longer each time.
 @interface CountlySessionReplayUploader : NSObject
 
 /// @param directory where waiting chunks are kept, nil keeps them in memory only
@@ -39,9 +52,16 @@ NS_ASSUME_NONNULL_BEGIN
 /// deleted, also from disk; without it they stay on disk for the uploader of the next start.
 - (void)stopRemovingChunks:(BOOL)removeChunks;
 
-/// How long to wait before the next try, in seconds, for what the server answered. 0 means the chunk is done and
-/// a negative value that the recording is refused and its waiting chunks are dropped.
-+ (NSTimeInterval)retryDelayForStatus:(NSInteger)status reply:(nullable NSDictionary *)reply;
+/// What an answer means for the chunk that was sent.
+/// @param status the HTTP status, 0 when no answer came
+/// @param reply the JSON of the answer, nil when it has none
++ (CLYSROutcome)outcomeOfStatus:(NSInteger)status reply:(nullable id)reply;
+
+/// How long a recording waits that the server puts off, in seconds: as long as the server asks for, but at least twice as long
+/// as the last time and at most an hour.
+/// @param reply the JSON of the answer, nil when it has none
+/// @param lastTime how long the recording waited the last time, 0 when it did not
++ (NSTimeInterval)putOffTimeForReply:(nullable id)reply lastTime:(NSTimeInterval)lastTime;
 
 @end
 

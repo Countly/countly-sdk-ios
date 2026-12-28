@@ -28,10 +28,16 @@ static NSString* const kCountlySRJobOwner = @"owner";
 
 static const NSUInteger kCountlySRMaxJobs = 400;
 static const NSTimeInterval kCountlySRRetryNotReady = 10;
-static const NSTimeInterval kCountlySRRetryNetworkError = 30;
-static const NSTimeInterval kCountlySRRetryDefault = 60;
+static const NSTimeInterval kCountlySRRetryNoAnswer = 30;
+static const NSTimeInterval kCountlySRRetryPutOff = 60;
 static const NSTimeInterval kCountlySRRetryMax = 3600;
 static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
+
+/// Whether an answer is one of the server itself: not of a proxy or a login page before it, nor of a server that is down.
+static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
+{
+    return status < 500 && [reply isKindOfClass:NSDictionary.class] && ((NSDictionary *)reply)[@"result"];
+}
 
 @implementation CountlySessionReplayUploader
 {
@@ -44,6 +50,12 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     NSDictionary *_sendingJob;
     // until when each recording the server put off waits, by its ID
     NSMutableDictionary<NSString *, NSDate *> *_putOffUntil;
+    // how long each of them waited the last time, until a chunk of it arrives
+    NSMutableDictionary<NSString *, NSNumber *> *_putOffTime;
+    // the recordings the server refused in this run, for chunks of them that come later
+    NSMutableSet<NSString *> *_refused;
+    // how long the last wait for the server was, 0 since it answered
+    NSTimeInterval _noAnswerTime;
     NSUInteger _wakeCount;
     // the device IDs merged into another one in this run, with that one and its type as a job has them
     NSMutableDictionary<NSString *, NSDictionary *> *_mergedInto;
@@ -57,6 +69,8 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
         _queue = dispatch_queue_create("ly.count.sessionreplay.upload", DISPATCH_QUEUE_SERIAL);
         _jobs = NSMutableArray.new;
         _putOffUntil = NSMutableDictionary.new;
+        _putOffTime = NSMutableDictionary.new;
+        _refused = NSMutableSet.new;
         _mergedInto = NSMutableDictionary.new;
 
         dispatch_async(_queue, ^
@@ -75,23 +89,29 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     return self;
 }
 
-+ (NSTimeInterval)retryDelayForStatus:(NSInteger)status reply:(NSDictionary *)reply
++ (CLYSROutcome)outcomeOfStatus:(NSInteger)status reply:(id)reply
 {
-    if (status >= 200 && status < 300)
-        return 0;
+    if (status == 409 || status == 429)
+        return CLYSROutcomePutOff;
 
-    if (status == 0)
-        return kCountlySRRetryNetworkError;
+    // a chunk that is too large for the server, or for a proxy before it, will be too large again
+    if (status == 413)
+        return CLYSROutcomeRefused;
 
-    id retryAfter = [reply isKindOfClass:NSDictionary.class] ? reply[@"retry_after"] : nil;
-    BOOL hasRetryAfter = [retryAfter isKindOfClass:NSNumber.class];
-    if (status == 429 || status >= 500 || (status == 409 && hasRetryAfter))
-    {
-        NSTimeInterval delay = hasRetryAfter && [retryAfter doubleValue] > 0 ? [retryAfter doubleValue] : kCountlySRRetryDefault;
-        return MIN(kCountlySRRetryMax, delay);
-    }
+    if (!CountlySRIsOfTheServer(status, reply))
+        return CLYSROutcomeNoAnswer;
 
-    return -1;
+    if (status >= 400)
+        return CLYSROutcomeRefused;
+
+    return status >= 200 && status < 300 ? CLYSROutcomeDelivered : CLYSROutcomeNoAnswer;
+}
+
++ (NSTimeInterval)putOffTimeForReply:(id)reply lastTime:(NSTimeInterval)lastTime
+{
+    id retryAfter = [reply isKindOfClass:NSDictionary.class] ? ((NSDictionary *)reply)[@"retry_after"] : nil;
+    NSTimeInterval asked = [retryAfter isKindOfClass:NSNumber.class] ? [retryAfter doubleValue] : 0;
+    return MIN(kCountlySRRetryMax, MAX(asked > 0 ? MAX(1, asked) : kCountlySRRetryPutOff, 2 * lastTime));
 }
 
 - (void)addChunk:(NSData *)chunk deviceID:(NSString *)deviceID deviceIDType:(NSUInteger)deviceIDType recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta owner:(NSDictionary *)owner
@@ -114,7 +134,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
 
     dispatch_async(_queue, ^
     {
-        if (self->_isStopped)
+        if (self->_isStopped || [self->_refused containsObject:recordingID])
             return;
 
         // the chunk belongs to the user who was recorded, also when the device ID changes before it is sent
@@ -343,6 +363,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     }
 
     [_putOffUntil removeObjectForKey:recordingID];
+    [_putOffTime removeObjectForKey:recordingID];
 }
 
 /// Removes the chunks that waited for too long.
@@ -477,44 +498,58 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     }];
 }
 
-/// Acts on the answer to a chunk, and goes on with the next one. Upload queue only.
+/// Acts on the answer to a chunk: forgets the chunk that arrived, puts off its recording or drops it, or waits for the server,
+/// twice as long as the last time until it answers. Upload queue only.
 /// @param generation the one the chunk was sent in, as the queue can be stopped meanwhile
 - (void)onStatus:(NSInteger)status reply:(id)reply forJob:(NSMutableDictionary *)job generation:(NSUInteger)generation
 {
-    NSTimeInterval delay = [CountlySessionReplayUploader retryDelayForStatus:status reply:reply];
+    CLYSROutcome outcome = [CountlySessionReplayUploader outcomeOfStatus:status reply:reply];
     if (generation != _generation)
     {
         // a chunk the server took is not left on disk for the next start
         NSURL* file = job[kCountlySRJobFile];
-        if (delay == 0 && file)
+        if (outcome == CLYSROutcomeDelivered && file)
             [NSFileManager.defaultManager removeItemAtURL:file error:nil];
 
         return;
     }
 
     _sendingJob = nil;
-    if (delay > 0)
+    if (CountlySRIsOfTheServer(status, reply))
+        _noAnswerTime = 0;
+
+    NSString* recordingID = job[kCountlySRJobRecordingID];
+    switch (outcome)
     {
-        CLY_LOG_D(@"%s recording chunk will be sent again, sequence: [%@], statusCode: [%ld], retryInSeconds: [%.0f]", __FUNCTION__, job[kCountlySRJobSequence], (long)status, delay);
-        if (status != 409 && status != 429)
+        case CLYSROutcomeDelivered:
+            CLY_LOG_D(@"%s recording chunk sent, sequence: [%@]", __FUNCTION__, job[kCountlySRJobSequence]);
+            [_putOffTime removeObjectForKey:recordingID];
+            [self forgetJobAtIndex:[_jobs indexOfObjectIdenticalTo:job]];
+            break;
+
+        case CLYSROutcomePutOff:
         {
-            [self retryAfter:delay];
-            return;
+            NSTimeInterval delay = [CountlySessionReplayUploader putOffTimeForReply:reply lastTime:_putOffTime[recordingID].doubleValue];
+            CLY_LOG_D(@"%s the server puts the recording off, sequence: [%@], statusCode: [%ld], retryInSeconds: [%.0f]", __FUNCTION__, job[kCountlySRJobSequence], (long)status, delay);
+            _putOffTime[recordingID] = @(delay);
+            _putOffUntil[recordingID] = [NSDate dateWithTimeIntervalSinceNow:delay];
+            break;
         }
 
-        // only this recording has to wait
-        _putOffUntil[job[kCountlySRJobRecordingID]] = [NSDate dateWithTimeIntervalSinceNow:delay];
-    }
-    else if (delay < 0)
-    {
-        NSString* reason = [reply isKindOfClass:NSDictionary.class] && [reply[@"error"] isKindOfClass:NSString.class] ? reply[@"error"] : @"";
-        CLY_LOG_W(@"%s the server refused the recording, its waiting chunks are dropped, statusCode: [%ld], reason: [%@]", __FUNCTION__, (long)status, reason);
-        [self forgetRecording:job[kCountlySRJobRecordingID]];
-    }
-    else
-    {
-        CLY_LOG_D(@"%s recording chunk sent, sequence: [%@]", __FUNCTION__, job[kCountlySRJobSequence]);
-        [self forgetJobAtIndex:[_jobs indexOfObjectIdenticalTo:job]];
+        case CLYSROutcomeRefused:
+        {
+            NSDictionary* said = [reply isKindOfClass:NSDictionary.class] ? reply : nil;
+            CLY_LOG_W(@"%s the server refused the recording, its chunks are dropped, statusCode: [%ld], reason: [%@]", __FUNCTION__, (long)status, said[@"error"] ?: said[@"result"]);
+            [_refused addObject:recordingID];
+            [self forgetRecording:recordingID];
+            break;
+        }
+
+        case CLYSROutcomeNoAnswer:
+            _noAnswerTime = _noAnswerTime > 0 ? MIN(kCountlySRRetryMax, 2 * _noAnswerTime) : kCountlySRRetryNoAnswer;
+            CLY_LOG_D(@"%s the server did not answer, statusCode: [%ld], retryInSeconds: [%.0f]", __FUNCTION__, (long)status, _noAnswerTime);
+            [self retryAfter:_noAnswerTime];
+            return;
     }
 
     _isSending = NO;

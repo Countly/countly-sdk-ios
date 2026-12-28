@@ -15,6 +15,8 @@ import XCTest
 /// recording the server puts off, and a chunk that waited for too long.
 final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase {
     private var directory = URL(fileURLWithPath: NSTemporaryDirectory())
+    /// What the server answers to a chunk it takes.
+    private let taken = (200, "{\"result\":\"Success\"}")
 
     override func setUp() {
         super.setUp()
@@ -35,7 +37,7 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
     private func startAnsweringChunks(_ answer: @escaping (URLRequest) -> (Int, String)) {
         startWithStubbedServer(consents: [CLYConsent.sessionReplay]) { _ in }
         MockURLProtocol.requestHandler = { request in
-            let (status, reply) = self.isChunkUpload(request) ? answer(request) : (200, "{\"result\":\"Success\"}")
+            let (status, reply) = self.isChunkUpload(request) ? answer(request) : self.taken
             let url = request.url ?? URL(fileURLWithPath: "/")
             let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)
             return (Data(reply.utf8), response, nil)
@@ -105,7 +107,7 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         var sent: [String] = []
         startAnsweringChunks { request in
             sent.append(self.value("device_id", of: request))
-            return (200, "{}")
+            return self.taken
         }
         Countly.sharedInstance().enableTemporaryDeviceIDMode()
         let uploader = CountlySessionReplayUploader(directory: directory)
@@ -132,7 +134,7 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
             lock.lock()
             sent.append(recordingID)
             lock.unlock()
-            return recordingID == "r1" ? (409, "{\"retry_after\":3600}") : (200, "{}")
+            return recordingID == "r1" ? (409, "{\"retry_after\":3600}") : self.taken
         }
         let uploader = CountlySessionReplayUploader(directory: directory)
         defer { uploader.stopRemovingChunks(true) }
@@ -156,7 +158,7 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         var tries = 0
         startAnsweringChunks { _ in
             tries += 1
-            return tries == 1 ? (409, "{\"retry_after\":1}") : (200, "{}")
+            return tries == 1 ? (409, "{\"retry_after\":1}") : self.taken
         }
         let uploader = CountlySessionReplayUploader(directory: directory)
         defer { uploader.stopRemovingChunks(true) }

@@ -1,5 +1,6 @@
 #import "CountlySessionReplayInternal.h"
 #import "CountlySessionReplayRecorder.h"
+#import "CountlySessionReplayUploader.h"
 #import "CountlyServerConfig.h"
 
 #if (TARGET_OS_IOS)
@@ -19,6 +20,13 @@
 + (NSArray<NSDictionary *> *)hiddenScreensOf:(id)value NS_SWIFT_NAME(hiddenScreens(of:));
 + (CLYSRHides)rules:(NSArray<NSDictionary *> *)rules hideOnScreenNamed:(NSArray<NSString *> *)names;
 + (BOOL)rules:(NSArray<NSDictionary *> *)rules hideAsMuchAs:(NSArray<NSDictionary *> *)others;
+
+@end
+
+@interface CountlySessionReplayUploader (Tests)
+
+// Goes on with the waiting chunks after a delay in seconds. Overridden by a test, as some delays take an hour.
+- (void)retryAfter:(NSTimeInterval)delay NS_SWIFT_NAME(retry(after:));
 
 @end
 

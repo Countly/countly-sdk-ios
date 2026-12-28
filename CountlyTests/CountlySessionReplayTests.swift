@@ -20,9 +20,12 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
         return CountlySessionReplayInternal.event(withKey: key, segmentation: segmentation, matchesRule: rule)
     }
 
-    /// How long the uploader waits before sending a chunk again after the answer.
-    private func retryDelay(_ status: Int, _ reply: [String: Any]?) -> TimeInterval {
-        return CountlySessionReplayUploader.retryDelay(forStatus: status, reply: reply)
+    /// Fails unless the statuses mean the same for the chunk that was sent, each with the JSON of the answer.
+    private func assertOutcome(_ expected: CLYSROutcome, _ statuses: [Int], _ reply: Any?, line: UInt = #line) {
+        for status in statuses {
+            let outcome = CountlySessionReplayUploader.outcome(ofStatus: status, reply: reply)
+            XCTAssertEqual(outcome, expected, "\(status) with \(reply ?? "nothing")", line: line)
+        }
     }
 
     func test_settings_defaultsWithoutBehaviorSettings() {
@@ -142,18 +145,35 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
         XCTAssertNotEqual(identifier, CountlySessionReplayInternal.randomID(withPrefix: "r"))
     }
 
-    func test_retryDelay_forEveryAnswerOfTheServer() {
-        XCTAssertEqual(retryDelay(200, ["ok": true]), 0)
-        XCTAssertEqual(retryDelay(200, ["ok": true, "duplicate": true]), 0)
-        XCTAssertEqual(retryDelay(0, nil), 30, "no answer at all")
-        XCTAssertEqual(retryDelay(409, ["retry_after": 60]), 60)
-        XCTAssertEqual(retryDelay(429, ["retry_after": 3600]), 3600)
-        XCTAssertEqual(retryDelay(429, ["retry_after": 99999]), 3600, "never longer than an hour")
-        XCTAssertEqual(retryDelay(503, nil), 60)
-        XCTAssertEqual(retryDelay(409, ["error": "Recording id belongs to another device"]), -1)
-        XCTAssertEqual(retryDelay(403, nil), -1)
-        XCTAssertEqual(retryDelay(413, nil), -1)
-        XCTAssertEqual(retryDelay(400, nil), -1)
+    /// Only a JSON object with a "result" is an answer of the server. A chunk that is too large is so for a proxy too.
+    func test_outcome_forEveryAnswer() {
+        let ofTheServer: [String: Any] = ["result": "text"]
+        assertOutcome(.delivered, [200, 201], ofTheServer)
+        assertOutcome(.refused, [400, 401, 403, 404], ofTheServer)
+        for reply in [ofTheServer, ["error": "text"], ["text"], nil] as [Any?] {
+            assertOutcome(.putOff, [409, 429], reply)
+            assertOutcome(.refused, [413], reply)
+            assertOutcome(.noAnswer, [500, 502, 503, 504], reply)
+        }
+        for reply in [["error": "text"], ["ok": true], ["text"], nil] as [Any?] {
+            assertOutcome(.noAnswer, [0, 200, 204, 302, 400, 401, 403, 404], reply)
+        }
+        assertOutcome(.noAnswer, [302], ofTheServer)
+    }
+
+    /// A recording waits as long as the server asks for, a minute when it does not say, at least twice as long as the
+    /// last time, and never more than an hour.
+    func test_putOffTime_isAskedForByTheServerAndGrows() {
+        let time = CountlySessionReplayUploader.putOffTime(forReply:lastTime:)
+        let twoMinutes: [String: Any] = ["result": "text", "retry_after": 120]
+        XCTAssertEqual(time(twoMinutes, 0), 120)
+        XCTAssertEqual(time(twoMinutes, 50), 120)
+        XCTAssertEqual(time(twoMinutes, 120), 240)
+        XCTAssertEqual(time(twoMinutes, 1920), 3600)
+        XCTAssertEqual(time(["retry_after": 99999], 0), 3600)
+        for reply in [nil, ["text"], [String: Any](), ["retry_after": 0], ["retry_after": "soon"]] as [Any?] {
+            XCTAssertEqual(time(reply, 0), 60, "\(reply ?? "nothing")")
+        }
     }
 }
 #endif

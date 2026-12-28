@@ -11,24 +11,176 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
-/// The chunks of a recording as a server gets them.
+/// An uploader that keeps how long it was to wait each time before it goes on, and does not wait.
+private final class ImpatientUploader: CountlySessionReplayUploader {
+    private let lock = NSLock()
+    private var asked: [TimeInterval] = []
+
+    var waits: [TimeInterval] {
+        lock.lock()
+        defer { lock.unlock() }
+        return asked
+    }
+
+    override func retry(after delay: TimeInterval) {
+        lock.lock()
+        asked.append(delay)
+        lock.unlock()
+        super.retry(after: 0.01)
+    }
+}
+
+/// The chunks of a recording as a server gets them, and what it means for them how it answers.
 final class CountlySessionReplayUploadTests: CountlySessionReplayTestCase {
+
+    /// What a server answers to a chunk: a status and a text, or nothing.
+    private struct Answer {
+        var status: Int
+        var text: String
+
+        static let taken = Answer(status: 200, text: #"{"result":"Success"}"#)
+        static let nothing = Answer(status: 0, text: "")
+    }
+
+    /// What every request carries, in the order it does.
+    private let parameters = [
+        "app_key", "device_id", "t", "timestamp", "hour", "dow", "tz", "sdk_version", "sdk_name", "av", "rr"
+    ]
+    private var directory = URL(fileURLWithPath: NSTemporaryDirectory())
+
+    override func setUp() {
+        super.setUp()
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    }
+
+    override func tearDown() {
+        Countly.sharedInstance().halt(true)
+        try? FileManager.default.removeItem(at: directory)
+        super.tearDown()
+    }
+
+    /// Starts the SDK with a server that answers the chunks as given, one after the other, and then takes every one.
+    /// Returns the chunks it gets.
+    private func startAnswering(_ answers: [Answer], salt: String? = nil) -> SentForms {
+        startWithStubbedServer(consents: [CLYConsent.sessionReplay], salt: salt) { _ in }
+        let forms = SentForms()
+        MockURLProtocol.requestHandler = { request in
+            let isChunk = self.isChunkUpload(request) && forms.keep(request) != nil
+            let count = forms.all.count
+            let answer = isChunk && count <= answers.count ? answers[count - 1] : Answer.taken
+            if answer.status == 0 { return (nil, nil, URLError(.notConnectedToInternet)) }
+            let url = request.url ?? URL(fileURLWithPath: "/")
+            let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: nil)
+            return (Data(answer.text.utf8), response, nil)
+        }
+        return forms
+    }
+
+    /// The recordings of the chunks a server got, in the order they came in.
+    private func recordings(_ forms: SentForms) -> [String] {
+        forms.all.compactMap { $0["rid"] }
+    }
+
+    /// While the server does not answer nothing is sent for a while, twice as long each time up to an hour, and the
+    /// chunk is kept. The page of a proxy and a server that is down are no answer.
+    func test_noAnswer_waitsTwiceAsLongEachTime() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let forms = startAnswering([
+            .nothing, Answer(status: 500, text: Answer.taken.text), Answer(status: 503, text: #"{"retry_after":5}"#),
+            Answer(status: 502, text: "<html>"), Answer(status: 200, text: "<html>sign in</html>"),
+            Answer(status: 200, text: "[]"), Answer(status: 200, text: "{}"),
+            Answer(status: 404, text: #"{"error":"no such page"}"#), .nothing
+        ])
+        let uploader = ImpatientUploader(directory: directory)
+        defer { uploader.stopRemovingChunks(true) }
+        addChunk(uploader, sequence: 0)
+        addChunk(uploader, sequence: 0, recordingID: "r2")
+
+        XCTAssertTrue(TestUtils.waitUntil("both chunks arrive") { forms.all.count == 11 })
+        XCTAssertEqual(uploader.waits, [30, 60, 120, 240, 480, 960, 1920, 3600, 3600])
+        XCTAssertEqual(recordings(forms), Array(repeating: "r1", count: 10) + ["r2"], "the other recording waits too")
+        XCTAssertTrue(TestUtils.waitUntil("nothing waits") { chunkFiles(directory).isEmpty })
+    }
+
+    /// Any answer of the server itself ends the longer waits, but not one of a proxy before it.
+    func test_anAnswerOfTheServer_endsTheLongerWaits() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let expected: [(answer: Answer, nextWait: TimeInterval)] = [
+            (.taken, 30),
+            (Answer(status: 403, text: #"{"result":"no"}"#), 30),
+            (Answer(status: 409, text: #"{"result":"later","retry_after":600}"#), 30),
+            (Answer(status: 429, text: "Too many requests"), 120)
+        ]
+        for (answer, nextWait) in expected {
+            let forms = startAnswering([.nothing, .nothing, answer, .nothing])
+            let uploader = ImpatientUploader(directory: nil)
+            addChunk(uploader, sequence: 0)
+            addChunk(uploader, sequence: 0, recordingID: "r2")
+            XCTAssertTrue(TestUtils.waitUntil("the other recording arrives") { forms.all.count == 5 })
+            XCTAssertEqual(uploader.waits, [30, 60, nextWait], "\(answer.status)")
+            XCTAssertEqual(recordings(forms), ["r1", "r1", "r1", "r2", "r2"])
+            uploader.stopRemovingChunks(true)
+            Countly.sharedInstance().halt(true)
+        }
+    }
+
+    /// A recording that is put off again waits twice as long as the last time, also when the server asks for less. A
+    /// chunk of it that arrives ends that.
+    func test_aRecordingPutOffAgain_waitsLonger() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let later = Answer(status: 409, text: #"{"result":"later","retry_after":1}"#)
+        let forms = startAnswering([later, later, .taken, later])
+        let uploader = CountlySessionReplayUploader(directory: directory)
+        defer { uploader.stopRemovingChunks(true) }
+        addChunk(uploader, sequence: 0)
+        addChunk(uploader, sequence: 1)
+
+        XCTAssertTrue(TestUtils.waitUntil("both chunks arrive", timeout: 15) { forms.all.count == 5 })
+        XCTAssertEqual(forms.all.map { $0["seq"] }, ["0", "0", "0", "1", "1"])
+        let times = forms.all.compactMap { $0["timestamp"].flatMap { Double($0) } }.map { $0 / 1000 }
+        let waits = zip(times.dropFirst(), times).map { $0 - $1 }
+        guard waits.count == 4 else { return XCTFail("\(waits)") }
+        XCTAssertGreaterThanOrEqual(waits[0], 0.9)
+        XCTAssertGreaterThanOrEqual(waits[1], 1.9, "twice as long")
+        XCTAssertGreaterThanOrEqual(waits[3], 0.9)
+        XCTAssertLessThan(waits[3], 3.5, "it starts again")
+    }
+
+    /// A refused recording goes with every chunk of it, also those that come later, and the others are sent at once.
+    func test_aRefusedRecording_isDroppedAsAWhole() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        for refusal in [Answer(status: 400, text: #"{"result":"App does not exist"}"#),
+                        Answer(status: 413, text: #"{"result":"too large"}"#), Answer(status: 413, text: "<html>")] {
+            let forms = startAnswering([refusal])
+            let uploader = ImpatientUploader(directory: directory)
+            addChunk(uploader, sequence: 0)
+            addChunk(uploader, sequence: 1)
+            addChunk(uploader, sequence: 0, recordingID: "r2")
+            XCTAssertTrue(TestUtils.waitUntil("nothing waits") {
+                forms.all.count == 2 && chunkFiles(directory).isEmpty
+            })
+
+            addChunk(uploader, sequence: 2)
+            addChunk(uploader, sequence: 0, recordingID: "r3")
+            XCTAssertTrue(TestUtils.waitUntil("the next recording arrives") {
+                forms.all.count == 3 && chunkFiles(directory).isEmpty
+            })
+            XCTAssertEqual(recordings(forms), ["r1", "r2", "r3"], "\(refusal)")
+            XCTAssertEqual(uploader.waits, [])
+            uploader.stopRemovingChunks(true)
+            Countly.sharedInstance().halt(true)
+        }
+    }
 
     /// A chunk is a request like any other of the SDK: nothing in its URL, the parameters of every request for the user
     /// who was recorded, the fields of the chunk, the checksum when there is a salt, and the chunk as a file.
     func test_aChunk_isSentAsARequestOfTheSDK() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
-        let parameters = ["app_key", "device_id", "t", "timestamp", "hour", "dow", "tz", "sdk_version", "sdk_name", "av",
-                          "rr"]
         let fields = ["rid", "stream", "seq", "final", "ct0", "ct1", "meta"]
         let chunk = Data([31, 139, 8, 0, 13, 10, 45, 45])
         let meta: [String: Any] = ["kind": "triggered", "trigger": ["key": "a & b = 100 % \u{FC}"]]
         for salt in ["salt & 100%", nil] {
-            let forms = SentForms()
-            startWithStubbedServer(consents: [CLYConsent.sessionReplay], salt: salt) { request in
-                guard self.isChunkUpload(request) else { return }
-                forms.keep(request)
-            }
+            let forms = startAnswering([], salt: salt)
             CountlyConnectionManager.sharedInstance().recordingStreamID = "stream-now"
             let uploader = CountlySessionReplayUploader(directory: nil)
             for (sequence, isFinal) in [(3, false), (4, true)] {
