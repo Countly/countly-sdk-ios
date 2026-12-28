@@ -557,6 +557,20 @@ class CountlyHealthTrackerTests: CountlyBaseTestCase {
         XCTAssertEqual((healthCheck["lc"] as? [String: Int])?["e501"], 1, "got: \(healthCheck)")
     }
 
+    /// A long error message is cut in front of a character that its limit would split, so the health check can carry
+    /// it.
+    func testLongErrorMessageIsNotCutInsideACharacter() {
+        let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
+        startWithoutHealthCheck(createBaseConfig())
+        resetCounters(tracker)
+        let kept = String(repeating: "a", count: 999)
+
+        tracker.logFailedNetworkRequest(withStatusCode: 502, errorResponse: kept + "\u{1F600}b")
+        drainHealthCheckQueue(tracker)
+
+        XCTAssertEqual(kept, healthCheckParameter(of: tracker.healthCheckRequest())["em"] as? String)
+    }
+
     /// An error message is cut to 1000 characters. An emoji across that limit is left out, because half of it
     /// can not be sent, and neither could the rest of the hc parameter.
     func testHealthCheckRequestLeavesOutAnEmojiAcrossTheErrorMessageLimit() {

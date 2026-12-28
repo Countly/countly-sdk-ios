@@ -8,6 +8,7 @@
 
 @interface CountlyConfig ()
 @property (nonatomic) NSMutableArray<RCDownloadCallback> *remoteConfigGlobalCallbacks;
+@property (nonatomic) CountlyAIConfig *aiConfig;
 @end
 
 @implementation CountlyConfig
@@ -112,6 +113,14 @@ CLYDeviceIDType const CLYDeviceIDTypeNSUUID     = @"CLYDeviceIDTypeNSUUID";
         experimental = CountlyExperimentalConfig.new;
     }
     return experimental;
+}
+
+// unlike the groups above, AI options are kept for each config: only the config passed to start is ever read for them
+- (nonnull CountlyAIConfig *)ai {
+    if (self.aiConfig == nil) {
+        self.aiConfig = CountlyAIConfig.new;
+    }
+    return self.aiConfig;
 }
 
 #if (TARGET_OS_IOS)

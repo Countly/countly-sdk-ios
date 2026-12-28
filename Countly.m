@@ -5,6 +5,7 @@
 // Please visit www.count.ly for more information.
 
 #import "CountlyCommon.h"
+#import "CountlyAIInternal.h"
 
 @interface Countly ()
 {
@@ -123,14 +124,13 @@ static dispatch_once_t onceToken;
 
 - (void)startWithConfig:(CountlyConfig *)config
 {
-    if (CountlyCommon.sharedInstance.hasStarted_)
+    if (![CountlyCommon.sharedInstance beginStart])
     {
         CLY_LOG_W(@"%s omitting the call, the SDK has already been started", __FUNCTION__);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w110"];
         return;
     }
     
-    CountlyCommon.sharedInstance.hasStarted = YES;
     [CountlyConsentManager.sharedInstance readTempConsentMode:config];
     [CountlyCommon.sharedInstance resumeSdkLogCaptureForStart];
     CountlyCommon.sharedInstance.enableDebug = config.enableDebug;
@@ -140,6 +140,9 @@ static dispatch_once_t onceToken;
 
     if (config.disableHealthCheck)
         [CountlyHealthTracker.sharedInstance disableHealthCheck];
+
+    // early, so no model call of another thread is recorded with the default options
+    [CountlyAIInternal.sharedInstance applyConfig:config.ai];
 
     config = [self checkAndFixInternalLimitsConfig:config];
     _startConfig = config;
@@ -197,6 +200,9 @@ static dispatch_once_t onceToken;
 
     NSDictionary* customMetricsTruncated = [config.customMetrics cly_truncated:@"Custom metric"];
     CountlyDeviceInfo.sharedInstance.customMetrics = [customMetricsTruncated cly_limited:@"Custom metric"];
+
+    // from here on the calls of every thread count, and so does the work the start hands to other threads
+    CountlyCommon.sharedInstance.hasStarted = YES;
 
     if (config.providedUserProperties.count > 0) {
         CLY_LOG_I(@"%s applying the user properties provided at init, count: [%lu]", __FUNCTION__, (unsigned long)config.providedUserProperties.count);
@@ -337,7 +343,7 @@ static dispatch_once_t onceToken;
 #endif
     
     [CountlyPerformanceMonitoring.sharedInstance startWithConfig:config.apm];
-    
+
     [CountlyConnectionManager.sharedInstance proceedOnQueue];
     
     //TODO: Should move at the top after checking the the edge cases of current implementation
@@ -569,6 +575,8 @@ static dispatch_once_t onceToken;
 {
     CLY_LOG_D(@"%s the app will terminate, flushing events and saving the state synchronously", __FUNCTION__);
     
+    [CountlyAIInternal.sharedInstance recordOpenTimers];
+
     [CountlyHealthTracker.sharedInstance saveState];
     
     CountlyConnectionManager.sharedInstance.isTerminating = YES;
@@ -875,6 +883,10 @@ static dispatch_once_t onceToken;
 
 - (void)setIDInternal:(NSString *)deviceID onServer:(BOOL)onServer
 {
+    // an open model call belongs to the user who started it. It is recorded before the lock is taken, as the app's prompt callback runs
+    if ([self isAnotherUserWithDeviceID:deviceID onServer:onServer])
+        [CountlyAIInternal.sharedInstance recordOpenTimers];
+
     CLY_HOLD_CONSENT_CHANGES();
     // the value itself is logged only once a gather of the current user is closed, so it never reaches that user's logs
     CLY_LOG_D(@"%s applying the device ID change, valueProvided: [%@], onServer: [%@]", __FUNCTION__, deviceID.length ? @"YES" : @"NO", onServer ? @"YES" : @"NO");
@@ -981,6 +993,15 @@ static dispatch_once_t onceToken;
     {
         [CountlyRemoteConfigInternal.sharedInstance downloadRemoteConfigAutomatically];
     }
+}
+
+/// Whether a change to the device ID brings another user. A merge and the end of temporary device ID mode keep the user.
+- (BOOL)isAnotherUserWithDeviceID:(NSString *)deviceID onServer:(BOOL)onServer
+{
+    if (!CountlyCommon.sharedInstance.hasStarted || !deviceID.length || CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
+        return NO;
+
+    return (!onServer || [deviceID isEqualToString:CLYTemporaryDeviceID]) && ![deviceID isEqualToString:CountlyDeviceInfo.sharedInstance.deviceID];
 }
 
 - (void)storeCustomDeviceIDState:(NSString *)deviceID
@@ -1172,6 +1193,28 @@ static dispatch_once_t onceToken;
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp
 {
     [self recordEvent:key segmentation:segmentation count:count sum:sum duration:duration ID:ID timestamp:timestamp];
+}
+
+- (void)recordAIEvent:(NSString *)key segmentation:(NSDictionary<NSString *, id> *)segmentation timestampMs:(long long)timestampMs
+{
+    CLY_HOLD_CONSENT_CHANGES();
+    CLY_LOG_D(@"%s recording an AI event, key: [%@], segmentation key count: [%lu]", __FUNCTION__, key, (unsigned long)segmentation.count);
+
+    CountlyEvent *event = CountlyEvent.new;
+    event.key = key;
+    event.ID = CountlyCommon.sharedInstance.randomEventID;
+    event.CVID = CountlyViewTrackingInternal.sharedInstance.currentViewID ?: @"";
+    event.count = 1;
+    event.timestamp = timestampMs / 1000.0;
+    NSDate* date = [NSDate dateWithTimeIntervalSince1970:timestampMs / 1000.0];
+    NSCalendar* calendar = [NSCalendar.alloc initWithCalendarIdentifier:NSCalendarIdentifierGregorian];
+    event.hourOfDay = [calendar component:NSCalendarUnitHour fromDate:date];
+    event.dayOfWeek = [calendar component:NSCalendarUnitWeekday fromDate:date] - 1;
+    event.segmentation = [self processSegmentation:segmentation.mutableCopy eventKey:key];
+    [CountlyPersistency.sharedInstance recordEvent:event];
+#if (TARGET_OS_IOS || TARGET_OS_VISION)
+    [CountlyContentBuilderInternal.sharedInstance onContentTriggerWithKey:key viewName:nil viewEnd:NO properties:nil customEvent:NO];
+#endif
 }
 
 #pragma mark -
@@ -1687,6 +1730,9 @@ static dispatch_once_t onceToken;
 {
     CLY_LOG_I(@"%s halting the SDK, clearStorage: [%@]", __FUNCTION__, clearStorage ? @"YES" : @"NO");
 
+    // while everything still runs, because nothing can be recorded for an open model call later
+    [CountlyAIInternal.sharedInstance recordOpenTimers];
+
     // before any singleton goes: a log batch delivery or a connection test report landing in the middle of the
     // resets below would queue a request through a recreated connection manager that has no app key yet
     CountlyCommon.sharedInstance.hasFinishedInit = NO;
@@ -1699,6 +1745,9 @@ static dispatch_once_t onceToken;
 #if (TARGET_OS_IOS)
     [CountlyRageClickTracker.sharedInstance resetInstance];
 #endif
+
+    // a timer that ends after the halt finds another module, or none, and records nothing
+    [CountlyAIInternal.sharedInstance resetInstance];
 
     // Reset health tracker state
     [CountlyHealthTracker.sharedInstance resetInstance];
@@ -1768,6 +1817,11 @@ static dispatch_once_t onceToken;
 
 - (CountlyRemoteConfig *) remoteConfig {
     return CountlyRemoteConfig.sharedInstance;
+}
+
+- (CountlyAI *) ai
+{
+    return CountlyAI.sharedInstance;
 }
 
 - (CountlyUserDetails *) userProfile
