@@ -6,25 +6,25 @@
 * Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
 * Added a new configuration option "enableRageClickTracking" on iOS to record 4 quick taps on one spot of the screen as a rage click. It needs the "CLYConsentClicks" consent when consent is required. Update the Countly server first.
-* Added Session Replay as a separate library, "CountlySessionReplay" in the Swift package and the "Countly/SessionReplay" subspec, released with the SDK under the same tags. An app that does not add it carries none of its code. (Experimental!)
-  * It records what the app's screens show as boxes, colors and text, never as pictures of the screen, together with touches, and sends a recording for a Behaviour study or when a trigger set in the SDK behavior settings fires.
+* Added Session Replay (Experimental!), a library of its own ("CountlySessionReplay" in the Swift package, "Countly/SessionReplay" in CocoaPods) that records the screens of the app as boxes, colors and text, never as pictures, together with the touches.
   * Recording is off until the SDK behavior settings of the server turn it on.
   * Recording needs the "CLYConsentSessionReplay" consent when consent is required.
-  * Rage clicks are recorded while the screen is, also without "enableRageClickTracking", and need the "CLYConsentClicks" consent when consent is required.
-  * Typed text is never recorded, and a secure text field, a password or a code, is recorded with the same number of placeholders whatever its length.
-  * Turn it on with "enableWithConfig:" of "CountlySessionReplay", before or after the SDK starts, and control it with "start", "stop", "sendRecordingWithReason:", "maskView:" and "blockView:".
-  * Record the texts of a view where every text is masked with "showView:". Typed text, masked and blocked views and the screens the SDK behavior settings name stay hidden, and an email, a card number, an IBAN or a phone number is recorded only as what it is.
+  * Rage clicks are recorded while the screen is, also without "enableRageClickTracking", and need the "CLYConsentClicks" consent.
+  * "maskView:", "blockView:" and "enableTextMasking" hide the text of a view, a whole view, or every text in recordings.
+  * "showView:" records the texts of a view where every text is masked.
+  * Typed text is recorded as one placeholder per character, and a password or a one-time code always as the same number of them.
   * Touches on the keyboard, and those that start on a masked or blocked view, are not recorded.
-  * What is masked keeps the look it was first recorded with, so that a key of a masked keypad does not tell that it is pressed. Its texts, as placeholders, and its place still follow the screen.
+  * What is masked keeps the look it was first recorded with, so that a masked keypad does not tell which key is pressed.
   * On the screens the SDK behavior settings name, every text is hidden, or nothing is recorded but an empty box.
-  * When the SDK behavior settings ask for it, for the app or for a screen, an email, a card number, an IBAN or a phone number in the texts of the screen is recorded only as what it is, such as "[email]". Other personal data, such as names, is not found.
-  * When the SDK behavior settings ask for it, for the app or for a screen, only the start or the end of a text is recorded: at most a third of it and ten characters, no digits, and nothing of a text under six characters.
-  * Recordings are sent with the parameter tampering protection checksum when "secretSalt" is set.
+  * SDK behavior settings can ask to record an email, a card number, an IBAN or a phone number only as what it is, such as "[email]".
+  * SDK behavior settings can ask to record only the start or the end of each text.
+  * Recordings are sent with the checksum of the parameter tampering protection when "secretSalt" is set.
   * React Native screens built with its new architecture are recorded with their texts and borders.
-  * SwiftUI screens are recorded as their layout: where texts, pictures, shapes and canvases are, and the colors of shapes and backgrounds, never what a text says unless the app gives it with "countlyText(_:)". This also holds on iOS 26 and later, where SwiftUI draws without views.
-* Added the "CountlySessionReplaySwiftUI" library with the "countlyMask()", "countlyBlock()" and "countlyText(_:)" view modifiers, and "CountlySessionReplayMarkerView", an invisible view that masks or blocks the part of the screen it covers, or records there a text the app gives. (Experimental!)
+  * SwiftUI screens are recorded as their layout, with a text only where the app gives it with "countlyText(_:)".
+* Added the "CountlySessionReplaySwiftUI" library with the view modifiers "countlyMask()", "countlyBlock()" and "countlyText(_:)" for Session Replay. (Experimental!)
+* Added "CountlySessionReplayMarkerView", an invisible view that masks or blocks the part of the screen it covers in recordings. (Experimental!)
 * Added the "CLYConsentSessionReplay" consent for the Session Replay library.
-* Added the "rsid" parameter to the requests created while the screen is recorded.
+* Added the "rsid" parameter to the requests created while Session Replay records the screen.
 
 * Mitigated an issue where events sent by content had no duration, so the average visible time of in-app messages and the average completion time of surveys were empty.
 * Mitigated an issue where, with manual sessions or after a device ID change, later sessions had no orientation event.
