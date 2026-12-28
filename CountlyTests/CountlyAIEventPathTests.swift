@@ -46,6 +46,45 @@ class CountlyAIEventPathTests: CountlyAITestCase {
         XCTAssertEqual(2, byKey(try sentEvents(), Self.interaction).count)
     }
 
+    /// The run ID provider is code of the app. When the events consent is withdrawn, another user comes or the SDK
+    /// starts again while it runs, the call it runs for is not recorded, also not for that user or in that run.
+    func test_whatChangesWhileTheRunIDProviderRuns_dropsTheCall() throws {
+        let changes: [String: () -> Void] = [
+            "no consent": { Countly.sharedInstance().cancelConsent(forFeature: .events) },
+            "another user": {
+                Countly.sharedInstance().changeDeviceIDWithoutMerge("second_user")
+                Countly.sharedInstance().giveConsent(forFeature: .events)
+            },
+            "another run": {
+                Countly.sharedInstance().halt(true)
+                self.startSDK()
+            }
+        ]
+        for (name, change) in changes {
+            for isTimed in [false, true] {
+                var answers = 0
+                startSDK { config in
+                    config.requiresConsent = true
+                    config.consents = [.events]
+                    config.ai().setRunIDProvider {
+                        answers += 1
+                        change()
+                        return "run-1"
+                    }
+                }
+                let info =
+                    isTimed
+                    ? ai().startInteraction(model: "gpt-4o", provider: nil).end(usage: nil, status: .success)
+                    : ai().recordInteraction(sampleInteraction())
+
+                XCTAssertEqual(1, answers, name)
+                XCTAssertNil(info, "\(name), timed: \(isTimed)")
+                XCTAssertEqual([], keys(try aiEvents()), "\(name), timed: \(isTimed)")
+                Countly.sharedInstance().halt(true)
+            }
+        }
+    }
+
     /// AI events recorded through the AI interface are internal: the server's custom event switch and event filter do
     /// not drop them. A raw event with the same key stays a custom event and is dropped.
     func test_aiEvents_areInternal_serverSwitchesAndFiltersDoNotDropThem() throws {

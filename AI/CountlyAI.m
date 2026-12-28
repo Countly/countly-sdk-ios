@@ -15,7 +15,7 @@
     NSString* _runID;
     NSTimeInterval _startedAt;
     NSNumber* _firstTokenAt;
-    NSUInteger _refusalCount;
+    NSUInteger _userMark;
     BOOL _ended;
 }
 @end
@@ -31,7 +31,7 @@
         _module = module;
         _model = [model copy];
         _provider = [provider copy];
-        _refusalCount = CountlyConsentManager.sharedInstance.refusalCount;
+        _userMark = CountlyAIInternal.userMark;
         _runID = [[module runIDForNewCall:@"startInteraction"] copy];
         _startedAt = CountlyCommon.sharedInstance.monotonicTime;
         [module timerStarted:self];
@@ -119,7 +119,7 @@
         measured.runID = _runID;
         measured.latencyMs = @((long long)((now - _startedAt) * 1000));
         measured.timeToFirstTokenMs = _firstTokenAt != nil ? @((long long)((_firstTokenAt.doubleValue - _startedAt) * 1000)) : nil;
-        measured.refusalCount = _refusalCount;
+        measured.userMark = _userMark;
         return measured;
     }
 }

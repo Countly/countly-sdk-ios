@@ -122,28 +122,33 @@ static dispatch_once_t onceToken;
         return nil;
     }
 
-    NSUInteger refusalCount = timer ? timer.refusalCount : CountlyConsentManager.sharedInstance.refusalCount;
+    NSUInteger userMark = timer ? timer.userMark : CountlyAIInternal.userMark;
     if (![self mayRecord:method])
         return nil;
 
     NSString* runID = [self rawText:interaction.runID name:@"runID" method:method] ?: timer.runID ?: [self runIDForNewCall:method];
-    CountlyAIPromptInfo* info = [self storeInteraction:interaction runID:runID method:method timer:timer refusalCount:refusalCount];
+    CountlyAIPromptInfo* info = [self storeInteraction:interaction runID:runID method:method timer:timer userMark:userMark];
     if (info && self.promptCallback)
         self.promptCallback(info);
 
     return info;
 }
 
-/// Records the events of a model call and returns its IDs, or nil when the consent was refused or the user changed since the refusal
-/// count was read. The app's run ID provider runs before and its prompt callback after, so no lock is held while they do.
-- (CountlyAIPromptInfo *)storeInteraction:(CountlyAIInteraction *)interaction runID:(NSString *)runID method:(NSString *)method timer:(CountlyAITimerValues *)timer refusalCount:(NSUInteger)refusalCount
+/// Records the events of a model call and returns its IDs, or nil when the call is not wanted any more, because the consent was refused,
+/// the user changed or the SDK was halted since the user mark was read. The app's run ID provider runs before and its prompt callback
+/// after, so no lock is held while they do.
+- (CountlyAIPromptInfo *)storeInteraction:(CountlyAIInteraction *)interaction runID:(NSString *)runID method:(NSString *)method timer:(CountlyAITimerValues *)timer userMark:(NSUInteger)userMark
 {
     CLY_HOLD_CONSENT_CHANGES();
-    if (refusalCount != CountlyConsentManager.sharedInstance.refusalCount)
+    if (userMark != CountlyAIInternal.userMark)
     {
         CLY_LOG_D(@"%s %@, the consent was refused or the user changed since the call began, it is not recorded", __FUNCTION__, method);
         return nil;
     }
+
+    // asked again, as the answer can have changed while the run ID provider ran
+    if (![self mayRecord:method])
+        return nil;
 
     CountlyAICall* call = [self callOf:method endedAt:interaction.endedAt runID:runID threadID:interaction.threadID];
     NSArray<CountlyAIToolCall *>* tools = [self validTools:interaction.tools method:method];
@@ -305,6 +310,11 @@ static dispatch_once_t onceToken;
         [self timerEnded:timer];
         [timer recordAsIncomplete];
     }
+}
+
++ (NSUInteger)userMark
+{
+    return CountlyConsentManager.sharedInstance.refusalCount + CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount;
 }
 
 /// Whether this module belongs to the running SDK, the consent for events is given and the server allows tracking.

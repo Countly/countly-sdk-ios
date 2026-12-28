@@ -31,8 +31,8 @@ extern NSString* const kCountlyAIEventFeedback;
 @property (nonatomic, copy) NSNumber *latencyMs;
 /// The measured time to first token, in milliseconds, or nil when no first token was marked.
 @property (nonatomic, copy, nullable) NSNumber *timeToFirstTokenMs;
-/// The refusal count of the consent manager when the timer was started.
-@property (nonatomic) NSUInteger refusalCount;
+/// The user mark when the timer was started, see CountlyAIInternal.
+@property (nonatomic) NSUInteger userMark;
 
 @end
 
@@ -154,6 +154,12 @@ extern NSString* const kCountlyAIEventFeedback;
  * @discussion For the moments after which such a call can not be recorded any more: the SDK is halted, the app closes, or it changes to another user, who did not make the call.
  */
 - (void)recordOpenTimers;
+
+/**
+ * A number that changes when another user comes, or when the user refuses the consent in temporary consent mode.
+ * @discussion A call reads it when it begins and compares it before its events are stored, so that they never reach another user.
+ */
++ (NSUInteger)userMark;
 
 /**
  * Records one model call and the tool events its level allows, then tells the prompt callback.
