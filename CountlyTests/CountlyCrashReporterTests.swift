@@ -755,7 +755,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
      *
      * 1- Start with a date in the global crash segmentation, and a crash filter that adds one to the segmentation and
      *    to the crash metrics
-     * 2- Record an exception with a date in its user info
+     * 2- Record an exception with a date in its user info, and one in a list and in an object there
      * 3- Verify the crash is queued with every other value and without the dates
      * </pre>
      */
@@ -772,15 +772,84 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
             }
         }
 
-        let userInfo: [String: Any] = ["info": 5, "info_date": Date()]
+        let userInfo: [String: Any] = [
+            "info": 5, "info_date": Date(), "list": [1, Date(), "kept"], "object": ["date": Date(), "kept": true]
+        ]
         let exception = NSException(name: NSExceptionName("unsupported_values"), reason: "dates", userInfo: userInfo)
         Countly.sharedInstance().record(exception, isFatal: false, stackTrace: stackTraceLines(3), segmentation: nil)
 
         let crash = try queuedCrash(named: "unsupported_values")
-        let expected: NSDictionary = ["global": "kept", "filter": "kept", "info": 5]
+        let expected: NSDictionary = [
+            "global": "kept", "filter": "kept", "info": 5, "list": [1, "kept"], "object": ["kept": true]
+        ]
         XCTAssertEqual(expected, crash["_custom"] as? NSDictionary)
         XCTAssertEqual("kept", crash["filter_metric"] as? String)
         XCTAssertNil(crash["filter_metric_date"])
+    }
+
+    /**
+     * <pre>
+     * Nested values and null, which JSON can represent, are sent as they are, wherever they come from.
+     *
+     * 1- Start with an object in the global crash segmentation, and a crash filter that adds one to the segmentation
+     *    and to the crash metrics
+     * 2- Record an exception whose user info holds an object, null, a list of objects, and an object with a number as
+     *    its key
+     * 3- Verify all of them are sent, the number as text
+     * </pre>
+     */
+    func test_crashReport_nestedValues_areSentAsTheyAre() throws {
+        let object: [String: Any] = ["cart": ["items": [1, 2], "note": NSNull()] as [String: Any]]
+        startForCrashReports { config in
+            // Objective-C takes any value here
+            config.setValue(["global": object], forKey: "crashSegmentation")
+            config.crashes().crashFilterCallback = { crash in
+                crash?.crashSegmentation["filter"] = object
+                crash?.crashMetrics["filter_metric"] = object
+                return false
+            }
+        }
+
+        let userInfo: [String: Any] = [
+            "object": object, "null": NSNull(), "list": [["id": 1], ["id": 2]], "number_key": [404: "not found"]
+        ]
+        let exception = NSException(name: NSExceptionName("nested_values"), reason: "nested", userInfo: userInfo)
+        Countly.sharedInstance().record(exception, isFatal: false, stackTrace: stackTraceLines(3), segmentation: nil)
+
+        let crash = try queuedCrash(named: "nested_values")
+        let expected: NSDictionary = [
+            "global": object, "filter": object, "object": object, "null": NSNull(), "list": [["id": 1], ["id": 2]],
+            "number_key": ["404": "not found"]
+        ]
+        XCTAssertEqual(expected, crash["_custom"] as? NSDictionary)
+        XCTAssertEqual(object as NSDictionary, crash["filter_metric"] as? NSDictionary)
+    }
+
+    /**
+     * <pre>
+     * A crash filter gets the values JSON can not represent too, so it can send them as text.
+     *
+     * 1- Start with a crash filter that replaces a date in the segmentation by its text
+     * 2- Record an exception with a date in its user info
+     * 3- Verify the text is sent
+     * </pre>
+     */
+    func test_crashFilter_getsValuesOfUnsupportedTypes() throws {
+        startForCrashReports { config in
+            config.crashes().crashFilterCallback = { crash in
+                if let date = crash?.crashSegmentation["date"] as? Date {
+                    crash?.crashSegmentation["date"] = "\(Int(date.timeIntervalSince1970))"
+                }
+                return false
+            }
+        }
+
+        let userInfo = ["date": Date(timeIntervalSince1970: 1000)]
+        let exception = NSException(name: NSExceptionName("filter_gets_date"), reason: "date", userInfo: userInfo)
+        Countly.sharedInstance().record(exception, isFatal: false, stackTrace: stackTraceLines(3), segmentation: nil)
+
+        let crash = try queuedCrash(named: "filter_gets_date")
+        XCTAssertEqual(["date": "1000"] as NSDictionary, crash["_custom"] as? NSDictionary)
     }
 
     /**
