@@ -14,7 +14,7 @@ class CountlyBaseTestCase: XCTestCase {
     var deviceID: String = ""
     let appKey: String = "appkey"
     var host: String = "https://testing.count.ly/"
-    
+
     override func setUpWithError() throws {
         // Put setup code here. This method is called before the invocation of each test method in the class.
         #if os(macOS) || os(iOS) || os(tvOS) || os(visionOS)
@@ -40,18 +40,18 @@ class CountlyBaseTestCase: XCTestCase {
         limits.setMaxStackTraceLineLength(200)
         limits.setMaxStackTraceLinesPerThread(30)
     }
-    
+
     func createBaseConfig() -> CountlyConfig {
         let config: CountlyConfig = CountlyConfig()
         config.appKey = appKey
         config.host = host
         config.enableDebug = true
-        config.features = [CLYFeature.crashReporting];
+        config.features = [CLYFeature.crashReporting]
         // Hostless simulator runs can never report an orientation; off keeps hosted runs (device farm) identical.
         config.enableOrientationTracking = false
         return config
     }
-    
+
     override func tearDownWithError() throws {
         // Restore the shared SDK limits here rather than in setUp: a test legitimately lowers
         // them through its own server config, so resetting beforehand would fight the test
@@ -60,7 +60,7 @@ class CountlyBaseTestCase: XCTestCase {
         // every configuration shares the crashes object too, so a crash filter a test sets is removed after it
         CountlyConfig().crashes().crashFilterCallback = nil
     }
-    
+
     func cleanupState() {
         // Fully purge any state persisted by a previous test *process*. halt(true) alone does
         // not reliably clear stale persisted requests when the SDK was never started in this
@@ -75,5 +75,3 @@ class CountlyBaseTestCase: XCTestCase {
         Countly.sharedInstance().halt(true)
     }
 }
-
-

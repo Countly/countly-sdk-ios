@@ -22,7 +22,7 @@ For information about how to add the SDK to your project, please check [this sec
 
 You can find minimal SDK integration information for your project in [this section of the documentation](https://support.count.ly/hc/en-us/articles/360037753511-iOS-watchOS-tvOS-macOS#h_01HAVHW0RNVDW2E2F83R8E6PSB).
 
-For an example integration of this SDK, you can have a look [here](https://github.com/Countly/countly-sample-ios).
+For an example integration of this SDK, you can have a look at the [sample app](https://github.com/Countly/countly-sample-ios).
 
 This SDK supports the following features:
 * [Analytics](https://support.count.ly/hc/en-us/articles/4431589003545-Analytics)

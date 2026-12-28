@@ -1,6 +1,7 @@
 ## XX.XX.XX
 * ! Minor breaking change ! SDK behavior settings can now also lift a consent requirement set with "requiresConsent". Leave the consent setting out of them to keep the app's own requirement.
 * ! Minor breaking change ! User properties set without the required consent for "users" are now discarded instead of kept until the consent is given.
+* ! Minor breaking change ! Views the app started now end when the device ID changes without merge, instead of starting again for the next user. Start the views the next user needs.
 
 * Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
@@ -28,6 +29,8 @@
 * Mitigated an issue where an event, a crash report or user properties were lost when a length limit cut a text in the middle of an emoji.
 * Mitigated an issue where the health check request did not carry the app version.
 * Mitigated an issue where the breadcrumbs of a recorded error were sent again with every later crash report.
+* Mitigated an issue where a crash report could carry the breadcrumbs of the previous user after a device ID change without merge.
+* Mitigated an issue where running views recorded no end, and so no duration, when the consent for "views" was removed.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.
@@ -279,11 +282,11 @@
 ## 24.7.4
 * Added visionOS build support
 * Added `CountlyFeedbacks:` interface with new view methods (Access with `Countly.sharedInstance.feedback`):
-    * Method to present feedback widget (wih an optional widget selector(name, ID or tag) string and a Callback):
-        * `presentNPS`
-        * `presentSurvey`
-        * `presentRating`
-    * `getAvailableFeedbackWidgets` method to retrieve available feedback widgets with a completion handler.
+  * Method to present feedback widget (wih an optional widget selector(name, ID or tag) string and a Callback):
+    * `presentNPS`
+    * `presentSurvey`
+    * `presentRating`
+  * `getAvailableFeedbackWidgets` method to retrieve available feedback widgets with a completion handler.
 
 * Mitigated an issue with the feedback widget URL encoding on iOS 16 and earlier, which prevented the widget from displaying
 * Mitigated an issue with content fetch URL encoding on iOS 16 and earlier, which caused the request to fail
@@ -300,8 +303,8 @@
 * Added a flag (enablePreviousNameRecording) to add previous event and view names as segmentation. (Experimental!)
 * Added a flag (enableVisibilityTracking) to add app visibility info to views 
 * Added Content feature methods:
-	- enterContentZone, to start Content checks(Experimental!)
-	- exitContentZone, to stop content checks (Experimental!)
+ 	* enterContentZone, to start Content checks(Experimental!)
+ 	* exitContentZone, to stop content checks (Experimental!)
 
 ## 24.7.1
 * Added `enableTemporaryDeviceIDMode` config and post-initialization methods to enable temporary device ID mode
@@ -338,12 +341,12 @@
 * Added `attemptToSendStoredRequests` method to combine all events in event queue into a request and attempt to process stored requests
 * Added the iOS privacy manifest to the Countly SDK
 * Added a separate SDK Limits Config with the following options:
-    * `setMaxKeyLength`
-    * `setMaxValueSize`
-    * `setMaxBreadcrumbCount`
-    * `setMaxSegmentationValues`
-    * `setMaxStackTraceLineLength`
-    * `setMaxStackTraceLinesPerThread`
+  * `setMaxKeyLength`
+  * `setMaxValueSize`
+  * `setMaxBreadcrumbCount`
+  * `setMaxSegmentationValues`
+  * `setMaxStackTraceLineLength`
+  * `setMaxStackTraceLinesPerThread`
     
 * Fixed session duration inconsistency by incorporating checks for whether the session has started or not.
 
@@ -354,10 +357,10 @@
 
 ## 24.1.0
 * Added a separate APM Configs with following options:
-    * `enableForegroundBackgroundTracking`
-    * `enableAppStartTimeTracking`
-    * `enableManualAppLoadedTrigger`
-    * `setAppStartTimestampOverride:`
+  * `enableForegroundBackgroundTracking`
+  * `enableAppStartTimeTracking`
+  * `enableManualAppLoadedTrigger`
+  * `setAppStartTimestampOverride:`
       
 * Mitigated an issue in the symbol file uploading script where some dSYM files were archived without content
   
@@ -395,19 +398,19 @@
 
 ## 23.8.0
 * Added `CountlyViewTracking:` interface with new view methods:
-    * `setGlobalViewSegmentation:`
-    * `updateGlobalViewSegmentation:`
-    * `startView:`
-    * `startView:segmentation`
-    * `startAutoStoppedView:`
-    * `startAutoStoppedView:segmentation`
-    * `stopViewWithName:`
-    * `stopViewWithName:segmentation`
-    * `stopViewWithID:`
-    * `stopViewWithID:segmentation`
-    * `pauseViewWithID:`
-    * `pauseViewWithID:`
-    * `stopAllViews:`
+  * `setGlobalViewSegmentation:`
+  * `updateGlobalViewSegmentation:`
+  * `startView:`
+  * `startView:segmentation`
+  * `startAutoStoppedView:`
+  * `startAutoStoppedView:segmentation`
+  * `stopViewWithName:`
+  * `stopViewWithName:segmentation`
+  * `stopViewWithID:`
+  * `stopViewWithID:segmentation`
+  * `pauseViewWithID:`
+  * `pauseViewWithID:`
+  * `stopAllViews:`
 * Added `enableAllConsents` initial config property to give all consents at init time
 * Added `giveAllConsents` method to give all consents
 * Added `enableAutomaticViewTracking` config for automatic track views
@@ -418,13 +421,12 @@
 * Deprecated `giveConsentForAllFeatures` method
 * Deprecated `CLYAutoViewTracking` in config
 * Deprecated existing view tracking methods and variables:  
-    * `recordView:`
-    * `recordView:segmentation`
-    * `addExceptionForAutoViewTracking:`
-    * `removeExceptionForAutoViewTracking:`
-    * `isAutoViewTrackingActive`
+  * `recordView:`
+  * `recordView:segmentation`
+  * `addExceptionForAutoViewTracking:`
+  * `removeExceptionForAutoViewTracking:`
+  * `isAutoViewTrackingActive`
     
-
 ## 23.6.2
 * Fixed bug where init time provided global Remote config download callbacks were ignored
 * Remote config values are now not erased anymore when removing remote config consent
@@ -436,20 +438,20 @@
 ## 23.6.0
 * !! Major breaking change !! Automatically downloaded remote config values will no longer be automatically enrolled in their AB tests.
 * Added `CountlyRemoteConfig:` interface with new remote config methods:
-    * `getValue:`
-    * `getAllValues:`
-    * `registerDownloadCallback:`
-    * `removeDownloadCallback:`
-    * `downloadKeys:`
-    * `downloadSpecificKeys:completionHandler`
-    * `downloadOmittingKeys:completionHandler`
-    * `enrollIntoABTestsForKeys:`
-    * `exitABTestsForKeys:`
-    * `testingGetAllVariants:`
-    * `testingGetVariantsForKey:`
-    * `testingDownloadVariantInformation:variantName:completionHandler`
-    * `testingEnrollIntoVariant:`
-    * `clearAll:`
+  * `getValue:`
+  * `getAllValues:`
+  * `registerDownloadCallback:`
+  * `removeDownloadCallback:`
+  * `downloadKeys:`
+  * `downloadSpecificKeys:completionHandler`
+  * `downloadOmittingKeys:completionHandler`
+  * `enrollIntoABTestsForKeys:`
+  * `exitABTestsForKeys:`
+  * `testingGetAllVariants:`
+  * `testingGetVariantsForKey:`
+  * `testingDownloadVariantInformation:variantName:completionHandler`
+  * `testingEnrollIntoVariant:`
+  * `clearAll:`
 * Added `enableRemoteConfigAutomaticTriggers` config for automatic remote config download
 * Added `enableRemoteConfigValueCaching` config for caching of remote config
 * Added `remoteConfigRegisterGlobalCallback` config to register remote config global callbacks during init.
@@ -457,10 +459,10 @@
 * Deprecated `enableRemoteConfig` initial config flag
 * Deprecated `remoteConfigCompletionHandler` in config
 * Deprecated existing remote config methods: 
-    * `remoteConfigValueForKey:`
-    * `updateRemoteConfigWithCompletionHandler:`
-    * `updateRemoteConfigOnlyForKeys:completionHandler`
-    * `updateRemoteConfigExceptForKeys:completionHandler`
+  * `remoteConfigValueForKey:`
+  * `updateRemoteConfigWithCompletionHandler:`
+  * `updateRemoteConfigOnlyForKeys:completionHandler`
+  * `updateRemoteConfigExceptForKeys:completionHandler`
 
 ## 23.02.3
 * Added back battery level reporting to crash reporting. Battery level is only reported if battery was enabled before.

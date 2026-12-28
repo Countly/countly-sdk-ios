@@ -11,7 +11,6 @@ import XCTest
 
 class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
-    
     override func setUp() {
         super.setUp()
         // Initialize or reset necessary objects here
@@ -48,34 +47,34 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         config.manualSessionHandling = true
         // No Device ID provided during init
         Countly.sharedInstance().start(with: config)
-        
+
         XCTAssertEqual(0, CountlyPersistency.sharedInstance().remainingRequestCount())
-        
+
         addRequests(count: 300)
         XCTAssertEqual(250, CountlyPersistency.sharedInstance().remainingRequestCount())
-        
+
         Countly.sharedInstance().halt(false)
         config.storedRequestsLimit = 10
         Countly.sharedInstance().start(with: config)
-        
+
         XCTAssertEqual(250, CountlyPersistency.sharedInstance().remainingRequestCount())
-        
+
         addRequests(count: 1)
         XCTAssertEqual(150, CountlyPersistency.sharedInstance().remainingRequestCount())
-        
+
         addRequests(count: 1)
         XCTAssertEqual(50, CountlyPersistency.sharedInstance().remainingRequestCount())
-        
+
         addRequests(count: 1)
         XCTAssertEqual(10, CountlyPersistency.sharedInstance().remainingRequestCount())
-        
+
         addRequests(count: 17)
         XCTAssertEqual(10, CountlyPersistency.sharedInstance().remainingRequestCount())
-        
+
         Countly.sharedInstance().halt(true)
-        
+
     }
-    
+
     /**
      * addCustomNetworkRequestHeaders after SDK init
      * validate that added network headers are existing with outgoing requests
@@ -87,14 +86,14 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         let sessionConfig = URLSessionConfiguration.default
         sessionConfig.protocolClasses = [TestURLProtocol.self]
         config.urlSessionConfiguration = sessionConfig
-        
+
         Countly.sharedInstance().start(with: config)
         // Add custom headers through the Objective-C API
         let customHeaders: [String: String] = [
             "Authorization": "Bearer 123",
             "X-Test": "Value1"
         ]
-        
+
         Countly.sharedInstance().addCustomNetworkRequestHeaders(customHeaders)
         Countly.sharedInstance().addDirectRequest(["test": "request"])
 
@@ -108,12 +107,14 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         XCTAssertEqual(captured?["X-Test"], "Value1")
         XCTAssertEqual(captured?.count, 2)
     }
-    
+
     /**
      * addCustomNetworkRequestHeaders after SDK init and while initializing the SDK
-     * validate that added network headers are existing with outgoing requests and 1 header overridden by post-init headers
+     * validate that added network headers are existing with outgoing requests and 1 header overridden by post-init
+     *   headers
      * after SDK init validate that given 1 header exists
-     * intercept request with a test protocol and validate existance of 2 added headers and validate one header is overridden
+     * intercept request with a test protocol and validate existance of 2 added headers and validate one header is
+     *   overridden
      */
     func test_addCustomNetworkRequestHeaders_override() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
@@ -122,24 +123,23 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         sessionConfig.protocolClasses = [TestURLProtocol.self]
         sessionConfig.httpAdditionalHeaders = ["X-Test": "Value0"]
         config.urlSessionConfiguration = sessionConfig
-        
-       
+
         Countly.sharedInstance().start(with: config)
         // Add custom headers through the Objective-C API
-        
+
         TestUtils.sleep(1) {}
         let captured = TestURLProtocol.capturedHeaders()
         XCTAssertEqual(captured?["X-Test"], "Value0")
         XCTAssertEqual(captured?.count, 1)
-        
+
         let customHeaders: [String: String] = [
             "Authorization": "Bearer 123",
             "X-Test": "Value1"
         ]
-        
+
         Countly.sharedInstance().addCustomNetworkRequestHeaders(customHeaders)
         Countly.sharedInstance().addDirectRequest(["test": "request"])
-        
+
         TestUtils.sleep(2) {
             let captured = TestURLProtocol.capturedHeaders()
             XCTAssertEqual(captured?["Authorization"], "Bearer 123")
@@ -147,10 +147,11 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
             XCTAssertEqual(captured?.count, 2)
         }
     }
-    
+
     /**
      * addCustomNetworkRequestHeaders after SDK init invalid
-     * validate that added network headers are existing with outgoing requests and 1 header not there because it is invalid
+     * validate that added network headers are existing with outgoing requests and 1 header not there because it is
+     *   invalid
      * intercept request with a test protocol and validate that only 1 header exists
      */
     func test_addCustomNetworkRequestHeaders_invalid() throws {
@@ -159,14 +160,14 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         let sessionConfig = URLSessionConfiguration.default
         sessionConfig.protocolClasses = [TestURLProtocol.self]
         config.urlSessionConfiguration = sessionConfig
-        
+
         Countly.sharedInstance().start(with: config)
         // Add custom headers through the Objective-C API
         let customHeaders: [String: String] = [
             "Authorization": "",
             "": "Value1"
         ]
-        
+
         Countly.sharedInstance().addCustomNetworkRequestHeaders(customHeaders)
         Countly.sharedInstance().addDirectRequest(["test": "request"])
 
@@ -174,7 +175,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
             TestURLProtocol.capturedHeaders(forRequestContaining: "test=request") != nil
         }
 
-        let captured = try XCTUnwrap(TestURLProtocol.capturedHeaders(forRequestContaining: "test=request"), "The direct request was not intercepted")
+        let captured = try XCTUnwrap(TestURLProtocol.capturedHeaders(forRequestContaining: "test=request"),
+                                     "The direct request was not intercepted")
         // The empty key must never be forwarded.
         XCTAssertNil(captured[""])
         // The SDK keeps an empty value under a valid key, but Foundation strips
@@ -183,7 +185,7 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         XCTAssertEqual("", captured["Authorization"] ?? "")
         XCTAssertTrue(captured.count <= 1, "Unexpected headers forwarded: \(captured)")
     }
-    
+
     /**
      * <pre>
      * Test that all outgoing requests use GET method by default
@@ -212,7 +214,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
                 expectation.fulfill()
             }
             lock.unlock()
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: nil)!
             let body = "{\"result\":[]}".data(using: .utf8)!
             return (body, response, nil)
         }
@@ -235,7 +238,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
         // Events
         Countly.sharedInstance().recordEvent("test_event_1")
-        Countly.sharedInstance().recordEvent("test_event_2", segmentation: ["key": "value"], count: 1, sum: 1.5, duration: 10)
+        Countly.sharedInstance().recordEvent("test_event_2", segmentation: ["key": "value"], count: 1, sum: 1.5,
+                                             duration: 10)
 
         // User details
         Countly.user().set("custom_property", value: "custom_value")
@@ -244,25 +248,29 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         Countly.user().save()
 
         // Location
-        Countly.sharedInstance().recordLocation(CLLocationCoordinate2D(latitude: 41.0082, longitude: 28.9784), city: "Istanbul", isoCountryCode: "TR", ip: "1.2.3.4")
+        Countly.sharedInstance().recordLocation(CLLocationCoordinate2D(latitude: 41.0082, longitude: 28.9784),
+                                                city: "Istanbul", isoCountryCode: "TR", ip: "1.2.3.4")
 
         // Direct request
         Countly.sharedInstance().addDirectRequest(["custom_key": "custom_value"])
 
         // Attribution
-        Countly.sharedInstance().recordDirectAttribution(withCampaignType: "_special_test", andCampaignData: "{\"cid\":\"test_campaign\"}")
+        Countly.sharedInstance().recordDirectAttribution(withCampaignType: "_special_test",
+                                                         andCampaignData: "{\"cid\":\"test_campaign\"}")
         Countly.sharedInstance().recordIndirectAttribution(["idfa": "test_idfa_value"])
 
         // Views
-        let _ = Countly.sharedInstance().views().startAutoStoppedView("TestView")
-        let _ = Countly.sharedInstance().views().startView("TestView2")
+        _ = Countly.sharedInstance().views().startAutoStoppedView("TestView")
+        _ = Countly.sharedInstance().views().startView("TestView2")
         Countly.sharedInstance().views().stopView(withName: "TestView2")
 
         // Crash/Error reporting
-        Countly.sharedInstance().recordError("TestError", isFatal: false, stackTrace: ["frame1", "frame2"], segmentation: ["errorType": "test"])
+        Countly.sharedInstance().recordError("TestError", isFatal: false, stackTrace: ["frame1", "frame2"],
+                                             segmentation: ["errorType": "test"])
 
         // Performance monitoring (APM)
-        Countly.sharedInstance().recordNetworkTrace("test_trace", requestPayloadSize: 100, responsePayloadSize: 200, responseStatusCode: 200, startTime: 1111, endTime: 2222)
+        Countly.sharedInstance().recordNetworkTrace("test_trace", requestPayloadSize: 100, responsePayloadSize: 200,
+                                                    responseStatusCode: 200, startTime: 1111, endTime: 2222)
 
         // Remote config
         Countly.sharedInstance().remoteConfig().downloadKeys { _, _, _, _ in }
@@ -271,7 +279,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
         // Feedbacks and Rating (iOS only)
         #if os(iOS)
-        Countly.sharedInstance().recordRatingWidget(withID: "test_widget_id", rating: 5, email: "test@test.com", comment: "Great", userCanBeContacted: true)
+        Countly.sharedInstance().recordRatingWidget(withID: "test_widget_id", rating: 5, email: "test@test.com",
+                                                    comment: "Great", userCanBeContacted: true)
         Countly.sharedInstance().feedback().getAvailableFeedbackWidgets { _, _ in }
         #endif
 
@@ -283,7 +292,9 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
         waitForExpectations(timeout: 15)
 
-        XCTAssertGreaterThanOrEqual(capturedRequests.count, expectedMinimumRequests, "Should have captured at least \(expectedMinimumRequests) requests from various SDK functions")
+        XCTAssertGreaterThanOrEqual(capturedRequests.count, expectedMinimumRequests,
+                                    "Should have captured at least \(expectedMinimumRequests) requests from various " +
+                                    "SDK functions")
         for request in capturedRequests {
             XCTAssertEqual(request.httpMethod, "GET", "Request to \(request.url?.path ?? "") should use GET")
             XCTAssertTrue(request.url?.query?.isEmpty == false, "GET request should have query string in URL")
@@ -337,7 +348,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
                 expectation.fulfill()
             }
             lock.unlock()
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: nil)!
             let body = "{\"result\":[]}".data(using: .utf8)!
             return (body, response, nil)
         }
@@ -360,7 +372,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
         // Events
         Countly.sharedInstance().recordEvent("test_event_1")
-        Countly.sharedInstance().recordEvent("test_event_2", segmentation: ["key": "value"], count: 1, sum: 1.5, duration: 10)
+        Countly.sharedInstance().recordEvent("test_event_2", segmentation: ["key": "value"], count: 1, sum: 1.5,
+                                             duration: 10)
 
         // User details
         Countly.user().set("custom_property", value: "custom_value")
@@ -369,25 +382,29 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         Countly.user().save()
 
         // Location
-        Countly.sharedInstance().recordLocation(CLLocationCoordinate2D(latitude: 41.0082, longitude: 28.9784), city: "Istanbul", isoCountryCode: "TR", ip: "1.2.3.4")
+        Countly.sharedInstance().recordLocation(CLLocationCoordinate2D(latitude: 41.0082, longitude: 28.9784),
+                                                city: "Istanbul", isoCountryCode: "TR", ip: "1.2.3.4")
 
         // Direct request
         Countly.sharedInstance().addDirectRequest(["custom_key": "custom_value"])
 
         // Attribution
-        Countly.sharedInstance().recordDirectAttribution(withCampaignType: "_special_test", andCampaignData: "{\"cid\":\"test_campaign\"}")
+        Countly.sharedInstance().recordDirectAttribution(withCampaignType: "_special_test",
+                                                         andCampaignData: "{\"cid\":\"test_campaign\"}")
         Countly.sharedInstance().recordIndirectAttribution(["idfa": "test_idfa_value"])
 
         // Views
-        let _ = Countly.sharedInstance().views().startAutoStoppedView("TestView")
-        let _ = Countly.sharedInstance().views().startView("TestView2")
+        _ = Countly.sharedInstance().views().startAutoStoppedView("TestView")
+        _ = Countly.sharedInstance().views().startView("TestView2")
         Countly.sharedInstance().views().stopView(withName: "TestView2")
 
         // Crash/Error reporting
-        Countly.sharedInstance().recordError("TestError", isFatal: false, stackTrace: ["frame1", "frame2"], segmentation: ["errorType": "test"])
+        Countly.sharedInstance().recordError("TestError", isFatal: false, stackTrace: ["frame1", "frame2"],
+                                             segmentation: ["errorType": "test"])
 
         // Performance monitoring (APM)
-        Countly.sharedInstance().recordNetworkTrace("test_trace", requestPayloadSize: 100, responsePayloadSize: 200, responseStatusCode: 200, startTime: 1111, endTime: 2222)
+        Countly.sharedInstance().recordNetworkTrace("test_trace", requestPayloadSize: 100, responsePayloadSize: 200,
+                                                    responseStatusCode: 200, startTime: 1111, endTime: 2222)
 
         // Remote config
         Countly.sharedInstance().remoteConfig().downloadKeys { _, _, _, _ in }
@@ -396,7 +413,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
         // Feedbacks and Rating (iOS only)
         #if os(iOS)
-        Countly.sharedInstance().recordRatingWidget(withID: "test_widget_id", rating: 5, email: "test@test.com", comment: "Great", userCanBeContacted: true)
+        Countly.sharedInstance().recordRatingWidget(withID: "test_widget_id", rating: 5, email: "test@test.com",
+                                                    comment: "Great", userCanBeContacted: true)
         Countly.sharedInstance().feedback().getAvailableFeedbackWidgets { _, _ in }
         #endif
 
@@ -408,7 +426,9 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
         waitForExpectations(timeout: 15)
 
-        XCTAssertGreaterThanOrEqual(capturedRequests.count, expectedMinimumRequests, "Should have captured at least \(expectedMinimumRequests) requests from various SDK functions")
+        XCTAssertGreaterThanOrEqual(capturedRequests.count, expectedMinimumRequests,
+                                    "Should have captured at least \(expectedMinimumRequests) requests from various " +
+                                    "SDK functions")
         for (index, request) in capturedRequests.enumerated() {
             XCTAssertEqual(request.httpMethod, "POST", "Request to \(request.url?.path ?? "") should use POST")
             XCTAssertNil(request.url?.query, "POST request URL should not contain query string")
@@ -456,11 +476,12 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
             let body = CountlyServerConfigTests.capturedQueryString(request)
             if body.contains("list_reply_probe") {
                 answered.fulfill()
-                let ok = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)
-                return ("[]".data(using: .utf8), ok, nil)
+                let okResponse = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil,
+                                                 headerFields: nil)
+                return ("[]".data(using: .utf8), okResponse, nil)
             }
-            let ok = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)
-            return ("{\"result\":\"Success\"}".data(using: .utf8), ok, nil)
+            let okResponse = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)
+            return ("{\"result\":\"Success\"}".data(using: .utf8), okResponse, nil)
         }
         defer { MockURLProtocol.replyEmptyToEveryRequest() }
 
@@ -471,7 +492,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         TestUtils.sleep(0.5) {}
 
         let queue = TestUtils.getCurrentRQ() ?? []
-        XCTAssertTrue(queue.contains { $0.contains("list_reply_probe") }, "the request answered with a list stays queued")
+        XCTAssertTrue(queue.contains { $0.contains("list_reply_probe") },
+                      "the request answered with a list stays queued")
     }
 
     /**
@@ -492,8 +514,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
             if CountlyServerConfigTests.capturedQueryString(request).contains("crash=") {
                 _ = release.wait(timeout: .now() + 15)
             }
-            let ok = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)
-            return ("{\"result\":\"Success\"}".data(using: .utf8), ok, nil)
+            let okResponse = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)
+            return ("{\"result\":\"Success\"}".data(using: .utf8), okResponse, nil)
         }
         defer {
             release.signal()
@@ -534,7 +556,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         Countly.sharedInstance().updateSession()
         let elapsed = CountlyCommon.sharedInstance().monotonicTime() - movedBack
 
-        let update = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("session_duration=") }, "the session update is queued")
+        let update = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("session_duration=") },
+                                   "the session update is queued")
         let duration = try XCTUnwrap(Int(TestUtils.parseQueryString(update)["session_duration"] as? String ?? ""))
         // the SDK reports whole seconds, cut off
         XCTAssertGreaterThanOrEqual(duration, 5)
@@ -557,14 +580,16 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         MockURLProtocol.replyEmptyToEveryRequest()
         Countly.sharedInstance().start(with: mockedConfig())
         Countly.sharedInstance().startCustomTrace("clock_trace")
-        let startedTraces = try XCTUnwrap(CountlyPerformanceMonitoring.sharedInstance().value(forKey: "startedCustomTraces") as? NSMutableDictionary)
+        let startedTraces = try XCTUnwrap(CountlyPerformanceMonitoring.sharedInstance()
+            .value(forKey: "startedCustomTraces") as? NSMutableDictionary)
         let movedBack = CountlyCommon.sharedInstance().monotonicTime()
         startedTraces["clock_trace"] = NSNumber(value: movedBack - 3)
 
         Countly.sharedInstance().endCustomTrace("clock_trace", metrics: nil)
         let elapsed = CountlyCommon.sharedInstance().monotonicTime() - movedBack
 
-        let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("clock_trace") }, "the trace is queued")
+        let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("clock_trace") },
+                                    "the trace is queued")
         let trace = try XCTUnwrap(TestUtils.parseQueryString(request)["apm"] as? [String: Any])
         let duration = try XCTUnwrap(((trace["apm_metrics"] as? [String: Any])?["duration"] as? NSNumber)?.int64Value)
         let start = try XCTUnwrap((trace["stz"] as? NSNumber)?.int64Value)
