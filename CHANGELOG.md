@@ -29,6 +29,7 @@
 * Mitigated an issue where the consents of the previous user could apply to the next one after a device ID change without merge.
 * Mitigated an issue where events and user properties of one user could be sent for the next one after a device ID change without merge.
 * Mitigated an issue where, with consent required, the end of a manually handled session was sent for the next user after a device ID change without merge.
+* Mitigated an issue where, after a device ID change without merge, the device got the push notifications of the previous user and none of the next one until the app started again.
 * Mitigated an issue where the app could crash after a long time offline, when many queued requests were older than "requestDropAgeHours".
 * Mitigated an issue where the app could crash when a request finished while the request queue was being processed.
 * Mitigated an issue where, on iOS 15 and 16, "requestDropAgeHours" dropped new direct requests that had characters not valid in a URL.

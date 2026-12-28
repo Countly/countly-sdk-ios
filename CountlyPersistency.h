@@ -71,6 +71,12 @@
 - (BOOL)retrieveNotificationPermission;
 - (void)storeNotificationPermission:(BOOL)allowed;
 
+/// The device ID of the user who has the push token of this device on the server, or nil when no user has it.
+- (NSString *)retrievePushTokenDeviceID;
+- (void)storePushTokenDeviceID:(NSString *)deviceID;
+/// Follows a device ID change that keeps the user, who keeps the push token too.
+- (void)movePushTokenFromDeviceID:(NSString *)deviceID toDeviceID:(NSString *)newDeviceID;
+
 - (BOOL)retrieveIsCustomDeviceID;
 - (void)storeIsCustomDeviceID:(BOOL)isCustomDeviceID;
 

@@ -992,6 +992,12 @@ static dispatch_once_t onceToken;
         if (CountlyConsentManager.sharedInstance.requiresConsent && !CountlyConsentManager.isTempConsentModeEnabled)
             [CountlyConnectionManager.sharedInstance endSession];
 
+#if (TARGET_OS_IOS || TARGET_OS_VISION || TARGET_OS_OSX)
+#ifndef COUNTLY_EXCLUDE_PUSHNOTIFICATIONS
+        [CountlyPushNotifications.sharedInstance clearTokenOfLeavingUser];
+#endif
+#endif
+
         [CountlyCommon.sharedInstance stopSdkLogGatheringForDeviceIDChange];
         [CountlyConsentManager.sharedInstance forgetUserBeforeDeviceIDChange];
         [CountlyCrashReporter.sharedInstance clearCrashLogs];
@@ -1003,6 +1009,11 @@ static dispatch_once_t onceToken;
         [CountlyConsentManager.sharedInstance cancelConsentForAllFeaturesWithoutSendingConsentsRequest];
 
         [self resume];
+#if (TARGET_OS_IOS || TARGET_OS_VISION || TARGET_OS_OSX)
+#ifndef COUNTLY_EXCLUDE_PUSHNOTIFICATIONS
+        [CountlyPushNotifications.sharedInstance sendToken];
+#endif
+#endif
         [CountlyConsentManager.sharedInstance startAutomaticFeaturesWhileUndecided];
 
         [CountlyPersistency.sharedInstance clearAllTimedEvents];
