@@ -630,8 +630,10 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
     NSMutableDictionary *namedValues = NSMutableDictionary.new;
     NSMutableDictionary *customValues = NSMutableDictionary.new;
 
-    for (NSString *key in data) {
-        id value = data[key];
+    for (id givenKey in data) {
+        // Objective-C lets an app use any object as a key, such as a number
+        NSString *key = [givenKey description];
+        id value = data[givenKey];
 
         if (value == nil || value == [NSNull null]) {
             CLY_LOG_D(@"%s provided value is null, key: [%@], skipping this entry", __FUNCTION__, key);
@@ -658,7 +660,7 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
                 CLY_LOG_D(@"%s key is filtered out by server config user property filter while setting properties, key: [%@], omitting entry", __FUNCTION__, key);
                 continue;
             }
-            NSString* truncatedKey = [[key description] cly_truncatedKey:truncatedLog];
+            NSString* truncatedKey = [key cly_truncatedKey:truncatedLog];
             id supportedValue = [self supportedValue:value];
             if (supportedValue) {
                 customValues[truncatedKey] = supportedValue;
