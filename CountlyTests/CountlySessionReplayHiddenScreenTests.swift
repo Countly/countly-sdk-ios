@@ -115,12 +115,19 @@ final class CountlySessionReplayHiddenScreenTests: CountlySessionReplayTestCase 
         }
     }
 
+    /// A screen another one can be put over without UIKit's presentation, which needs a running app.
+    private final class Screen: UIViewController {
+        var over: UIViewController?
+        override var presentedViewController: UIViewController? { over }
+    }
+
     func test_aScreenThatIsNotRecorded_staysHiddenUnderASheetWithANameOfItsOwn() throws {
-        let card = UIViewController()
+        let card = Screen()
         let sheet = UIViewController()
-        sheet.modalPresentationStyle = .overFullScreen
         window.rootViewController = card
-        window.makeKeyAndVisible()
+        window.isHidden = false
+        window.addSubview(card.view)
+        XCTAssertNotNil(card.view.window)
         _ = try start("Card 4242", on: "Pin", rules: rules)
         wait(0.4)
         XCTAssertFalse(recorded().contains("4242"))
@@ -128,11 +135,13 @@ final class CountlySessionReplayHiddenScreenTests: CountlySessionReplayTestCase 
         // named a moment before it comes up
         name("Terms")
         wait(0.4)
-        card.present(sheet, animated: false)
+        card.over = sheet
+        window.addSubview(sheet.view)
         wait(1.5)
         XCTAssertFalse(recorded().contains("4242"), "the sheet's name is not the name of what is under it")
 
-        sheet.dismiss(animated: false)
+        card.over = nil
+        sheet.view.removeFromSuperview()
         wait(1.5)
         XCTAssertFalse(recorded().contains("4242"), "no new name is given when the sheet goes")
 
