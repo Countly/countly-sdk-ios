@@ -122,10 +122,29 @@ static dispatch_once_t onceToken;
         return nil;
     }
 
+    NSUInteger refusalCount = timer ? timer.refusalCount : CountlyConsentManager.sharedInstance.refusalCount;
     if (![self mayRecord:method])
         return nil;
 
     NSString* runID = [self rawText:interaction.runID name:@"runID" method:method] ?: timer.runID ?: [self runIDForNewCall:method];
+    CountlyAIPromptInfo* info = [self storeInteraction:interaction runID:runID method:method timer:timer refusalCount:refusalCount];
+    if (info && self.promptCallback)
+        self.promptCallback(info);
+
+    return info;
+}
+
+/// Records the events of a model call and returns its IDs, or nil when the consent was refused or the user changed since the refusal
+/// count was read. The app's run ID provider runs before and its prompt callback after, so no lock is held while they do.
+- (CountlyAIPromptInfo *)storeInteraction:(CountlyAIInteraction *)interaction runID:(NSString *)runID method:(NSString *)method timer:(CountlyAITimerValues *)timer refusalCount:(NSUInteger)refusalCount
+{
+    CLY_HOLD_CONSENT_CHANGES();
+    if (refusalCount != CountlyConsentManager.sharedInstance.refusalCount)
+    {
+        CLY_LOG_D(@"%s %@, the consent was refused or the user changed since the call began, it is not recorded", __FUNCTION__, method);
+        return nil;
+    }
+
     CountlyAICall* call = [self callOf:method endedAt:interaction.endedAt runID:runID threadID:interaction.threadID];
     NSArray<CountlyAIToolCall *>* tools = [self validTools:interaction.tools method:method];
     NSMutableDictionary<NSString *, id>* fields = [self interactionFields:interaction call:call tools:tools timer:timer];
@@ -134,15 +153,12 @@ static dispatch_once_t onceToken;
     [self toolEvents:tools call:call parentID:fields[@"event_id"] parentKey:kCountlyAIEventInteraction context:context];
 
     CLYAIStatus status = [CountlyAIInternal statusValue:interaction.status] ? interaction.status : CLYAIStatusUnknown;
-    CountlyAIPromptInfo* info = [CountlyAIPromptInfo.alloc initWithRunID:runID eventID:fields[@"event_id"] generationIndex:[fields[@"generation_index"] integerValue] provider:fields[@"provider"] model:fields[@"model"] status:status threadID:call.threadID];
-    if (self.promptCallback)
-        self.promptCallback(info);
-
-    return info;
+    return [CountlyAIPromptInfo.alloc initWithRunID:runID eventID:fields[@"event_id"] generationIndex:[fields[@"generation_index"] integerValue] provider:fields[@"provider"] model:fields[@"model"] status:status threadID:call.threadID];
 }
 
 - (void)recordToolCalls:(CountlyAIToolRun *)run method:(NSString *)method
 {
+    CLY_HOLD_CONSENT_CHANGES();
     if (![run isKindOfClass:CountlyAIToolRun.class])
     {
         [self warn:method reason:@"the run is missing, the call is ignored" code:@"w700"];
@@ -173,6 +189,7 @@ static dispatch_once_t onceToken;
 
 - (void)recordFeedback:(CountlyAIFeedback *)feedback method:(NSString *)method
 {
+    CLY_HOLD_CONSENT_CHANGES();
     if (![feedback isKindOfClass:CountlyAIFeedback.class])
     {
         [self warn:method reason:@"the feedback is missing, the call is ignored" code:@"w700"];

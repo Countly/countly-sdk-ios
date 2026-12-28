@@ -31,6 +31,8 @@ extern NSString* const kCountlyAIEventFeedback;
 @property (nonatomic, copy) NSNumber *latencyMs;
 /// The measured time to first token, in milliseconds, or nil when no first token was marked.
 @property (nonatomic, copy, nullable) NSNumber *timeToFirstTokenMs;
+/// The refusal count of the consent manager when the timer was started.
+@property (nonatomic) NSUInteger refusalCount;
 
 @end
 

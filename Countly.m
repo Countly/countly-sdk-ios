@@ -883,6 +883,10 @@ static dispatch_once_t onceToken;
 
 - (void)setIDInternal:(NSString *)deviceID onServer:(BOOL)onServer
 {
+    // an open model call belongs to the user who started it. It is recorded before the lock is taken, as the app's prompt callback runs
+    if ([self isAnotherUserWithDeviceID:deviceID onServer:onServer])
+        [CountlyAIInternal.sharedInstance recordOpenTimers];
+
     CLY_HOLD_CONSENT_CHANGES();
     // the value itself is logged only once a gather of the current user is closed, so it never reaches that user's logs
     CLY_LOG_D(@"%s applying the device ID change, valueProvided: [%@], onServer: [%@]", __FUNCTION__, deviceID.length ? @"YES" : @"NO", onServer ? @"YES" : @"NO");
@@ -954,9 +958,6 @@ static dispatch_once_t onceToken;
     }
     else
     {
-        // an open model call belongs to the user who started it
-        [CountlyAIInternal.sharedInstance recordOpenTimers];
-
         [self suspend];
 
         // in the background the SDK is suspended already, so what was recorded since then is still waiting
@@ -989,6 +990,15 @@ static dispatch_once_t onceToken;
     {
         [CountlyRemoteConfigInternal.sharedInstance downloadRemoteConfigAutomatically];
     }
+}
+
+/// Whether a change to the device ID brings another user. A merge and the end of temporary device ID mode keep the user.
+- (BOOL)isAnotherUserWithDeviceID:(NSString *)deviceID onServer:(BOOL)onServer
+{
+    if (!CountlyCommon.sharedInstance.hasStarted || !deviceID.length || CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
+        return NO;
+
+    return (!onServer || [deviceID isEqualToString:CLYTemporaryDeviceID]) && ![deviceID isEqualToString:CountlyDeviceInfo.sharedInstance.deviceID];
 }
 
 - (void)storeCustomDeviceIDState:(NSString *)deviceID
@@ -1184,6 +1194,7 @@ static dispatch_once_t onceToken;
 
 - (void)recordAIEvent:(NSString *)key segmentation:(NSDictionary<NSString *, id> *)segmentation timestampMs:(long long)timestampMs
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_D(@"%s recording an AI event, key: [%@], segmentation key count: [%lu]", __FUNCTION__, key, (unsigned long)segmentation.count);
 
     CountlyEvent *event = CountlyEvent.new;

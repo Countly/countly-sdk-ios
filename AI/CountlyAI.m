@@ -15,14 +15,15 @@
     NSString* _runID;
     NSTimeInterval _startedAt;
     NSNumber* _firstTokenAt;
+    NSUInteger _refusalCount;
     BOOL _ended;
 }
 @end
 
 @implementation CountlyAIInteractionTimer
 
-/// Starts timing a model call for the AI module that runs now, or for none before the SDK starts. The run of the call is
-/// settled here, because the next run can have begun when the call ends.
+/// Starts timing a model call for the AI module that runs now, or for none before the SDK starts. The run of the call and the
+/// user it belongs to are settled here, because the next run or another user can have come when the call ends.
 - (instancetype)initWithModule:(CountlyAIInternal *)module model:(NSString *)model provider:(NSString *)provider
 {
     if (self = [super init])
@@ -30,6 +31,7 @@
         _module = module;
         _model = [model copy];
         _provider = [provider copy];
+        _refusalCount = CountlyConsentManager.sharedInstance.refusalCount;
         _runID = [[module runIDForNewCall:@"startInteraction"] copy];
         _startedAt = CountlyCommon.sharedInstance.monotonicTime;
         [module timerStarted:self];
@@ -117,6 +119,7 @@
         measured.runID = _runID;
         measured.latencyMs = @((long long)((now - _startedAt) * 1000));
         measured.timeToFirstTokenMs = _firstTokenAt != nil ? @((long long)((_firstTokenAt.doubleValue - _startedAt) * 1000)) : nil;
+        measured.refusalCount = _refusalCount;
         return measured;
     }
 }
