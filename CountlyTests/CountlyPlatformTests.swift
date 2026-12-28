@@ -41,14 +41,12 @@ class CountlyPlatformIntegrationTests: CountlyBaseTestCase {
 
         XCTAssertEqual(TestPlatform.osName, metrics["_os"] as? String)
         let deviceType = try XCTUnwrap(metrics["_device_type"] as? String)
-        XCTAssertTrue(
-            TestPlatform.deviceTypes.contains(deviceType),
-            "Unexpected _device_type '\(deviceType)' for \(TestPlatform.osName)")
+        XCTAssertTrue(TestPlatform.deviceTypes.contains(deviceType),
+                      "Unexpected _device_type '\(deviceType)' for \(TestPlatform.osName)")
 
         for key in ["_device", "_os_version", "_locale"] {
             let value = metrics[key] as? String
-            XCTAssertFalse(
-                (value ?? "").isEmpty, "Metric \(key) must be reported on \(TestPlatform.osName)")
+            XCTAssertFalse((value ?? "").isEmpty, "Metric \(key) must be reported on \(TestPlatform.osName)")
         }
 
         if TestPlatform.reportsScreenMetrics {
@@ -64,8 +62,7 @@ class CountlyPlatformIntegrationTests: CountlyBaseTestCase {
             let density = try XCTUnwrap(metrics["_density"] as? String)
             XCTAssertTrue(density.hasPrefix("@"), "Unexpected _density '\(density)'")
             XCTAssertTrue(density.hasSuffix("x"), "Unexpected _density '\(density)'")
-            XCTAssertNotNil(
-                Int(density.dropFirst().dropLast()), "Unexpected _density '\(density)'")
+            XCTAssertNotNil(Int(density.dropFirst().dropLast()), "Unexpected _density '\(density)'")
         } else {
             XCTAssertNil(metrics["_resolution"])
             XCTAssertNil(metrics["_density"])
@@ -75,8 +72,7 @@ class CountlyPlatformIntegrationTests: CountlyBaseTestCase {
         // there it is absent without a SIM (every simulator). Only the negative direction
         // is deterministic.
         if !TestPlatform.reportsCarrier {
-            XCTAssertNil(
-                metrics["_carrier"], "_carrier must not be reported on \(TestPlatform.osName)")
+            XCTAssertNil(metrics["_carrier"], "_carrier must not be reported on \(TestPlatform.osName)")
         }
 
         // --- default device ID type -------------------------------------------
@@ -86,9 +82,8 @@ class CountlyPlatformIntegrationTests: CountlyBaseTestCase {
         config.manualSessionHandling = true
         Countly.sharedInstance().start(with: config)
 
-        XCTAssertTrue(
-            Countly.sharedInstance().deviceIDType() == TestPlatform.defaultDeviceIDType,
-            "Default device ID type on \(TestPlatform.osName) should be "
+        XCTAssertTrue(Countly.sharedInstance().deviceIDType() == TestPlatform.defaultDeviceIDType,
+                      "Default device ID type on \(TestPlatform.osName) should be "
                 + "\(TestPlatform.defaultDeviceIDType.rawValue)")
 
         Countly.sharedInstance().beginSession()
@@ -99,8 +94,8 @@ class CountlyPlatformIntegrationTests: CountlyBaseTestCase {
         // --- persistence location ---------------------------------------------
         CountlyPersistency.sharedInstance().saveToFileSync()
 
-        var expectedDirectory = try XCTUnwrap(
-            FileManager.default.urls(for: TestPlatform.storageDirectory, in: .userDomainMask).last)
+        var expectedDirectory = try XCTUnwrap(FileManager.default.urls(for: TestPlatform.storageDirectory,
+                                                                       in: .userDomainMask).last)
         #if os(macOS)
             // macOS sandboxes per bundle, so the SDK nests the file under the bundle id.
             if let bundleID = Bundle.main.bundleIdentifier {
@@ -108,9 +103,8 @@ class CountlyPlatformIntegrationTests: CountlyBaseTestCase {
             }
         #endif
         let storageFile = expectedDirectory.appendingPathComponent("Countly.dat")
-        XCTAssertTrue(
-            FileManager.default.fileExists(atPath: storageFile.path),
-            "Countly.dat is not at the expected \(TestPlatform.osName) location: \(storageFile.path)")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: storageFile.path),
+                      "Countly.dat is not at the expected \(TestPlatform.osName) location: \(storageFile.path)")
     }
 
     /// The session/queue tuning defaults are the numbers the public documentation
@@ -118,9 +112,8 @@ class CountlyPlatformIntegrationTests: CountlyBaseTestCase {
     func test_platformConfigDefaults_sessionPeriodThresholdAndQueueLimits() {
         let config = CountlyConfig()
 
-        XCTAssertEqual(
-            TestPlatform.defaultUpdateSessionPeriod, config.updateSessionPeriod, accuracy: 0.001,
-            "updateSessionPeriod default is wrong for \(TestPlatform.osName)")
+        XCTAssertEqual(TestPlatform.defaultUpdateSessionPeriod, config.updateSessionPeriod, accuracy: 0.001,
+                       "updateSessionPeriod default is wrong for \(TestPlatform.osName)")
         // eventSendThreshold is 100 on every platform — it has not been watchOS-specific
         // since it was raised from the old 3/10 split.
         XCTAssertEqual(100, config.eventSendThreshold)
@@ -138,31 +131,27 @@ class CountlyPlatformIntegrationTests: CountlyBaseTestCase {
         for selector in [
             NSSelectorFromString("feedback"),
             NSSelectorFromString("content"),
-            NSSelectorFromString("askForStarRating:"),
+            NSSelectorFromString("askForStarRating:")
         ] {
-            XCTAssertEqual(
-                TestPlatform.hasWebKitFeatures, countly.responds(to: selector),
-                "\(selector) availability does not match \(TestPlatform.osName)")
+            XCTAssertEqual(TestPlatform.hasWebKitFeatures, countly.responds(to: selector),
+                           "\(selector) availability does not match \(TestPlatform.osName)")
         }
 
         // Push notifications.
-        XCTAssertEqual(
-            TestPlatform.hasPushNotifications,
-            countly.responds(to: NSSelectorFromString("askForNotificationPermission")),
-            "Push notification API availability does not match \(TestPlatform.osName)")
+        XCTAssertEqual(TestPlatform.hasPushNotifications,
+                       countly.responds(to: NSSelectorFromString("askForNotificationPermission")),
+                       "Push notification API availability does not match \(TestPlatform.osName)")
 
         // the config switch and the implementation must agree, or a consent change hits an unrecognized selector
-        XCTAssertEqual(
-            TestPlatform.hasAutoViewTrackingAPI,
-            CountlyConfig().responds(to: NSSelectorFromString("enableAutomaticViewTracking")),
-            "enableAutomaticViewTracking availability does not match \(TestPlatform.osName)")
+        XCTAssertEqual(TestPlatform.hasAutoViewTrackingAPI,
+                       CountlyConfig().responds(to: NSSelectorFromString("enableAutomaticViewTracking")),
+                       "enableAutomaticViewTracking availability does not match \(TestPlatform.osName)")
         // Checked on the class, not the singleton: `CountlyViewTrackingInternal.sharedInstance`
         // returns nil until the SDK has started.
         for selector in ["startAutoViewTracking", "stopAutoViewTracking"] {
-            XCTAssertEqual(
-                TestPlatform.hasAutoViewTracking,
-                CountlyViewTrackingInternal.instancesRespond(to: NSSelectorFromString(selector)),
-                "\(selector) implementation availability does not match \(TestPlatform.osName)")
+            XCTAssertEqual(TestPlatform.hasAutoViewTracking,
+                           CountlyViewTrackingInternal.instancesRespond(to: NSSelectorFromString(selector)),
+                           "\(selector) implementation availability does not match \(TestPlatform.osName)")
         }
 
         // `suspend`/`resume` are implemented on every platform (the SDK drives them from
@@ -179,11 +168,10 @@ class CountlyPlatformIntegrationTests: CountlyBaseTestCase {
             NSSelectorFromString("userProfile"),
             NSSelectorFromString("recordEvent:"),
             NSSelectorFromString("beginSession"),
-            NSSelectorFromString("endSession"),
+            NSSelectorFromString("endSession")
         ] {
-            XCTAssertTrue(
-                countly.responds(to: selector),
-                "\(selector) must be available on \(TestPlatform.osName)")
+            XCTAssertTrue(countly.responds(to: selector),
+                          "\(selector) must be available on \(TestPlatform.osName)")
         }
     }
 
@@ -198,8 +186,7 @@ class CountlyPlatformIntegrationTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
 
         let viewID = Countly.sharedInstance().views().startView("platform_view")
-        XCTAssertNotNil(
-            viewID, "Manual view recording must work on \(TestPlatform.osName)")
+        XCTAssertNotNil(viewID, "Manual view recording must work on \(TestPlatform.osName)")
 
         Countly.sharedInstance().recordEvent("platform_event", segmentation: ["p": TestPlatform.osName])
         Countly.sharedInstance().views().stopView(withID: viewID)
@@ -218,7 +205,7 @@ class CountlyPlatformIntegrationTests: CountlyBaseTestCase {
         for request in requests {
             let parsed = TestUtils.parseQueryString(request)
             XCTAssertEqual(TestUtils.commonDeviceId, parsed["device_id"] as? String)
-            XCTAssertEqual(TestUtils.SDK_NAME, parsed["sdk_name"] as? String)
+            XCTAssertEqual(TestUtils.sdkName, parsed["sdk_name"] as? String)
         }
     }
 }
@@ -258,9 +245,7 @@ class CountlyPlatformLifecycleTests: CountlyBaseTestCase {
     }
 
     /// Returns as soon as `condition` holds, so a satisfied expectation costs no wall clock.
-    private func waitUntil(
-        _ description: String, timeout: TimeInterval = 2.0, _ condition: () -> Bool
-    ) {
+    private func waitUntil(_ description: String, timeout: TimeInterval = 2.0, _ condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() && Date() < deadline {
             RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.02))
@@ -288,20 +273,17 @@ class CountlyPlatformLifecycleTests: CountlyBaseTestCase {
 
             // Foreground alone is only a notification hook; activation is what resumes.
             post(UIApplication.willEnterForegroundNotification)
-            XCTAssertEqual(
-                sessionsAtStart, count(of: "begin_session=1"),
-                "willEnterForeground must not begin a session")
+            XCTAssertEqual(sessionsAtStart, count(of: "begin_session=1"),
+                           "willEnterForeground must not begin a session")
 
             post(UIApplication.didBecomeActiveNotification)
-            XCTAssertEqual(
-                sessionsAtStart + 1, count(of: "begin_session=1"),
-                "Activation must begin a new session")
+            XCTAssertEqual(sessionsAtStart + 1, count(of: "begin_session=1"),
+                           "Activation must begin a new session")
 
             // Resigning active saves health state but must not end the session.
             post(UIApplication.willResignActiveNotification)
-            XCTAssertEqual(
-                endsAtStart + 1, count(of: "end_session=1"),
-                "willResignActive must not end the session")
+            XCTAssertEqual(endsAtStart + 1, count(of: "end_session=1"),
+                           "willResignActive must not end the session")
 
         #elseif os(macOS)
             // The base test case reports the app as active, so start opened a session.
@@ -312,14 +294,12 @@ class CountlyPlatformLifecycleTests: CountlyBaseTestCase {
             // re-activation must not open a second one.
             let endsAtStart = count(of: "end_session=1")
             post(NSApplication.willResignActiveNotification)
-            XCTAssertEqual(
-                endsAtStart, count(of: "end_session=1"),
-                "macOS must not end sessions on resign active")
+            XCTAssertEqual(endsAtStart, count(of: "end_session=1"),
+                           "macOS must not end sessions on resign active")
 
             post(NSApplication.didBecomeActiveNotification)
-            XCTAssertEqual(
-                sessionsAtStart, count(of: "begin_session=1"),
-                "Re-activation must not open a second session")
+            XCTAssertEqual(sessionsAtStart, count(of: "begin_session=1"),
+                           "Re-activation must not open a second session")
 
         #elseif os(watchOS)
             // watchOS registers no lifecycle observers, and there is no notification to post
@@ -327,8 +307,7 @@ class CountlyPlatformLifecycleTests: CountlyBaseTestCase {
             // start stays open until the host app calls `suspend` itself, which is what
             // test_manualSuspendResume_isTheWatchOSSessionDriver covers.
             XCTAssertEqual(1, count(of: "begin_session=1"), "Expected a session at start")
-            XCTAssertEqual(
-                0, count(of: "end_session=1"), "Nothing may end a watchOS session on its own")
+            XCTAssertEqual(0, count(of: "end_session=1"), "Nothing may end a watchOS session on its own")
         #endif
     }
 
@@ -345,8 +324,7 @@ class CountlyPlatformLifecycleTests: CountlyBaseTestCase {
 
         let viewID = Countly.sharedInstance().views().startView("terminating_view")
         Countly.sharedInstance().recordEvent("pending_event")
-        XCTAssertFalse(
-            (TestUtils.getCurrentEQ() ?? []).isEmpty, "Event should still be queued before terminate")
+        XCTAssertFalse((TestUtils.getCurrentEQ() ?? []).isEmpty, "Event should still be queued before terminate")
 
         #if os(macOS)
             post(NSApplication.willTerminateNotification)
@@ -378,9 +356,8 @@ class CountlyPlatformLifecycleTests: CountlyBaseTestCase {
             Countly.sharedInstance().suspend()
             XCTAssertEqual(1, count(of: "end_session=1"), "suspend must end the session")
             XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count, "suspend must flush the event queue")
-            XCTAssertTrue(
-                requestQueue().joined(separator: "\n").contains("watch_event"),
-                "suspend must move recorded events into the request queue")
+            XCTAssertTrue(requestQueue().joined(separator: "\n").contains("watch_event"),
+                          "suspend must move recorded events into the request queue")
 
             // suspend is idempotent — a second call must not add another end_session.
             Countly.sharedInstance().suspend()
@@ -391,14 +368,14 @@ class CountlyPlatformLifecycleTests: CountlyBaseTestCase {
             let sessionsBefore = count(of: "begin_session=1")
             Countly.sharedInstance().resume()
             Countly.sharedInstance().resume()
-            XCTAssertEqual(
-                sessionsBefore + 1, count(of: "begin_session=1"),
-                "resume must open exactly one new session")
+            XCTAssertEqual(sessionsBefore + 1, count(of: "begin_session=1"),
+                           "resume must open exactly one new session")
     }
     #endif
 
     /// Visibility segmentation depends on a per-platform foreground check
-    /// (`UIApplication` / `NSApplication` / `WKExtension`); the test process is in the foreground everywhere, so it reports 1.
+    /// (`UIApplication` / `NSApplication` / `WKExtension`); the test process is in the foreground everywhere, so it
+    /// reports 1.
     func test_visibilityTracking_resolvesForegroundStateOnEveryPlatform() throws {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = false
@@ -415,21 +392,18 @@ class CountlyPlatformLifecycleTests: CountlyBaseTestCase {
             self.requestQueue().contains { $0.contains("visibility_event") }
         }
 
-        let eventRequest = try XCTUnwrap(
-            requestQueue().first { $0.contains("visibility_event") },
-            "No request carried the visibility event")
-        let events = try XCTUnwrap(
-            TestUtils.parseQueryString(eventRequest)["events"] as? String)
-        let parsed = try XCTUnwrap(
-            JSONSerialization.jsonObject(with: Data(events.utf8)) as? [[String: Any]])
-        let segmentation = try XCTUnwrap(
-            parsed.first(where: { $0["key"] as? String == "visibility_event" })?["segmentation"]
+        let eventRequest = try XCTUnwrap(requestQueue().first { $0.contains("visibility_event") },
+                                         "No request carried the visibility event")
+        let events = try XCTUnwrap(TestUtils.parseQueryString(eventRequest)["events"] as? String)
+        let parsed = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(events.utf8)) as? [[String: Any]])
+        let segmentation = try XCTUnwrap(parsed.first(where: { $0["key"] as? String == "visibility_event" })?[
+            "segmentation"
+        ]
                 as? [String: Any])
-        let visibility = try XCTUnwrap(
-            segmentation["cly_v"] as? Int,
-            "cly_v must be reported on \(TestPlatform.osName), got: \(segmentation)")
-        XCTAssertEqual(
-            1, visibility, "the test process is in the foreground, cly_v must be 1 on \(TestPlatform.osName)")
+        let visibility = try XCTUnwrap(segmentation["cly_v"] as? Int,
+                                       "cly_v must be reported on \(TestPlatform.osName), got: \(segmentation)")
+        XCTAssertEqual(1, visibility,
+                       "the test process is in the foreground, cly_v must be 1 on \(TestPlatform.osName)")
     }
 
     #if os(iOS) || os(tvOS) || os(visionOS)
@@ -482,9 +456,8 @@ class CountlyPlatformLifecycleTests: CountlyBaseTestCase {
     func test_macOSInactiveLaunch_recoversDroppedSessionOnActivation() throws {
             TestAppActivation.isActive = false
             startWithAutomaticSession()
-            XCTAssertEqual(
-                0, count(of: "begin_session=1"),
-                "An inactive macOS app must not open a session at start")
+            XCTAssertEqual(0, count(of: "begin_session=1"),
+                           "An inactive macOS app must not open a session at start")
 
             // Still inactive: activation notifications alone must not fabricate a session.
             post(NSApplication.didBecomeActiveNotification)
@@ -492,9 +465,8 @@ class CountlyPlatformLifecycleTests: CountlyBaseTestCase {
 
             TestAppActivation.isActive = true
             post(NSApplication.didBecomeActiveNotification)
-            XCTAssertEqual(
-                1, count(of: "begin_session=1"),
-                "Activation must recover the session macOS dropped at start")
+            XCTAssertEqual(1, count(of: "begin_session=1"),
+                           "Activation must recover the session macOS dropped at start")
 
             post(NSApplication.didBecomeActiveNotification)
             XCTAssertEqual(1, count(of: "begin_session=1"), "and only one session")
@@ -521,9 +493,8 @@ class CountlyPlatformLifecycleTests: CountlyBaseTestCase {
         #endif
 
         XCTAssertEqual(sessionsAtStart, count(of: "begin_session=1"), "activation must keep the running session")
-        XCTAssertEqual(
-            0, logger.count(containing: "A session is already running"),
-            "activation must not warn about the session it keeps")
+        XCTAssertEqual(0, logger.count(containing: "A session is already running"),
+                       "activation must not warn about the session it keeps")
     }
     #endif
 }

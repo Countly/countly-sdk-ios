@@ -127,7 +127,7 @@ IN_FOLDER=false
         pushd $(dirname "${DSYM_PATH}") > /dev/null
     fi
     if [ $IN_DSYM == true ]; then
-        countly_log "In dSYM. Pushd to:["${DSYM_FOLDER_PATH}"]"
+        countly_log "In dSYM. Pushd to:[${DSYM_FOLDER_PATH}]"
         pushd "${DSYM_FOLDER_PATH}" > /dev/null
     fi
     zip -r "${DSYM_ZIP_PATH}" "${DSYM_FILE_NAME}"

@@ -103,7 +103,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_actionEvent() {
-        let url = "https://countly_action_event?action=event&event=%5B%7B%22key%22%3A%22test%22%7D%5D&cly_x_action_event=1"
+        let url = "https://countly_action_event?action=event&event=%5B%7B%22key%22%3A%22test%22%7D%5D" +
+            "&cly_x_action_event=1"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["action"] as? String, "event")
@@ -111,7 +112,9 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_resizeAction() {
-        let url = "https://countly_action_event?action=resize_me&resize_me=%7B%22p%22%3A%7B%22x%22%3A0%2C%22y%22%3A0%2C%22w%22%3A320%2C%22h%22%3A480%7D%7D&cly_x_action_event=1"
+        let url = "https://countly_action_event?action=resize_me" +
+            "&resize_me=%7B%22p%22%3A%7B%22x%22%3A0%2C%22y%22%3A0%2C%22w%22%3A320%2C%22h%22%3A480%7D%7D" +
+            "&cly_x_action_event=1"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["action"] as? String, "resize_me")
@@ -135,7 +138,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_linkWithMultipleQueryParams_preserved() {
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://example.com/path?foo=bar&baz=qux&n=42"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=link" +
+            "&link=https://example.com/path?foo=bar&baz=qux&n=42"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["link"] as? String, "https://example.com/path?foo=bar&baz=qux&n=42")
@@ -144,7 +148,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_deeplinkWithQueryParams_preserved() {
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=myapp://open?screen=home&id=42&ref=push"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=myapp://open?screen=home&id=42" +
+            "&ref=push"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["link"] as? String, "myapp://open?screen=home&id=42&ref=push")
@@ -158,7 +163,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_eventAfterLink_separatedFromLink() {
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://x.com/p?a=b&c=d&event=[{\"key\":\"e\",\"sg\":{\"x\":\"y\"}}]"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://x.com/p?a=b&c=d" +
+            "&event=[{\"key\":\"e\",\"sg\":{\"x\":\"y\"}}]"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["link"] as? String, "https://x.com/p?a=b&c=d")
@@ -166,7 +172,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_invalidReservedMarkerInLink_staysInLink() {
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://x.com/p?a=b&event=notjson"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://x.com/p?a=b" +
+            "&event=notjson"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["link"] as? String, "https://x.com/p?a=b&event=notjson")
@@ -174,7 +181,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_eventJsonContainingReservedText_parsedWhole() {
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=event&event=[{\"key\":\"k\",\"sg\":{\"u\":\"a&close=1\"}}]"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=event" +
+            "&event=[{\"key\":\"k\",\"sg\":{\"u\":\"a&close=1\"}}]"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["event"] as? String, "[{\"key\":\"k\",\"sg\":{\"u\":\"a&close=1\"}}]")
@@ -182,7 +190,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_closeBeforeLink_separated() {
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&close=1&link=https://example.com/path?foo=bar&baz=qux"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&close=1" +
+            "&link=https://example.com/path?foo=bar&baz=qux"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["link"] as? String, "https://example.com/path?foo=bar&baz=qux")
@@ -190,7 +199,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_linkWithTrailingClose_separated() {
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://example.com/path?foo=bar&baz=qux&close=1"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=link" +
+            "&link=https://example.com/path?foo=bar&baz=qux&close=1"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["link"] as? String, "https://example.com/path?foo=bar&baz=qux")
@@ -198,7 +208,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_linkWithTrailingCloseZero_separated() {
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://example.com/path?a=1&b=2&close=0"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://example.com/path?a=1" +
+            "&b=2&close=0"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["link"] as? String, "https://example.com/path?a=1&b=2")
@@ -206,7 +217,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_linkEndingInReservedClose_consumedAsFlag() {
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://x.com?a=b&c=d&close=1&close=1"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://x.com?a=b&c=d&close=1" +
+            "&close=1"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["link"] as? String, "https://x.com?a=b&c=d")
@@ -215,7 +227,8 @@ class CountlyWebViewManagerTests: XCTestCase {
 
     func testParseQueryString_encodedEventValue_decodedAndAvailable() {
         // Encoded on the wire: [{"key":"test_key","sg":{"color":"blue"}}] — parseQueryString decodes.
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=event&event=%5B%7B%22key%22%3A%22test_key%22%2C%22sg%22%3A%7B%22color%22%3A%22blue%22%7D%7D%5D"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=event" +
+            "&event=%5B%7B%22key%22%3A%22test_key%22%2C%22sg%22%3A%7B%22color%22%3A%22blue%22%7D%7D%5D"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["action"] as? String, "event")
@@ -223,7 +236,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_linkWithFragment_preserved() {
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://example.com/path?a=b#section"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=link" +
+            "&link=https://example.com/path?a=b#section"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["link"] as? String, "https://example.com/path?a=b#section")
@@ -239,7 +253,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     }
 
     func testParseQueryString_linkEventAndClose_allSeparated() {
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://x.com/p?a=b&c=d&event=[{\"key\":\"e\"}]&close=1"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://x.com/p?a=b&c=d" +
+            "&event=[{\"key\":\"e\"}]&close=1"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["link"] as? String, "https://x.com/p?a=b&c=d")
@@ -269,7 +284,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     func testParseQueryString_linkWithPlus_preservesPlus() {
         // Characterization: stringByRemovingPercentEncoding leaves a literal '+' untouched, so the
         // link keeps its '+'. This differs from Android (URLDecoder decodes '+' to a space).
-        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://x.com/search?q=a+b&lang=en"
+        let url = "https://countly_action_event/?cly_x_action_event=1&action=link&link=https://x.com/search?q=a+b" +
+            "&lang=en"
         let result = manager.parseQueryString(url)!
 
         XCTAssertEqual(result["link"] as? String, "https://x.com/search?q=a+b&lang=en")
@@ -778,7 +794,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     func testIsFeedbackWidgetURL_recognizesFeedbackWidgetURLs() {
         // Feedback widget URLs (host/feedback/<type>?...&widget_id=...) must be recognized so the
         // content-shown deadline is NOT armed for them (widgets never emit [CLY]_content_shown).
-        XCTAssertTrue(manager.isFeedbackWidgetURL(URL(string: "https://example.count.ly/feedback/nps?app_key=k&widget_id=abc123")!))
+        XCTAssertTrue(manager
+            .isFeedbackWidgetURL(URL(string: "https://example.count.ly/feedback/nps?app_key=k&widget_id=abc123")!))
         XCTAssertTrue(manager.isFeedbackWidgetURL(URL(string: "https://example.count.ly/feedback/survey?widget_id=x")!))
         XCTAssertTrue(manager.isFeedbackWidgetURL(URL(string: "https://example.count.ly/feedback/rating?widget_id=x")!))
         // Base-path host still matches (uses a path-segment contains check, not a prefix).
@@ -788,7 +805,8 @@ class CountlyWebViewManagerTests: XCTestCase {
     func testIsFeedbackWidgetURL_rejectsContentURLs() {
         // Content URLs (host/_external/content?...) must NOT be treated as feedback widgets, so
         // the content-shown deadline stays armed for real content.
-        XCTAssertFalse(manager.isFeedbackWidgetURL(URL(string: "https://example.count.ly/_external/content?app_id=1&id=2&journeyId=3")!))
+        XCTAssertFalse(manager
+            .isFeedbackWidgetURL(URL(string: "https://example.count.ly/_external/content?app_id=1&id=2&journeyId=3")!))
         XCTAssertFalse(manager.isFeedbackWidgetURL(URL(string: "https://example.count.ly/o/sdk/content?method=queue")!))
         XCTAssertFalse(manager.isFeedbackWidgetURL(URL(string: "about:blank")!))
     }
@@ -1005,20 +1023,20 @@ class CountlyWebViewManagerTests: XCTestCase {
 
     /// A manager holding a presented web view, without a network load.
     private func makeManagerWithWebView() -> (CountlyWebViewManager, ResizePromptSpy) {
-        let m = CountlyWebViewManager()
+        let manager = CountlyWebViewManager()
         let spy = ResizePromptSpy(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
         spy.webView = WKWebView(frame: CGRect(x: 0, y: 500, width: 393, height: 300))
-        m.backgroundView = spy
-        m.isFeedbackWidget = false
-        return (m, spy)
+        manager.backgroundView = spy
+        manager.isFeedbackWidget = false
+        return (manager, spy)
     }
 
     /// An interface size change prompts the page; its resize_me reply is what re-places the content.
     func testRotation_promptsThePage() {
         CountlyContentBuilderInternal.sharedInstance().disableRotation = false
-        let (m, spy) = makeManagerWithWebView()
+        let (manager, spy) = makeManagerWithWebView()
 
-        m.handleInterfaceSizeChange(CGSize(width: 852, height: 393))
+        manager.handleInterfaceSizeChange(CGSize(width: 852, height: 393))
 
         XCTAssertEqual(spy.promptCount, 1)
     }
@@ -1027,9 +1045,9 @@ class CountlyWebViewManagerTests: XCTestCase {
     /// orientation. It is safe because the size reported to it is always portrait.
     func testRotation_disableRotationStillPromptsThePage() {
         CountlyContentBuilderInternal.sharedInstance().disableRotation = true
-        let (m, spy) = makeManagerWithWebView()
+        let (manager, spy) = makeManagerWithWebView()
 
-        m.handleInterfaceSizeChange(CGSize(width: 852, height: 393))
+        manager.handleInterfaceSizeChange(CGSize(width: 852, height: 393))
 
         XCTAssertEqual(spy.promptCount, 1, "a pinned content must still be re-prompted")
 
@@ -1053,13 +1071,14 @@ class CountlyWebViewManagerTests: XCTestCase {
     /// disableRotation is content-only: a widget still rotates while content is pinned.
     func testRotation_disableRotationDoesNotAffectFeedbackWidgets() {
         CountlyContentBuilderInternal.sharedInstance().disableRotation = true
-        let (m, spy) = makeManagerWithWebView()
-        m.isFeedbackWidget = true
+        let (manager, spy) = makeManagerWithWebView()
+        manager.isFeedbackWidget = true
 
-        m.handleInterfaceSizeChange(CGSize(width: 852, height: 393))
+        manager.handleInterfaceSizeChange(CGSize(width: 852, height: 393))
 
         let expected = CGRect(origin: .zero, size: CountlyCommon.sharedInstance().getWindowSize())
-        XCTAssertEqual(m.backgroundView.webView.frame, expected, "a widget must not be gated by the content option")
+        XCTAssertEqual(manager.backgroundView.webView.frame, expected,
+                       "a widget must not be gated by the content option")
         XCTAssertEqual(spy.promptCount, 1)
 
         CountlyContentBuilderInternal.sharedInstance().disableRotation = false
@@ -1068,10 +1087,10 @@ class CountlyWebViewManagerTests: XCTestCase {
     /// A closed web view is never prompted.
     func testRotation_closedWebViewIsNotPrompted() {
         CountlyContentBuilderInternal.sharedInstance().disableRotation = false
-        let (m, spy) = makeManagerWithWebView()
-        m.webViewClosed = true
+        let (manager, spy) = makeManagerWithWebView()
+        manager.webViewClosed = true
 
-        m.handleInterfaceSizeChange(CGSize(width: 852, height: 393))
+        manager.handleInterfaceSizeChange(CGSize(width: 852, height: 393))
 
         XCTAssertEqual(spy.promptCount, 0)
     }
@@ -1079,28 +1098,30 @@ class CountlyWebViewManagerTests: XCTestCase {
     /// The page's resize_me reply sets the frame for the orientation it is in.
     func testResize_appliesTheGeometryThePageReports() {
         CountlyContentBuilderInternal.sharedInstance().disableRotation = false
-        let (m, _) = makeManagerWithWebView()
+        let (manager, _) = makeManagerWithWebView()
 
-        m.resizeWebView(withJSONString: "{\"p\":{\"x\":1,\"y\":2,\"w\":3,\"h\":4},\"l\":{\"x\":90,\"y\":90,\"w\":90,\"h\":90}}")
+        let placements = "{\"p\":{\"x\":1,\"y\":2,\"w\":3,\"h\":4},\"l\":{\"x\":90,\"y\":90,\"w\":90,\"h\":90}}"
+        manager.resizeWebView(withJSONString: placements)
 
-        XCTAssertEqual(m.backgroundView.webView.frame, CGRect(x: 1, y: 2, width: 3, height: 4))
+        XCTAssertEqual(manager.backgroundView.webView.frame, CGRect(x: 1, y: 2, width: 3, height: 4))
     }
 
     /// disableRotation pins content to portrait even when the page reports landscape dimensions.
     func testResize_disableRotationPinsToPortraitDimensions() {
         CountlyContentBuilderInternal.sharedInstance().disableRotation = true
-        let (m, _) = makeManagerWithWebView()
+        let (manager, _) = makeManagerWithWebView()
 
         // A landscape window, so the orientation pick would otherwise choose the landscape rect.
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 852, height: 393))
-        window.addSubview(m.backgroundView)
+        window.addSubview(manager.backgroundView)
 
-        m.resizeWebView(withJSONString: "{\"p\":{\"x\":1,\"y\":2,\"w\":3,\"h\":4},\"l\":{\"x\":90,\"y\":90,\"w\":90,\"h\":90}}")
+        let placements = "{\"p\":{\"x\":1,\"y\":2,\"w\":3,\"h\":4},\"l\":{\"x\":90,\"y\":90,\"w\":90,\"h\":90}}"
+        manager.resizeWebView(withJSONString: placements)
 
-        XCTAssertEqual(m.backgroundView.webView.frame, CGRect(x: 1, y: 2, width: 3, height: 4),
+        XCTAssertEqual(manager.backgroundView.webView.frame, CGRect(x: 1, y: 2, width: 3, height: 4),
                        "the portrait rect must win while rotation is disabled")
 
-        m.backgroundView.removeFromSuperview()
+        manager.backgroundView.removeFromSuperview()
         CountlyContentBuilderInternal.sharedInstance().disableRotation = false
     }
 }

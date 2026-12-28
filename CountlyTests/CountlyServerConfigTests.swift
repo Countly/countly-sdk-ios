@@ -14,6 +14,15 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         var scRequests: [String] = []
     }
 
+    /// How many requests of each kind the SDK sends directly. A kind that is not named is expected zero times.
+    private struct RequestCounts {
+        var healthChecks = 0
+        var feedbacks = 0
+        var remoteConfigs = 0
+        var contentFetches = 0
+        var settingsFetches = 0
+    }
+
     /// Local Countly instances created during tests.
     /// Stored so they can be properly halted in tearDown to prevent zombie
     /// notification observers from polluting subsequent tests.
@@ -55,21 +64,21 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         return instance
     }
     // MARK: - Basic Configuration Tests
-    
+
     /**
      * Test default configuration when server config is disabled and storage is empty
      */
     func test_defaultConfig_whenServerConfigDisabledAndStorageEmpty() {
         let config = TestUtils.createBaseConfig()
-        
+
         Countly.sharedInstance().start(with: config)
-        
+
         let serverConfig = retrieveServerConfig()
-        
+
         XCTAssertTrue(serverConfig.isEmpty)
-        assertDefaultConfigValues(Countly.sharedInstance());
+        assertDefaultConfigValues(Countly.sharedInstance())
     }
-    
+
     /**
      * Test default configuration when server config is enabled and storage is empty
      */
@@ -77,13 +86,13 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         let config = TestUtils.createBaseConfig()
         let countly = createLocalCountly()
         countly.start(with: config)
-        
+
         XCTAssertNotNil(retrieveServerConfig())
         assertDefaultConfigValues(countly)
     }
-    
+
     // MARK: - Server Configuration Tests
-    
+
     /**
      * Test configuration when server config is enabled and all properties are allowing
      */
@@ -92,11 +101,11 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         let config = TestUtils.createBaseConfig()
         let countly = createLocalCountly()
         countly.start(with: config)
-        
+
         XCTAssertNotNil(CountlyPersistency.sharedInstance().retrieveServerConfig())
         assertDefaultConfigValues(countly)
     }
-    
+
     /**
      * Test configuration when server config is enabled and all properties are forbidding
      */
@@ -104,9 +113,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         setServerConfig(createStorageConfig(tracking: false, networking: false, crashes: false))
         let config = TestUtils.createBaseConfig()
         config.enableDebug = false
-        
+
         Countly.sharedInstance().start(with: config)
-        
+
         TestUtils.sleep(2, {
             XCTAssertFalse(retrieveServerConfig().isEmpty)
             XCTAssertFalse(CountlyServerConfig.sharedInstance().networkingEnabled())
@@ -114,46 +123,46 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             XCTAssertFalse(CountlyServerConfig.sharedInstance().crashReportingEnabled())
         })
     }
-    
+
     /**
      * Test configuration when server config is disabled and all properties are allowing
      */
     func test_serverConfig_whenDisabledAndAllPropertiesAllowing() throws {
-        
+
         setServerConfig(createStorageConfig(tracking: true, networking: true, crashes: true))
         let config = TestUtils.createBaseConfig()
         let countly = createLocalCountly()
         countly.start(with: config)
-        
+
         XCTAssertNotNil(CountlyPersistency.sharedInstance().retrieveServerConfig())
         assertDefaultConfigValues(countly)
     }
-    
+
     // MARK: - Server Configuration Validation Tests
-    
+
     /**
      * Tests that default server configuration values are correctly applied when no custom configuration is provided.
      * Verifies that all default values match the expected configuration.
      */
     func test_serverConfig_defaultValues() throws {
-        
+
         let config = TestUtils.createBaseConfig()
         config.enableDebug = false
         Countly.sharedInstance().start(with: config)
         TestUtils.sleep(2, {ServerConfigBuilder().defaults().validateAgainst()})
     }
-    
+
     /**
      * Tests that custom server configuration values are correctly applied when provided directly.
      * Verifies that the configuration is properly parsed and applied to the SDK.
      */
     func test_serverConfig_providedValues() throws {
-        
+
         try initServerConfigWithValues { config, serverConfig in
             config.sdkBehaviorSettings = serverConfig
         }
     }
-    
+
     /**
      * Tests that server configuration values are correctly applied when using an immediate request generator.
      * Verifies that the configuration is properly handled when received through the request generator.
@@ -189,9 +198,11 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             .limitValueSize(43)
         let serverConfigJson = builder.build()
 
-        let noFetchInTempMode = self.expectation(description: "No server config fetch while in temporary device ID mode")
+        let noFetchInTempMode = self
+            .expectation(description: "No server config fetch while in temporary device ID mode")
         noFetchInTempMode.isInverted = true
-        let fetchAfterExit = self.expectation(description: "Deferred server config fetch runs after leaving temporary mode")
+        let fetchAfterExit = self
+            .expectation(description: "Deferred server config fetch runs after leaving temporary mode")
         fetchAfterExit.assertForOverFulfill = false
 
         var inTemporaryMode = true
@@ -232,18 +243,21 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
 
         // The re-fetch must carry the real device ID (the cached config / ordering must not leak the
         // temporary device ID, which is what created the CLYTemporaryDeviceID user in the first place).
-        XCTAssertNotNil(capturedSCRequestURL, "A server config request should have been made after leaving temporary mode")
-        XCTAssertTrue(capturedSCRequestURL?.contains("device_id=\(realDeviceID)") ?? false, "SBS re-fetch must use the real device ID")
-        XCTAssertFalse(capturedSCRequestURL?.contains("CLYTemporaryDeviceID") ?? true, "SBS re-fetch must not leak the temporary device ID")
+        XCTAssertNotNil(capturedSCRequestURL,
+                        "A server config request should have been made after leaving temporary mode")
+        XCTAssertTrue(capturedSCRequestURL?.contains("device_id=\(realDeviceID)") ?? false,
+                      "SBS re-fetch must use the real device ID")
+        XCTAssertFalse(capturedSCRequestURL?.contains("CLYTemporaryDeviceID") ?? true,
+                       "SBS re-fetch must not leak the temporary device ID")
         // The re-fetch must use the cached config's app key.
-        XCTAssertTrue(capturedSCRequestURL?.contains("app_key=\(TestUtils.commonAppKey)") ?? false, "SBS re-fetch must use the cached config app key")
+        XCTAssertTrue(capturedSCRequestURL?.contains("app_key=\(TestUtils.commonAppKey)") ?? false,
+                      "SBS re-fetch must use the cached config app key")
 
         // The re-fetched response must actually be applied to the SDK. This proves the cached config is
         // valid and the re-fetch path works end-to-end (not just that a request was sent).
         TestUtils.waitUntil("the fetched settings to be stored") { !retrieveServerConfig().isEmpty }
         builder.validateAgainst()
     }
-
 
     /**
      * Tests that all features work correctly with default server configuration.
@@ -259,18 +273,19 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     // counts, not a widened guard.
     #if os(iOS)
     func test_serverConfig_defaults_allFeatures() throws {
-        
-        try baseAllFeatures({ _ in }, hc: 1, fc: 1, rc: 1, cc: 2, scc: 1)
+
+        try baseAllFeatures({ _ in }, RequestCounts(healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
+                                                    settingsFetches: 1))
     }
-    
+
     /**
      * Tests that all features are properly disabled when explicitly configured to be disabled.
      * Verifies that no requests are generated and no data is collected when all features are disabled.
      */
     func test_disable_allFeatures() {
-        
-        let sc = ServerConfigBuilder()
-        sc.networking(false)
+
+        let settingsBuilder = ServerConfigBuilder()
+        settingsBuilder.networking(false)
             .sessionTracking(false)
             .customEventTracking(false)
             .viewTracking(false)
@@ -282,24 +297,24 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             .consentRequired(true)
 
         // answered after start, so the health check start sends always goes out before networking is turned off
-        let tracker = setupTestAllFeatures(sc.buildJson(), answerAfterStart: true)
+        let tracker = setupTestAllFeatures(settingsBuilder.buildJson(), answerAfterStart: true)
 
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
-        
+
         flowAllFeatures()
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
-        
+
         immediateFlowAllFeatures()
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
 
         feedbackFlowAllFeatures()
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
-        
-        validateCounts(tracker, hc: 1, fc: 0, rc: 0, cc: 0, sc: 1)
+
+        validateCounts(tracker, RequestCounts(healthChecks: 1, settingsFetches: 1))
     }
-    
+
     /**
      * Tests that consent requirement is properly handled when enabled.
      * Verifies that:
@@ -308,10 +323,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * 3. Location is properly handled with empty value
      */
     func test_consentEnabled_allFeatures() {
-        let sc = ServerConfigBuilder()
-        sc.consentRequired(true)
-        
-        let tracker = setupTestAllFeatures(sc.buildJson())
+        let settingsBuilder = ServerConfigBuilder()
+        settingsBuilder.consentRequired(true)
+
+        let tracker = setupTestAllFeatures(settingsBuilder.buildJson())
 
         // The consent and location requests are emitted by notifySdkConfigChange: only once
         // `hasFinishedInit` is set, so they land shortly after start rather than synchronously.
@@ -320,12 +335,12 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         }
         XCTAssertEqual(2, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
-        
+
         flowAllFeatures()
         immediateFlowAllFeatures()
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
         feedbackFlowAllFeatures()
-        
+
         XCTAssertEqual(2, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
         let consents: [String: Any?] = [
@@ -347,9 +362,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         TestUtils.validateRequest(["location": ""], 0)
         TestUtils.validateRequest(["consent": consents], 1)
 
-        validateCounts(tracker, hc: 1, fc: 0, rc: 0, cc: 0, sc: 1)
+        validateCounts(tracker, RequestCounts(healthChecks: 1, settingsFetches: 1))
     }
-    
+
     /**
      * Tests that session tracking is properly disabled when configured.
      * Verifies that:
@@ -358,9 +373,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * 3. Request counts and order are maintained correctly
      */
     func test_sessionsDisabled_allFeatures() throws {
-        let sc = ServerConfigBuilder()
-        sc.sessionTracking(false)
-        let tracker = setupTestAllFeatures(sc.buildJson(), drainQueue: true)
+        let settingsBuilder = ServerConfigBuilder()
+        settingsBuilder.sessionTracking(false)
+        let tracker = setupTestAllFeatures(settingsBuilder.buildJson(), drainQueue: true)
 
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
@@ -381,17 +396,20 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             XCTAssertTrue(crash != nil)
         }, from: sent)
         try TestUtils.validateEventInRQ("test_event", [:], 1, 7, 0, 2, from: sent)
-        try TestUtils.validateEventInRQ("[CLY]_view", ["name": "test_view", "segment": CountlyDeviceInfo.osName()!, "visit": "1"], 1, 7, 1, 2, from: sent)
+        try TestUtils.validateEventInRQ("[CLY]_view",
+                                        ["name": "test_view", "segment": CountlyDeviceInfo.osName()!, "visit": "1"], 1,
+                                        7, 1, 2, from: sent)
         TestUtils.validateRequest([:], 2, { request in
-            let userDetails = request["user_details"] as! [String: Any]
-            XCTAssertTrue(TestUtils.compareDictionaries(userDetails["custom"] as! [String: Any], ["test_property": "test_value"]))
+            let userDetails = request["user_details"] as? [String: Any]
+            let custom = userDetails?["custom"] as? [String: Any] ?? [:]
+            XCTAssertTrue(TestUtils.compareDictionaries(custom, ["test_property": "test_value"]))
         }, from: sent)
         TestUtils.validateRequest(["location": "33.689500,139.691700"], 3, from: sent)
         TestUtils.validateRequest([:], 4, { request in
-            let apm = request["apm"] as! [String: Any]
-            XCTAssertEqual("test_trace", apm["name"] as! String)
-            XCTAssertEqual("network", apm["type"] as! String)
-            XCTAssertTrue(TestUtils.compareDictionaries(apm["apm_metrics"] as! [String: Any],
+            let apm = request["apm"] as? [String: Any]
+            XCTAssertEqual("test_trace", apm?["name"] as? String)
+            XCTAssertEqual("network", apm?["type"] as? String)
+            XCTAssertTrue(TestUtils.compareDictionaries(apm?["apm_metrics"] as? [String: Any] ?? [:],
                                                         ["response_time": 1111,
                                                          "response_code": 400,
                                                          "request_payload_size": 2000,
@@ -417,12 +435,13 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             "platform": CountlyDeviceInfo.osName()!
         ], 7, 8, 1, 2, from: sent)
 
-        validateCounts(tracker, hc: 1, fc: 1, rc: 1, cc: 2, sc: 1)
+        validateCounts(tracker, RequestCounts(healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
+                                              settingsFetches: 1))
     }
     #endif
 
     // MARK: - Queue Size Tests
-    
+
     /**
      * Tests that the event queue size limit is properly enforced.
      * Verifies that:
@@ -434,35 +453,37 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     func test_eventQueueSize() throws {
         let countlyConfig = TestUtils.createBaseConfig()
         countlyConfig.manualSessionHandling = true
-        countlyConfig.urlSessionConfiguration = createUrlSessionConfigForResponse(ServerConfigBuilder().eventQueueSize(3).build())
+        countlyConfig
+            .urlSessionConfiguration = createUrlSessionConfigForResponse(ServerConfigBuilder().eventQueueSize(3)
+            .build())
         Countly.sharedInstance().start(with: countlyConfig)
-        
-        TestUtils.sleep(3){}
-        
+
+        TestUtils.sleep(3) {}
+
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
-        
+
         Countly.sharedInstance().recordEvent("test_event")
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(1, TestUtils.getCurrentEQ()?.count)
-        
+
         Countly.sharedInstance().recordEvent("test_event_1")
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(2, TestUtils.getCurrentEQ()?.count)
-        
+
         Countly.sharedInstance().recordEvent("test_event_2")
         XCTAssertEqual(1, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
-        
+
         Countly.sharedInstance().recordEvent("test_event_3")
         XCTAssertEqual(1, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(1, TestUtils.getCurrentEQ()?.count)
-        
+
         try TestUtils.validateEventInRQ("test_event", [:], 0, 1, 0, 3)
         try TestUtils.validateEventInRQ("test_event_1", [:], 0, 1, 1, 3)
         try TestUtils.validateEventInRQ("test_event_2", [:], 0, 1, 2, 3)
     }
-    
+
     /**
      * Tests that the request queue size limit is properly enforced.
      * Verifies that:
@@ -471,10 +492,12 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * 3. Different types of requests (sessions, attribution, location) are counted towards the limit
      */
     func test_requestQueueSize() throws {
-        
+
         let countlyConfig = TestUtils.createBaseConfig()
         countlyConfig.manualSessionHandling = true
-        countlyConfig.urlSessionConfiguration = createUrlSessionConfigForResponse(ServerConfigBuilder().requestQueueSize(3).build())
+        countlyConfig
+            .urlSessionConfiguration = createUrlSessionConfigForResponse(ServerConfigBuilder().requestQueueSize(3)
+            .build())
         Countly.sharedInstance().start(with: countlyConfig)
 
         // This test asserts absolute queue indices, so it needs the limit actually in effect and
@@ -487,21 +510,22 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
 
         Countly.sharedInstance().beginSession()
         XCTAssertTrue(TestUtils.getCurrentRQ()![0].contains("begin_session"))
-        
-        Countly.sharedInstance().recordDirectAttribution(withCampaignType: "_special_test", andCampaignData: "_special_test")
+
+        Countly.sharedInstance().recordDirectAttribution(withCampaignType: "_special_test",
+                                                         andCampaignData: "_special_test")
         XCTAssertEqual(2, TestUtils.getCurrentRQ()?.count)
-        
-        Countly.sharedInstance().recordLocation(CLLocationCoordinate2D(latitude:33.6895, longitude:139.6917), city:"Tokyo", isoCountryCode:"JP", ip:"255.255.255.255");
+
+        Countly.sharedInstance().recordLocation(CLLocationCoordinate2D(latitude: 33.6895, longitude: 139.6917),
+                                                city: "Tokyo", isoCountryCode: "JP", ip: "255.255.255.255")
         XCTAssertEqual(3, TestUtils.getCurrentRQ()?.count)
-        
+
         let params = ["key": "value"]
         Countly.sharedInstance().addDirectRequest(params)
-        
 
         XCTAssertFalse(TestUtils.getCurrentRQ()![0].contains("begin_session"))
     }
-    
-    func test_validateServerConfigParsing_invalid(){
+
+    func test_validateServerConfigParsing_invalid() {
         XCTAssertTrue(retrieveServerConfig().isEmpty)
         // Test various invalid configurations
         initAndValidateConfigParsingResult("", false)
@@ -513,7 +537,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         initAndValidateConfigParsingResult("{'v':1,'t':2,'c':false}", false)
         initAndValidateConfigParsingResult("{'v':1,'t':2,'c':'fdf'}", false)
     }
-    
+
     func test_serverConfig_missingOrInvalidKeys() {
         let invalidConfigs: [String] = [
             "{}",
@@ -523,17 +547,18 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             "{\"v\":1,\"t\":2,\"c\":false}", // Invalid "c" type
             "{\"v\":1,\"t\":2,\"c\":\"invalid\"}" // Invalid "c" type
         ]
-        
+
         for config in invalidConfigs {
             let countly = initAndValidateConfigParsingResult(config, false)
             XCTAssertTrue(retrieveServerConfig().isEmpty)
             assertDefaultConfigValues(countly)
         }
     }
-    
+
     /// An empty "c" and sibling top level keys are valid: "t" and "v" are stored, the siblings never reach storage.
     func test_serverConfig_emptyInnerConfigAndTopLevelSiblingsAreAccepted() {
-        let countly = initAndValidateConfigParsingResult("{\"v\":7,\"t\":1234,\"c\":{},\"lg\":{\"e\":false},\"ct\":0,\"unknown\":1}", true)
+        let answer = "{\"v\":7,\"t\":1234,\"c\":{},\"lg\":{\"e\":false},\"ct\":0,\"unknown\":1}"
+        let countly = initAndValidateConfigParsingResult(answer, true)
 
         let stored = retrieveServerConfig()
         XCTAssertEqual(7, stored["v"] as? Int)
@@ -550,65 +575,65 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         let config = TestUtils.createBaseConfig()
         let countly = createLocalCountly()
         countly.start(with: config)
-        
+
         XCTAssertTrue(retrieveServerConfig().isEmpty)
         assertDefaultConfigValues(countly)
     }
-    
+
     func test_serverConfig_overrideDefaultValues() {
         let customConfig = createStorageConfig(tracking: false, networking: false, crashes: false)
         setServerConfig(customConfig)
-        
+
         let config = TestUtils.createBaseConfig()
         let countly = createLocalCountly()
         countly.start(with: config)
-        
+
         XCTAssertFalse(CountlyServerConfig.sharedInstance().trackingEnabled())
         XCTAssertFalse(CountlyServerConfig.sharedInstance().networkingEnabled())
         XCTAssertFalse(CountlyServerConfig.sharedInstance().crashReportingEnabled())
     }
-    
+
     func test_serverConfig_consentRequirement() {
         let customConfig = ServerConfigBuilder()
             .consentRequired(true)
             .buildJson()
         setServerConfig(customConfig)
-        
+
         let config = TestUtils.createBaseConfig()
         let countly = createLocalCountly()
         countly.start(with: config)
-        
+
         XCTAssertTrue(CountlyServerConfig.sharedInstance().consentRequired())
     }
-    
+
     func test_serverConfig_loggingEnabled() {
         let customConfig = ServerConfigBuilder()
             .logging(true)
             .buildJson()
         setServerConfig(customConfig)
-        
+
         let config = TestUtils.createBaseConfig()
         let countly = createLocalCountly()
         countly.start(with: config)
-        
+
         XCTAssertTrue(CountlyServerConfig.sharedInstance().loggingEnabled())
     }
-    
+
     func test_serverConfig_queueSizeLimits() {
         let customConfig = ServerConfigBuilder()
             .eventQueueSize(5)
             .requestQueueSize(10)
             .buildJson()
         setServerConfig(customConfig)
-        
+
         let config = TestUtils.createBaseConfig()
         let countly = createLocalCountly()
         countly.start(with: config)
-        
+
         XCTAssertEqual(CountlyServerConfig.sharedInstance().eventQueueSize(), 5)
         XCTAssertEqual(CountlyServerConfig.sharedInstance().requestQueueSize(), 10)
     }
-    
+
     #if os(iOS)
     /**
          * Tests that event tracking is properly disabled when configured.
@@ -618,9 +643,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
          * 3. Request counts and order are maintained correctly
          */
         func test_eventsDisabled_allFeatures() throws {
-            let sc = ServerConfigBuilder()
+            let settingsBuilder = ServerConfigBuilder()
                 .customEventTracking(false)
-            let tracker = setupTestAllFeatures(sc.buildJson(), drainQueue: true)
+            let tracker = setupTestAllFeatures(settingsBuilder.buildJson(), drainQueue: true)
 
             XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
             XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
@@ -635,18 +660,27 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             XCTAssertFalse(containsEventWithKey(sent, "test_event"))
 
             // But other features should work
-            try TestUtils.validateEventInRQ("[CLY]_view", ["name": "test_view", "segment": CountlyDeviceInfo.osName()!, "visit": "1", "start": "1"], 2, 7, 0, 1, from: sent)
+            try TestUtils.validateEventInRQ("[CLY]_view",
+                                            [
+                                                "name": "test_view",
+                                                "segment": CountlyDeviceInfo.osName()!,
+                                                "visit": "1",
+                                                "start": "1"
+                                            ],
+                                            2, 7, 0, 1, from: sent)
             TestUtils.validateRequest([:], 3, { request in
-                let userDetails = request["user_details"] as! [String: Any]
-                XCTAssertTrue(TestUtils.compareDictionaries(userDetails["custom"] as! [String: Any], ["test_property": "test_value"]))
+                let userDetails = request["user_details"] as? [String: Any]
+                let custom = userDetails?["custom"] as? [String: Any] ?? [:]
+                XCTAssertTrue(TestUtils.compareDictionaries(custom, ["test_property": "test_value"]))
             }, from: sent)
 
             XCTAssertEqual(8, sent.count)
             XCTAssertFalse(containsEventWithKey(sent, "test_event"))
             XCTAssertTrue(TestUtils.getCurrentEQ()!.isEmpty)
-            validateCounts(tracker, hc: 1, fc: 1, rc: 1, cc: 2, sc: 1)
+            validateCounts(tracker, RequestCounts(healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
+                                                  settingsFetches: 1))
         }
-    
+
     /**
          * Tests that crashes are properly disabled when configured.
          * Verifies that:
@@ -654,9 +688,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
          * 2. Other features (sessions, events, views) continue to work
          */
         func test_crashesDisabled_allFeatures() throws {
-            let sc = ServerConfigBuilder()
+            let settingsBuilder = ServerConfigBuilder()
                 .crashReporting(false)
-            let tracker = setupTestAllFeatures(sc.buildJson(), drainQueue: true)
+            let tracker = setupTestAllFeatures(settingsBuilder.buildJson(), drainQueue: true)
 
             XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
 
@@ -673,19 +707,20 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             XCTAssertTrue(sent[0].contains("begin_session"))
             try TestUtils.validateEventInRQ("test_event", [:], 2, 7, 0, 2, from: sent)
 
-            validateCounts(tracker, hc: 1, fc: 1, rc: 1, cc: 2, sc: 1)
+            validateCounts(tracker, RequestCounts(healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
+                                                  settingsFetches: 1))
         }
-        
+
         /**
          * Tests the behavior when multiple features are disabled simultaneously.
          * Verifies correct handling when sessions, events, and views are all disabled.
          */
         func test_multipleDisabledFeatures_allFeatures() throws {
-            let sc = ServerConfigBuilder()
+            let settingsBuilder = ServerConfigBuilder()
                 .sessionTracking(false)
                 .customEventTracking(false)
                 .viewTracking(false)
-            let tracker = setupTestAllFeatures(sc.buildJson(), drainQueue: true)
+            let tracker = setupTestAllFeatures(settingsBuilder.buildJson(), drainQueue: true)
 
             XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
 
@@ -703,20 +738,21 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             XCTAssertEqual(6, sent.count)
 
             TestUtils.validateRequest([:], 0, { request in
-                XCTAssertTrue(request.contains(where: { (key: String, value: Any) in
+                XCTAssertTrue(request.contains(where: { (key: String, _: Any) in
                     return key.elementsEqual("crash")
                 }))
             }, from: sent)
             TestUtils.validateRequest([:], 1, { request in
-                let userDetails = request["user_details"] as! [String: Any]
-                XCTAssertTrue(TestUtils.compareDictionaries(userDetails["custom"] as! [String: Any], ["test_property": "test_value"]))
+                let userDetails = request["user_details"] as? [String: Any]
+                let custom = userDetails?["custom"] as? [String: Any] ?? [:]
+                XCTAssertTrue(TestUtils.compareDictionaries(custom, ["test_property": "test_value"]))
             }, from: sent)
             TestUtils.validateRequest(["location": "33.689500,139.691700"], 2, from: sent)
 
-
-            validateCounts(tracker, hc: 1, fc: 1, rc: 1, cc: 2, sc: 1)
+            validateCounts(tracker, RequestCounts(healthChecks: 1, feedbacks: 1, remoteConfigs: 1, contentFetches: 2,
+                                                  settingsFetches: 1))
         }
-        
+
     #endif
     /**
      * Tests the behavior when server configuration changes between app launches.
@@ -726,41 +762,41 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         // First "launch" with default config
         let initialConfig = ServerConfigBuilder().buildJson()
         setServerConfig(initialConfig)
-        
+
         let config1 = TestUtils.createBaseConfig()
         let countly1 = createLocalCountly()
         countly1.start(with: config1)
-        
+
         // Record an event to verify it works
         Countly.sharedInstance().recordEvent("test_event_launch_1")
-        
+
         TestUtils.sleep(2) {
             XCTAssertEqual(1, TestUtils.getCurrentEQ()?.count)
         }
-        
+
         // Clean up for "second launch"
         TestUtils.cleanup()
-        
+
         // Change config to disable events before "second launch"
         let updatedConfig = ServerConfigBuilder()
             .customEventTracking(false)
             .buildJson()
         setServerConfig(updatedConfig)
-        
+
         // "Second launch"
         let config2 = TestUtils.createBaseConfig()
         let countly2 = createLocalCountly()
         countly2.start(with: config2)
-        
+
         // Try to record an event
         Countly.sharedInstance().recordEvent("test_event_launch_2")
-        
+
         TestUtils.sleep(2) {
             // Event shouldn't be recorded since custom events are disabled
             XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
         }
     }
-        
+
     /**
      * Tests the behavior when key length and value size limits are enforced.
      * Verifies that:
@@ -769,12 +805,12 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * 3. The number of segmentation values is limited as specified
      */
     func test_keyLengthAndValueSizeLimits() throws {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .limitKeyLength(5)  // Limit key length to 5 characters
             .limitValueSize(10) // Limit value size to 10 characters
             .limitSegmentationValues(2) // Limit segmentation values to 2
-        let tracker = setupTestAllFeatures(sc.buildJson())
-        
+        let tracker = setupTestAllFeatures(settingsBuilder.buildJson())
+
         // Record event with long key and values
         let longKey = "veryLongEventKey"
         let segmentation = [
@@ -783,12 +819,12 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             "key3": "value3VeryLong",
             "veryLongKey": "value4"
         ]
-        
+
         Countly.sharedInstance().recordEvent(longKey, segmentation: segmentation)
 
         TestUtils.waitUntil("the event to be recorded") { !(TestUtils.getCurrentEQ()?.isEmpty ?? true) }
-        let eq = TestUtils.getCurrentEQ()!
-        let event = eq[0]
+        let eventQueue = TestUtils.getCurrentEQ()!
+        let event = eventQueue[0]
 
         // Verify key is truncated to 5 chars
         XCTAssertEqual(event.key, "veryL")
@@ -802,15 +838,15 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
            let longValue = segmentation["key3"] as? String {
             XCTAssertEqual(10, longValue.count)
         }
-        
-        validateCounts(tracker, hc: 1, fc: 0, rc: 0, cc: 0, sc: 1)
+
+        validateCounts(tracker, RequestCounts(healthChecks: 1, settingsFetches: 1))
     }
     // MARK: - Helper Methods
-    
+
     private func containsEventWithKey(_ requests: [String], _ key: String) -> Bool {
         return getEventWithKey(requests, key) != nil
     }
-    
+
     private func getEventWithKey(_ requests: [String], _ key: String) -> [String: Any]? {
         for request in requests {
             let parsed = TestUtils.parseQueryString(request)
@@ -826,31 +862,31 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         }
         return nil
     }
-    
+
     private func assertDefaultConfigValues(_ countly: Countly) {
         XCTAssertTrue(CountlyServerConfig.sharedInstance().networkingEnabled())
         XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled())
         XCTAssertTrue(CountlyServerConfig.sharedInstance().crashReportingEnabled())
     }
-    
-    private func createStorageConfig(tracking: Bool, networking: Bool, crashes: Bool) -> [String : Any] {
+
+    private func createStorageConfig(tracking: Bool, networking: Bool, crashes: Bool) -> [String: Any] {
         let builder = ServerConfigBuilder()
         builder.tracking(tracking)
         builder.networking(networking)
         builder.crashReporting(crashes)
         return builder.buildJson()
     }
-    
+
     private func initAndValidateConfigParsingResult(_ targetResponse: String, _ responseAccepted: Bool) -> Countly {
         let config = TestUtils.createBaseConfig()
         config.urlSessionConfiguration = createUrlSessionConfigForResponse(targetResponse)
-        
+
         let countly = createLocalCountly()
         countly.start(with: config)
-        
-        TestUtils.sleep(2){
+
+        TestUtils.sleep(2) {
             let serverConfig = retrieveServerConfig()
-            
+
             if !responseAccepted {
                 XCTAssertTrue(serverConfig.isEmpty)
                 assertDefaultConfigValues(countly)
@@ -858,36 +894,36 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
                 XCTAssertFalse(serverConfig.isEmpty)
             }
         }
-        
+
         return countly
     }
-    
+
     private func createUrlSessionConfigForResponse(_ targetResponse: String) -> URLSessionConfiguration {
-        
+
         MockURLProtocol.requestHandler = { request in
             let requestString = request.url?.absoluteString ?? ""
             var response = HTTPURLResponse(url: request.url!,
-                                          statusCode: 200,
-                                          httpVersion: nil,
-                                          headerFields: nil)
-            if(requestString.contains("method=sc")){
-                return (targetResponse.data(using: .utf8), response , nil)
+                                           statusCode: 200,
+                                           httpVersion: nil,
+                                           headerFields: nil)
+            if requestString.contains("method=sc") {
+                return (targetResponse.data(using: .utf8), response, nil)
             }
-            
+
             response = HTTPURLResponse(url: request.url!,
-                                          statusCode: 400,
-                                          httpVersion: nil,
-                                          headerFields: nil)
-            return ("{\"result\":\"fail\"}".data(using: .utf8), response , nil)
+                                       statusCode: 400,
+                                       httpVersion: nil,
+                                       headerFields: nil)
+            return ("{\"result\":\"fail\"}".data(using: .utf8), response, nil)
         }
 
         // Create a URLSession using the mock protocol
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockURLProtocol.self]
-        
+
         return config
     }
-    
+
     private func initServerConfigWithValues(_ configSetter: (CountlyConfig, String) -> Void) throws {
         let builder = ServerConfigBuilder()
             // Feature flags
@@ -900,7 +936,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             .contentZone(true)
             .locationTracking(false)
             .refreshContentZone(false)
-            
+
             // Intervals and sizes
             .serverConfigUpdateInterval(8)
             .requestQueueSize(2000)
@@ -916,11 +952,11 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             .limitBreadcrumb(90)
             .limitTraceLength(78)
             .limitTraceLines(89)
-        
+
         let serverConfig = builder.build()
         let countlyConfig = TestUtils.createBaseConfig()
         configSetter(countlyConfig, serverConfig)
-        
+
         let countly = createLocalCountly()
         countly.start(with: countlyConfig)
 
@@ -928,16 +964,16 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         // a consent requirement that arrives after start is applied on the main thread
         TestUtils.drainMainQueue()
         builder.validateAgainst()
-        
+
     }
-    
+
     /// Returns the query string of a captured request: the POST body (read from the body
     /// stream, since URLProtocol nils out `httpBody`) when present, otherwise the URL query.
     /// `parseQueryString` expects a bare `app_key=...&...` string, which is exactly what the
     /// stored /i request body contains.
     static func capturedQueryString(_ request: URLRequest) -> String {
-        if let body = request.httpBody, let s = String(data: body, encoding: .utf8), !s.isEmpty {
-            return s
+        if let body = request.httpBody, let bodyText = String(data: body, encoding: .utf8), !bodyText.isEmpty {
+            return bodyText
         }
         if let stream = request.httpBodyStream {
             stream.open()
@@ -950,7 +986,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
                 let read = stream.read(buffer, maxLength: bufferSize)
                 if read > 0 { data.append(buffer, count: read) } else { break }
             }
-            if let s = String(data: data, encoding: .utf8), !s.isEmpty { return s }
+            if let bodyText = String(data: data, encoding: .utf8), !bodyText.isEmpty { return bodyText }
         }
         return request.url?.query ?? ""
     }
@@ -965,16 +1001,15 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         }
     }
 
-    private func setupTestAllFeatures(_ serverConfig: [String: Any], drainQueue: Bool = false, answerAfterStart: Bool = false, configure: ((CountlyConfig) -> Void)? = nil) -> CountTracker {
-        let tracker = CountTracker()
-        tracker.drainQueue = drainQueue
-        let startReturned = DispatchSemaphore(value: 0)
-
+    /// Answers the requests of the SDK and counts them by kind.
+    /// With a semaphore, the answer with the server config waits for its signal.
+    private func answerRequests(with serverConfig: [String: Any], tracker: CountTracker,
+                                after startReturned: DispatchSemaphore?) {
         // Define the mock behavior
         MockURLProtocol.requestHandler = { request in
             let requestString = request.url?.absoluteString ?? ""
             var responseString: Data? = nil
-            NSLog("REQUEST_FROM_PROTOCOL: %@", requestString);
+            NSLog("REQUEST_FROM_PROTOCOL: %@", requestString)
 
             if requestString.contains("hc=") {
                 tracker.counts[0] += 1
@@ -987,13 +1022,11 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             } else if requestString.contains("method=sc") {
                 tracker.counts[4] += 1
                 tracker.scRequests.append(requestString)
-                if answerAfterStart {
-                    _ = startReturned.wait(timeout: .now() + TestUtils.asyncTimeout)
-                }
-                do{
+                _ = startReturned?.wait(timeout: .now() + TestUtils.asyncTimeout)
+                do {
                     responseString = try JSONSerialization.data(withJSONObject: serverConfig)
                 } catch {
-                    //ignored
+                    // ignored
                 }
             } else if tracker.drainQueue {
                 // Stored /i request: record its query string (POST body / GET query) in send
@@ -1003,33 +1036,42 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
                 responseString = "{\"result\":\"Success\"}".data(using: .utf8)
             }
 
-            if(responseString != nil){
+            if responseString != nil {
                 return (responseString, HTTPURLResponse(url: request.url!,
-                                                statusCode: 200,
-                                                httpVersion: nil,
-                                                headerFields: nil), nil)
+                                                        statusCode: 200,
+                                                        httpVersion: nil,
+                                                        headerFields: nil), nil)
             } else {
                 return ("{\"result\":\"fail\"}".data(using: .utf8), HTTPURLResponse(url: request.url!,
-                                                statusCode: 400,
-                                                httpVersion: nil,
-                                                headerFields: nil), nil)
+                                                                                    statusCode: 400,
+                                                                                    httpVersion: nil,
+                                                                                    headerFields: nil), nil)
             }
-           
+
         }
+    }
+
+    private func setupTestAllFeatures(_ serverConfig: [String: Any], drainQueue: Bool = false,
+                                      answerAfterStart: Bool = false,
+                                      configure: ((CountlyConfig) -> Void)? = nil) -> CountTracker {
+        let tracker = CountTracker()
+        tracker.drainQueue = drainQueue
+        let startReturned = DispatchSemaphore(value: 0)
+        answerRequests(with: serverConfig, tracker: tracker, after: answerAfterStart ? startReturned : nil)
 
         // Create a URLSession using the mock protocol
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockURLProtocol.self]
-        
+
         let countlyConfig = TestUtils.createBaseConfig()
         countlyConfig.manualSessionHandling = true
-        countlyConfig.urlSessionConfiguration = config;
+        countlyConfig.urlSessionConfiguration = config
         configure?(countlyConfig)
 
         Countly.sharedInstance().start(with: countlyConfig)
         startReturned.signal()
         #if os(iOS) || os(visionOS)
-        CountlyContentBuilderInternal.sharedInstance().contentInitialDelay = 0;
+        CountlyContentBuilderInternal.sharedInstance().contentInitialDelay = 0
         #endif
 
         // Wait for the async server config response to be *applied*, not merely requested.
@@ -1043,63 +1085,71 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
 
         return tracker
     }
-    
+
     /// Waits for the tracker to reach the expected request counts before asserting.
     ///
     /// These counts are produced by asynchronous requests, so sampling `tracker.counts` the
     /// instant the flow returns is a race: it passes on an idle machine and fails on a busy
     /// one, which is why a different test in this family failed on each CI cell. Polling first
     /// costs nothing when the counts are already there.
-    private func validateCounts(_ tracker: CountTracker, hc: Int, fc: Int, rc: Int, cc: Int, sc: Int) {
-        let expected = [hc, fc, rc, cc, sc]
-        TestUtils.waitUntil("request counts \(expected)") { tracker.counts == expected }
+    private func validateCounts(_ tracker: CountTracker, _ expected: RequestCounts) {
+        let counts = [expected.healthChecks, expected.feedbacks, expected.remoteConfigs, expected.contentFetches,
+                      expected.settingsFetches]
+        TestUtils.waitUntil("request counts \(counts)") { tracker.counts == counts }
         // Deliberately named differently from this overload: an earlier version called
         // `validateCounts(tracker, ...)` here and recursed until the stack overflowed, which
         // took the whole test bundle down with a SIGSEGV.
-        assertCounts(tracker.counts, hc: hc, fc: fc, rc: rc, cc: cc, sc: sc)
+        assertCounts(tracker.counts, expected)
     }
 
-    private func assertCounts(_ counts: [Int], hc: Int, fc: Int, rc: Int, cc: Int, sc: Int) {
-        XCTAssertEqual(hc, counts[0], "Health check count mismatch. Expected: \(hc), Got: \(counts[0])")
-        XCTAssertEqual(fc, counts[1], "Feedback request count mismatch. Expected: \(fc), Got: \(counts[1])")
-        XCTAssertEqual(rc, counts[2], "Remote config count mismatch. Expected: \(rc), Got: \(counts[2])")
-        XCTAssertEqual(cc, counts[3], "Content request count mismatch. Expected: \(cc), Got: \(counts[3])")
-        XCTAssertEqual(sc, counts[4], "Server config count mismatch. Expected: \(sc), Got: \(counts[4])")
+    private func assertCounts(_ counts: [Int], _ expected: RequestCounts) {
+        XCTAssertEqual(expected.healthChecks, counts[0],
+                       "Health check count mismatch. Expected: \(expected.healthChecks), Got: \(counts[0])")
+        XCTAssertEqual(expected.feedbacks, counts[1],
+                       "Feedback request count mismatch. Expected: \(expected.feedbacks), Got: \(counts[1])")
+        XCTAssertEqual(expected.remoteConfigs, counts[2],
+                       "Remote config count mismatch. Expected: \(expected.remoteConfigs), Got: \(counts[2])")
+        XCTAssertEqual(expected.contentFetches, counts[3],
+                       "Content request count mismatch. Expected: \(expected.contentFetches), Got: \(counts[3])")
+        XCTAssertEqual(expected.settingsFetches, counts[4],
+                       "Server config count mismatch. Expected: \(expected.settingsFetches), Got: \(counts[4])")
     }
-    
+
     private func flowAllFeatures() -> String {
         Countly.sharedInstance().beginSession()
         Countly.sharedInstance().recordEvent("test_event")
         Countly.sharedInstance().views().startView("test_view")
-        
-        let e = NSException()
-        Countly.sharedInstance().record(e)
-        
+
+        let exception = NSException()
+        Countly.sharedInstance().record(exception)
+
         Countly.user().set("test_property", value: "test_value")
         Countly.user().save()
-        
-        Countly.sharedInstance().recordLocation(CLLocationCoordinate2D(latitude:33.6895, longitude:139.6917), city:"Tokyo", isoCountryCode:"JP", ip:"255.255.255.255");
-        Countly.sharedInstance().recordNetworkTrace("test_trace", requestPayloadSize: 2000, responsePayloadSize: 2000, responseStatusCode: 400, startTime: 1111, endTime: 2222)
-        Countly.sharedInstance().recordDirectAttribution(withCampaignType: "_special_test", andCampaignData:"test_data")
-        
+
+        Countly.sharedInstance().recordLocation(CLLocationCoordinate2D(latitude: 33.6895, longitude: 139.6917),
+                                                city: "Tokyo", isoCountryCode: "JP", ip: "255.255.255.255")
+        Countly.sharedInstance().recordNetworkTrace("test_trace", requestPayloadSize: 2000, responsePayloadSize: 2000,
+                                                    responseStatusCode: 400, startTime: 1111, endTime: 2222)
+        Countly.sharedInstance().recordDirectAttribution(withCampaignType: "_special_test",
+                                                         andCampaignData: "test_data")
+
         let params = ["key": "value"]
         Countly.sharedInstance().addDirectRequest(params)
-        
-        return CountlyCrashReporterTests.extractStackTrace(e)!
+
+        return CountlyCrashReporterTests.extractStackTrace(exception)!
     }
-    
+
     private func immediateFlowAllFeatures() {
-        Countly.sharedInstance().remoteConfig().downloadKeys { response, error, fullValueUpdate, downloadedValues in
+        Countly.sharedInstance().remoteConfig().downloadKeys { _, _, _, _ in
          }
         // Feedback widgets and the content zone are iOS/visionOS-only.
         #if os(iOS)
-        Countly.sharedInstance().feedback().getAvailableFeedbackWidgets { (feedbackWidgets: [CountlyFeedbackWidget]?, error) in
-            if (error != nil)
-            {
+        let feedback = Countly.sharedInstance().feedback()
+        feedback.getAvailableFeedbackWidgets { (feedbackWidgets: [CountlyFeedbackWidget]?, error) in
+            if error != nil {
               print("Getting widgets list failed. \n \(error!.localizedDescription) \n \((error! as NSError).userInfo)")
             }
-            else
-            {
+            else {
               print("Getting widgets list successfully completed. \(String(describing: feedbackWidgets))")
             }
           }
@@ -1107,27 +1157,26 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         TestUtils.sleep(2) {
             Countly.sharedInstance().content().refreshContentZone()
         }
-        TestUtils.sleep(2){}
+        TestUtils.sleep(2) {}
         #endif
     }
-    
+
     private func feedbackFlowAllFeatures() {
         // Rating/feedback widgets are compiled out on watchOS, tvOS and macOS.
         #if os(iOS)
-        Countly.sharedInstance().recordRatingWidget(withID: "test", rating: 5, email: "test", comment: "test", userCanBeContacted: true)
-        let mockWidget = MockFeedbackWidget(
-            id: "test",
-            type: CLYFeedbackWidgetType.NPS
-        )
+        Countly.sharedInstance().recordRatingWidget(withID: "test", rating: 5, email: "test", comment: "test",
+                                                    userCanBeContacted: true)
+        let mockWidget = MockFeedbackWidget(id: "test",
+                                            type: CLYFeedbackWidgetType.NPS)
         mockWidget.recordResult(nil)
         #endif
     }
-    
-    private func baseAllFeatures(_ consumer: (ServerConfigBuilder) -> Void, hc: Int, fc: Int, rc: Int, cc: Int, scc: Int) throws {
-        
-        let sc = ServerConfigBuilder()
-        consumer(sc)
-        let tracker = setupTestAllFeatures(sc.buildJson(), drainQueue: true)
+
+    private func baseAllFeatures(_ consumer: (ServerConfigBuilder) -> Void, _ counts: RequestCounts) throws {
+
+        let settingsBuilder = ServerConfigBuilder()
+        consumer(settingsBuilder)
+        let tracker = setupTestAllFeatures(settingsBuilder.buildJson(), drainQueue: true)
 
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
@@ -1136,7 +1185,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         // with 200 and removed as they go, so we validate against the ordered `sentRequests`
         // the mock saw (same FIFO order as the live RQ) rather than the live RQ, which empties
         // asynchronously. Draining the queue is also what lets refreshContentZone's queue-flush
-        // runnable fire, producing the second content request (cc == 2).
+        // runnable fire, producing the second content request (contentFetches == 2).
         let stackTrace = flowAllFeatures()
         immediateFlowAllFeatures()
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
@@ -1151,25 +1200,38 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
 
         let sent = tracker.sentRequests
         XCTAssertEqual(9, sent.count, "Sent request count mismatch")
+        try validateStoredRequests(sent)
+        validateCounts(tracker, counts)
+    }
 
+    /// The nine stored requests of `baseAllFeatures`, in the order the mock saw them.
+    private func validateStoredRequests(_ sent: [String]) throws {
         XCTAssertTrue(sent[0].contains("begin_session"))
         TestUtils.validateRequest([:], 1, { request in
             let crash = request["crash"] as? [String: Any]
             XCTAssertTrue(crash != nil)
         }, from: sent)
-        //try TestUtils.validateEventInRQ("[CLY]_orientation", ["mode": "portrait"], 2, 8, 0, 3)
+        // try TestUtils.validateEventInRQ("[CLY]_orientation", ["mode": "portrait"], 2, 8, 0, 3)
         try TestUtils.validateEventInRQ("test_event", [:], 2, 8, 0, 2, from: sent) // 1, 3
-        try TestUtils.validateEventInRQ("[CLY]_view", ["name": "test_view", "segment": CountlyDeviceInfo.osName()!, "visit": "1", "start": "1"], 2, 8, 1, 2, from: sent) // 2, 3
+        try TestUtils.validateEventInRQ("[CLY]_view",
+                                        [
+                                            "name": "test_view",
+                                            "segment": CountlyDeviceInfo.osName()!,
+                                            "visit": "1",
+                                            "start": "1"
+                                        ],
+                                        2, 8, 1, 2, from: sent) // 2, 3
         TestUtils.validateRequest([:], 3, { request in
-            let userDetails = request["user_details"] as! [String: Any]
-            XCTAssertTrue(TestUtils.compareDictionaries(userDetails["custom"] as! [String: Any], ["test_property": "test_value"]))
+            let userDetails = request["user_details"] as? [String: Any]
+            let custom = userDetails?["custom"] as? [String: Any] ?? [:]
+            XCTAssertTrue(TestUtils.compareDictionaries(custom, ["test_property": "test_value"]))
         }, from: sent)
         TestUtils.validateRequest(["location": "33.689500,139.691700"], 4, from: sent)
         TestUtils.validateRequest([:], 5, { request in
-            let apm = request["apm"] as! [String: Any]
-            XCTAssertEqual("test_trace", apm["name"] as! String)
-            XCTAssertEqual("network", apm["type"] as! String)
-            XCTAssertTrue(TestUtils.compareDictionaries(apm["apm_metrics"] as! [String: Any],
+            let apm = request["apm"] as? [String: Any]
+            XCTAssertEqual("test_trace", apm?["name"] as? String)
+            XCTAssertEqual("network", apm?["type"] as? String)
+            XCTAssertTrue(TestUtils.compareDictionaries(apm?["apm_metrics"] as? [String: Any] ?? [:],
                                                         ["response_time": 1111,
                                                          "response_code": 400,
                                                          "request_payload_size": 2000,
@@ -1194,11 +1256,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             "closed": "1",
             "platform": CountlyDeviceInfo.osName()!
         ], 8, 9, 1, 2, from: sent)
-
-        validateCounts(tracker, hc: hc, fc: fc, rc: rc, cc: cc, sc: scc)
     }
 
-    private func setServerConfig(_ serverConfig: [String: Any]){
+    private func setServerConfig(_ serverConfig: [String: Any]) {
         UserDefaults.standard.set(serverConfig, forKey: "kCountlyServerConfigPersistencyKey")
         UserDefaults.standard.synchronize()
     }
@@ -1216,9 +1276,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * 2. Non-blacklisted events are recorded normally
      */
     func test_eventBlacklist_blocksFilteredEvents() {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .eventBlacklist(["blocked_event", "another_blocked"])
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         Countly.sharedInstance().recordEvent("blocked_event")
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
@@ -1237,9 +1297,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * 2. Non-whitelisted events are blocked
      */
     func test_eventWhitelist_onlyAllowsSpecifiedEvents() {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .eventWhitelist(["allowed_event", "another_allowed"])
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         Countly.sharedInstance().recordEvent("allowed_event")
         XCTAssertEqual(1, TestUtils.getCurrentEQ()?.count)
@@ -1256,9 +1316,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Verifies that view events and other reserved events still work when event filter is active.
      */
     func test_eventFilter_internalEventsNotAffected() {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .eventBlacklist(["[CLY]_view", "test_blocked"])
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         // View events are reserved and should bypass the filter
         Countly.sharedInstance().views().startView("test_view")
@@ -1267,8 +1327,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             TestUtils.getCurrentEQ()?.contains(where: { $0.key == "[CLY]_view" }) ?? false
         }
         // View event should still be recorded (internal events bypass custom event filters)
-        let eq = TestUtils.getCurrentEQ()
-        let hasView = eq?.contains(where: { $0.key == "[CLY]_view" }) ?? false
+        let eventQueue = TestUtils.getCurrentEQ()
+        let hasView = eventQueue?.contains(where: { $0.key == "[CLY]_view" }) ?? false
         XCTAssertTrue(hasView, "View events should bypass event blacklist")
 
         // Custom blocked event should be blocked
@@ -1310,8 +1370,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests empty event filter allows all events.
      */
     func test_eventFilter_emptyFilterAllowsAll() {
-        let sc = ServerConfigBuilder()
-        let _ = setupTestAllFeatures(sc.buildJson())
+        let settingsBuilder = ServerConfigBuilder()
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         Countly.sharedInstance().recordEvent("any_event")
         XCTAssertEqual(1, TestUtils.getCurrentEQ()?.count)
@@ -1329,10 +1389,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * 2. Non-blacklisted keys remain
      */
     func test_segmentationBlacklist_removesFilteredKeys() throws {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .segmentationBlacklist(["blocked_key", "another_blocked"])
             .eventQueueSize(1)
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         Countly.sharedInstance().recordEvent("test_event", segmentation: [
             "blocked_key": "value1",
@@ -1347,10 +1407,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that segmentation whitelist only keeps specified keys.
      */
     func test_segmentationWhitelist_onlyKeepsSpecifiedKeys() throws {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .segmentationWhitelist(["allowed_key"])
             .eventQueueSize(1)
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         Countly.sharedInstance().recordEvent("test_event", segmentation: [
             "allowed_key": "value1",
@@ -1370,10 +1430,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * 2. For other events, the same seg keys remain untouched
      */
     func test_eventSegmentationBlacklist_affectsSpecificEvents() throws {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .eventSegmentationBlacklist(["event1": ["blocked_for_event1"]])
             .eventQueueSize(1)
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         // For event1, blocked_for_event1 should be removed
         Countly.sharedInstance().recordEvent("event1", segmentation: [
@@ -1396,10 +1456,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that event-specific segmentation whitelist only keeps specified keys for the targeted event.
      */
     func test_eventSegmentationWhitelist_affectsSpecificEvents() throws {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .eventSegmentationWhitelist(["purchase": ["keep"]])
             .eventQueueSize(1)
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         // For purchase, only "keep" should remain
         Countly.sharedInstance().recordEvent("purchase", segmentation: [
@@ -1426,11 +1486,11 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that both global and event-specific segmentation filters work together.
      */
     func test_combinedSegmentationFilters_bothApplied() throws {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .segmentationBlacklist(["global_blocked"])
             .eventSegmentationBlacklist(["my_event": ["event_blocked"]])
             .eventQueueSize(1)
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         Countly.sharedInstance().recordEvent("my_event", segmentation: [
             "global_blocked": "value1",
@@ -1450,9 +1510,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * 2. Non-blacklisted custom properties are sent
      */
     func test_userPropertyBlacklist_blocksFilteredProperties() {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .userPropertyBlacklist(["blocked_prop", "another_blocked"])
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         Countly.user().set("blocked_prop", value: "value1")
         Countly.user().set("another_blocked", value: "value2")
@@ -1462,8 +1522,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         TestUtils.waitUntil("the user details request to be queued") {
             TestUtils.getCurrentRQ()?.contains { $0.contains("user_details") } ?? false
         }
-        let rq = TestUtils.getCurrentRQ()!
-        let userDetailsRequest = rq.first { $0.contains("user_details") }
+        let requestQueue = TestUtils.getCurrentRQ()!
+        let userDetailsRequest = requestQueue.first { $0.contains("user_details") }
         XCTAssertNotNil(userDetailsRequest)
         if let requestStr = userDetailsRequest {
             XCTAssertTrue(requestStr.contains("allowed_prop"))
@@ -1476,9 +1536,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that user property whitelist only allows specified properties.
      */
     func test_userPropertyWhitelist_onlyAllowsSpecifiedProperties() {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .userPropertyWhitelist(["allowed_prop"])
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         Countly.user().set("allowed_prop", value: "value1")
         Countly.user().set("not_allowed", value: "value2")
@@ -1487,8 +1547,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         TestUtils.waitUntil("the user details request to be queued") {
             TestUtils.getCurrentRQ()?.contains { $0.contains("user_details") } ?? false
         }
-        let rq = TestUtils.getCurrentRQ()!
-        let userDetailsRequest = rq.first { $0.contains("user_details") }
+        let requestQueue = TestUtils.getCurrentRQ()!
+        let userDetailsRequest = requestQueue.first { $0.contains("user_details") }
         XCTAssertNotNil(userDetailsRequest)
         if let requestStr = userDetailsRequest {
             XCTAssertTrue(requestStr.contains("allowed_prop"))
@@ -1500,9 +1560,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that user property blacklist also filters the custom dictionary property.
      */
     func test_userPropertyBlacklist_filtersCustomDictionary() {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .userPropertyBlacklist(["blocked_custom"])
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         Countly.user().custom = [
             "blocked_custom": "value1",
@@ -1513,8 +1573,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         TestUtils.waitUntil("the user details request to be queued") {
             TestUtils.getCurrentRQ()?.contains { $0.contains("user_details") } ?? false
         }
-        let rq = TestUtils.getCurrentRQ()!
-        let userDetailsRequest = rq.first { $0.contains("user_details") }
+        let requestQueue = TestUtils.getCurrentRQ()!
+        let userDetailsRequest = requestQueue.first { $0.contains("user_details") }
         XCTAssertNotNil(userDetailsRequest)
         if let requestStr = userDetailsRequest {
             XCTAssertTrue(requestStr.contains("allowed_custom"))
@@ -1528,9 +1588,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that user property cache limit trims excess properties.
      */
     func test_userPropertyCacheLimit_trimsExcessProperties() {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .userPropertyCacheLimit(3)
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         // Set more properties than the limit
         Countly.user().set("prop1", value: "value1")
@@ -1543,8 +1603,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         TestUtils.waitUntil("the user details request to be queued") {
             TestUtils.getCurrentRQ()?.contains { $0.contains("user_details") } ?? false
         }
-        let rq = TestUtils.getCurrentRQ()!
-        let userDetailsRequest = rq.first { $0.contains("user_details") }
+        let requestQueue = TestUtils.getCurrentRQ()!
+        let userDetailsRequest = requestQueue.first { $0.contains("user_details") }
         XCTAssertNotNil(userDetailsRequest)
         if let requestStr = userDetailsRequest,
            let range = requestStr.range(of: "user_details="),
@@ -1561,8 +1621,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that default user property cache limit is 100.
      */
     func test_userPropertyCacheLimit_defaultIs100() {
-        let sc = ServerConfigBuilder()
-        let _ = setupTestAllFeatures(sc.buildJson())
+        let settingsBuilder = ServerConfigBuilder()
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         XCTAssertEqual(100, CountlyServerConfig.sharedInstance()?.userPropertyCacheLimit())
     }
@@ -1573,9 +1633,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that journey trigger events are configured correctly.
      */
     func test_journeyTriggerEvents_configuredCorrectly() {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .journeyTriggerEvents(["trigger_event", "another_trigger"])
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         XCTAssertTrue(CountlyServerConfig.sharedInstance()!.isJourneyTriggerEvent("trigger_event"))
         XCTAssertTrue(CountlyServerConfig.sharedInstance()!.isJourneyTriggerEvent("another_trigger"))
@@ -1590,10 +1650,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * 3. The flush happens in a content trigger round, so the request carries no callback
      */
     func test_journeyTriggerEvents_triggersEventFlush() {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .journeyTriggerEvents(["jte_event"])
             .eventQueueSize(100) // High threshold
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
 
@@ -1609,20 +1669,20 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
 
         // Verify the flushed request contains both events
-        let rq = TestUtils.getCurrentRQ()!
-        XCTAssertTrue(rq[0].contains("regular_event"))
-        XCTAssertTrue(rq[0].contains("jte_event"))
-        XCTAssertFalse(rq[0].contains("callback_id"))
+        let requestQueue = TestUtils.getCurrentRQ()!
+        XCTAssertTrue(requestQueue[0].contains("regular_event"))
+        XCTAssertTrue(requestQueue[0].contains("jte_event"))
+        XCTAssertFalse(requestQueue[0].contains("callback_id"))
     }
 
     /**
      * Tests that non-JTE events stay queued normally.
      */
     func test_journeyTriggerEvents_nonJteStaysQueued() {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .journeyTriggerEvents(["journey_event"])
             .eventQueueSize(100)
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         // Record non-JTE events - should stay in queue
         Countly.sharedInstance().recordEvent("regular_event")
@@ -1640,10 +1700,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         XCTAssertEqual(0, TestUtils.getCurrentEQ()?.count)
 
         // Verify all events in the flushed request
-        let rq = TestUtils.getCurrentRQ()!
-        XCTAssertTrue(rq[0].contains("regular_event"))
-        XCTAssertTrue(rq[0].contains("another_regular"))
-        XCTAssertTrue(rq[0].contains("journey_event"))
+        let requestQueue = TestUtils.getCurrentRQ()!
+        XCTAssertTrue(requestQueue[0].contains("regular_event"))
+        XCTAssertTrue(requestQueue[0].contains("another_regular"))
+        XCTAssertTrue(requestQueue[0].contains("journey_event"))
     }
 
     /**
@@ -1651,11 +1711,11 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * A blacklisted event that is also a JTE should not be recorded or trigger a flush.
      */
     func test_eventBlacklist_withJTE_blacklistedJTENotRecorded() {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .eventBlacklist(["blocked_jte"])
             .journeyTriggerEvents(["blocked_jte", "allowed_jte"])
             .eventQueueSize(100)
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         // Record a blacklisted JTE - should be blocked before JTE check
         Countly.sharedInstance().recordEvent("blocked_jte")
@@ -1768,13 +1828,15 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         TestUtils.sleep(0.5) {}
 
         XCTAssertEqual(2, fetches.count)
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "the refresh must not drop the consent requirement")
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
+                      "the refresh must not drop the consent requirement")
         XCTAssertTrue(CountlyCommon.sharedInstance().enableDebug, "the refresh must not turn debug logging off")
         XCTAssertEqual(7, CountlyPersistency.sharedInstance().eventSendThreshold)
         XCTAssertEqual(321, CountlyPersistency.sharedInstance().storedRequestsLimit)
 
         Countly.sharedInstance().recordEvent("after_the_refresh")
-        XCTAssertFalse(TestUtils.getCurrentEQ()?.contains { $0.key == "after_the_refresh" } ?? true, "without events consent the event is still dropped")
+        XCTAssertFalse(TestUtils.getCurrentEQ()?.contains { $0.key == "after_the_refresh" } ?? true,
+                       "without events consent the event is still dropped")
     }
 
     /**
@@ -1793,21 +1855,26 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     func test_runtimeAutomaticSessionTracking_reconcilesTheRunningSession() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
 
-        var release = startHoldingSettings(ServerConfigBuilder().automaticSessionTracking(false).build(), manualSessions: false)
+        var release = startHoldingSettings(ServerConfigBuilder().automaticSessionTracking(false).build(),
+                                           manualSessions: false)
         XCTAssertEqual(1, requestCount("begin_session=1"), "automatic sessions begin one at start")
         release.signal()
         TestUtils.waitUntil("the automatic session to end") { self.requestCount("end_session=1") == 1 }
-        XCTAssertEqual(1, requestCount("end_session=1"), "turning automatic sessions off ends the session the SDK started")
+        XCTAssertEqual(1, requestCount("end_session=1"),
+                       "turning automatic sessions off ends the session the SDK started")
         Countly.sharedInstance().halt(true)
 
-        release = startHoldingSettings(ServerConfigBuilder().automaticSessionTracking(true).build(), manualSessions: true)
+        release = startHoldingSettings(ServerConfigBuilder().automaticSessionTracking(true).build(),
+                                       manualSessions: true)
         XCTAssertEqual(0, requestCount("begin_session=1"), "manual sessions begin nothing at start")
         release.signal()
         TestUtils.waitUntil("a session to begin") { self.requestCount("begin_session=1") == 1 }
-        XCTAssertEqual(1, requestCount("begin_session=1"), "turning automatic sessions on begins a session in the foreground")
+        XCTAssertEqual(1, requestCount("begin_session=1"),
+                       "turning automatic sessions on begins a session in the foreground")
         Countly.sharedInstance().halt(true)
 
-        release = startHoldingSettings(ServerConfigBuilder().automaticSessionTracking(false).build(), manualSessions: true)
+        release = startHoldingSettings(ServerConfigBuilder().automaticSessionTracking(false).build(),
+                                       manualSessions: true)
         Countly.sharedInstance().beginSession()
         XCTAssertEqual(1, requestCount("begin_session=1"))
         release.signal()
@@ -1858,7 +1925,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         #endif
     }
 
-    /// Starts the SDK with a settings reply held until the returned semaphore is signalled, failing every other request.
+    /// Starts the SDK with a settings reply held until the returned semaphore is signalled, failing every other
+    /// request.
     private func startHoldingSettings(_ reply: String, manualSessions: Bool) -> DispatchSemaphore {
         let release = DispatchSemaphore(value: 0)
         replySettings(reply) { _ = release.wait(timeout: .now() + 5) }
@@ -1866,14 +1934,17 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         return release
     }
 
-    /// Answers every behavior settings fetch with the given reply once `beforeReply` returns, and fails every other request so it stays in the queue.
+    /// Answers every behavior settings fetch with the given reply once `beforeReply` returns, and fails every other
+    /// request so it stays in the queue.
     private func replySettings(_ reply: String, beforeReply: @escaping () -> Void) {
         MockURLProtocol.requestHandler = { request in
             if request.url?.absoluteString.contains("method=sc") == true {
                 beforeReply()
-                return (reply.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+                return (reply.data(using: .utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
             }
-            return ("{\"result\":\"fail\"}".data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
+            return ("{\"result\":\"fail\"}".data(using: .utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
         }
     }
 
@@ -1907,7 +1978,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         let config = TestUtils.createBaseConfig()
         config.manualSessionHandling = true
         Countly.sharedInstance().start(with: config)
-        TestUtils.waitUntil("automatic view tracking to start") { CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive }
+        TestUtils
+            .waitUntil("automatic view tracking to start") {
+            CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive }
         XCTAssertTrue(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive)
 
         CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive = false
@@ -1915,7 +1988,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         CountlyServerConfig.sharedInstance()?.applyAutomaticTrackingState()
         TestUtils.sleep(0.5) {}
 
-        XCTAssertFalse(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive, "a settings response that leaves avt as it is keeps the app's pause")
+        XCTAssertFalse(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive,
+                       "a settings response that leaves avt as it is keeps the app's pause")
     }
     #endif
 
@@ -1934,11 +2008,12 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         // (manualSessionHandling, enableAutomaticViewTracking, crashFeature, expected ast, expected avt, expected acr)
         let fixtures: [(Bool, Bool, Bool, Bool, Bool, Bool)] = [
             (false, false, false, true, false, false),
-            (true, true, true, false, true, true),
+            (true, true, true, false, true, true)
         ]
 
         for (manualSessions, autoViews, crashFeature, ast, avt, acr) in fixtures {
-            let reason = "fixture: manualSessions=\(manualSessions), autoViews=\(autoViews), crashFeature=\(crashFeature)"
+            let reason = "fixture: manualSessions=\(manualSessions), autoViews=\(autoViews), " +
+                "crashFeature=\(crashFeature)"
             let config = TestUtils.createBaseConfig()
             config.manualSessionHandling = manualSessions
             config.enableAutomaticViewTracking = autoViews
@@ -1971,17 +2046,18 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
 
         XCTAssertEqual(true, CountlyServerConfig.sharedInstance()?.automaticSessionTrackingEnabled())
-        XCTAssertTrue(TestUtils.getCurrentRQ()![0].contains("begin_session"), "automatic begin_session expected at init")
+        XCTAssertTrue(TestUtils.getCurrentRQ()![0].contains("begin_session"),
+                      "automatic begin_session expected at init")
 
         // Manual session API must be ignored while automatic session tracking is active
         Countly.sharedInstance().updateSession()
         Countly.sharedInstance().endSession()
         Countly.sharedInstance().beginSession()
 
-        let rq = TestUtils.getCurrentRQ()!
-        XCTAssertEqual(1, rq.filter { $0.contains("begin_session") }.count)
-        XCTAssertEqual(0, rq.filter { $0.contains("end_session") }.count)
-        XCTAssertEqual(0, rq.filter { $0.contains("session_duration") }.count)
+        let requestQueue = TestUtils.getCurrentRQ()!
+        XCTAssertEqual(1, requestQueue.filter { $0.contains("begin_session") }.count)
+        XCTAssertEqual(0, requestQueue.filter { $0.contains("end_session") }.count)
+        XCTAssertEqual(0, requestQueue.filter { $0.contains("session_duration") }.count)
     }
 
     /**
@@ -2001,9 +2077,11 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         Countly.sharedInstance().beginSession()
         Countly.sharedInstance().endSession()
 
-        let rq = TestUtils.getCurrentRQ()!
-        XCTAssertEqual(1, rq.filter { $0.contains("begin_session") }.count, "manual beginSession should work when ast is false")
-        XCTAssertEqual(1, rq.filter { $0.contains("end_session") }.count, "manual endSession should work when ast is false")
+        let requestQueue = TestUtils.getCurrentRQ()!
+        XCTAssertEqual(1, requestQueue.filter { $0.contains("begin_session") }.count,
+                       "manual beginSession should work when ast is false")
+        XCTAssertEqual(1, requestQueue.filter { $0.contains("end_session") }.count,
+                       "manual endSession should work when ast is false")
     }
 
     /**
@@ -2040,15 +2118,16 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
 
         // Manual view recording is governed by 'vt' (true by default), not 'avt'
         Countly.sharedInstance().views().startView("manual_view")
-        let eq = TestUtils.getCurrentEQ()!
-        let viewEvent = eq.first { $0.key == "[CLY]_view" }
+        let eventQueue = TestUtils.getCurrentEQ()!
+        let viewEvent = eventQueue.first { $0.key == "[CLY]_view" }
         XCTAssertNotNil(viewEvent, "manual startView should still record when avt is false")
         XCTAssertEqual("manual_view", viewEvent?.segmentation["name"] as? String)
 
         // automatic views would not be recorded anyway, so turning the flag on would only misreport the state
         CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive = true
         XCTAssertFalse(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive,
-                       "turning the active state on should not re-enable automatic view tracking while the server keeps avt false")
+                       "turning the active state on should not re-enable automatic view tracking while the server " +
+                       "keeps avt false")
     }
 
     /**
@@ -2101,9 +2180,11 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
 
         XCTAssertEqual(false, CountlyServerConfig.sharedInstance()?.automaticCrashReportingEnabled())
-        XCTAssertNil(NSGetUncaughtExceptionHandler(), "uncaught exception handler should not be installed when acr is false")
+        XCTAssertNil(NSGetUncaughtExceptionHandler(),
+                     "uncaught exception handler should not be installed when acr is false")
 
-        Countly.sharedInstance().record(NSException(name: NSExceptionName("TestException"), reason: "test", userInfo: nil))
+        Countly.sharedInstance().record(NSException(name: NSExceptionName("TestException"), reason: "test",
+                                                    userInfo: nil))
         let crashRequests = TestUtils.getCurrentRQ()!.filter { $0.contains("crash=") }
         XCTAssertEqual(1, crashRequests.count, "manually recorded exceptions stay governed by crt only")
     }
@@ -2120,7 +2201,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
 
         XCTAssertEqual(true, CountlyServerConfig.sharedInstance()?.automaticCrashReportingEnabled())
-        XCTAssertNotNil(NSGetUncaughtExceptionHandler(), "uncaught exception handler should be installed when the server enables acr")
+        XCTAssertNotNil(NSGetUncaughtExceptionHandler(),
+                        "uncaught exception handler should be installed when the server enables acr")
     }
 
     /**
@@ -2164,10 +2246,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      */
     func test_journeyTriggerEvents_keyMatchedBeforeTheLengthLimit() {
         let longKey = String(repeating: "k", count: 140)
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .journeyTriggerEvents([longKey])
             .eventQueueSize(100)
-        let _ = setupTestAllFeatures(sc.buildJson())
+        _ = setupTestAllFeatures(settingsBuilder.buildJson())
 
         Countly.sharedInstance().recordEvent("regular_event")
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
@@ -2218,18 +2300,22 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     }
 
     #if os(iOS) || os(visionOS)
-    /// Enters the content zone and waits for the content fetch entering it makes, then returns the content requests so far.
+    /// Enters the content zone and waits for the content fetch entering it makes, then returns the content requests so
+    /// far.
     private func enterContentZoneAndWaitForItsFetch(_ tracker: CountTracker) -> Int {
         let before = tracker.counts[3]
         Countly.sharedInstance().content().enterContentZone()
-        TestUtils.waitUntil("the content fetch entering the zone makes", timeout: contentRoundTimeout) { tracker.counts[3] > before }
+        TestUtils
+            .waitUntil("the content fetch entering the zone makes", timeout: contentRoundTimeout) {
+            tracker.counts[3] > before }
         return tracker.counts[3]
     }
 
     /// Waits until the content requests reach the expected count, then three retry intervals more, so a round that asks
     /// more often than it should still shows before the count is checked.
     private func waitForContentRequests(_ tracker: CountTracker, toReach expected: Int) {
-        TestUtils.waitUntil("\(expected) content requests", timeout: contentRoundTimeout) { tracker.counts[3] >= expected }
+        TestUtils
+            .waitUntil("\(expected) content requests", timeout: contentRoundTimeout) { tracker.counts[3] >= expected }
         TestUtils.sleep(3) {}
     }
 
@@ -2238,7 +2324,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * triggers are stored with the settings.
      */
     func test_contentTriggers_askedForAndStored() {
-        let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder(), contentTriggers: ["e": ["purchase"], "v": ["Checkout"]]))
+        let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder(),
+                                                            contentTriggers: ["e": ["purchase"], "v": ["Checkout"]]))
 
         XCTAssertTrue(tracker.scRequests.first?.contains("jt=1") ?? false)
         XCTAssertNotNil(retrieveServerConfig()["jt"])
@@ -2253,7 +2340,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * content 3 times, 1 second apart, when the server has no content.
      */
     func test_contentTriggers_listedEvent_sendsTheQueueThenAsksForContent() {
-        let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100), contentTriggers: ["e": ["purchase"]]), drainQueue: true)
+        let tracker =
+            setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100),
+                                                  contentTriggers: ["e": ["purchase"]]),
+                                 drainQueue: true)
         let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().recordEvent("browse")
@@ -2269,7 +2359,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that content triggers apply only while the app wants the content zone.
      */
     func test_contentTriggers_zoneNotWanted_asksForNothing() {
-        let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100), contentTriggers: ["e": ["purchase"]]), drainQueue: true)
+        let tracker =
+            setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100),
+                                                  contentTriggers: ["e": ["purchase"]]),
+                                 drainQueue: true)
 
         Countly.sharedInstance().recordEvent("purchase")
         TestUtils.sleep(3) {}
@@ -2282,7 +2375,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that an answer with content triggers, even an empty one, makes the SDK ignore the journey trigger events.
      */
     func test_contentTriggers_emptyAnswer_journeyTriggerEventsIgnored() {
-        let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().journeyTriggerEvents(["purchase"]).eventQueueSize(100), contentTriggers: [:]), drainQueue: true)
+        let tracker =
+            setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().journeyTriggerEvents(["purchase"])
+            .eventQueueSize(100), contentTriggers: [:]),
+                                 drainQueue: true)
         let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().recordEvent("purchase")
@@ -2297,7 +2393,9 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * content, also while the app doesn't want the content zone.
      */
     func test_journeyTriggerEvents_withoutContentTriggers_askForContent() {
-        let tracker = setupTestAllFeatures(ServerConfigBuilder().journeyTriggerEvents(["purchase"]).eventQueueSize(100).buildJson(), drainQueue: true)
+        let tracker = setupTestAllFeatures(ServerConfigBuilder().journeyTriggerEvents(["purchase"]).eventQueueSize(100)
+            .buildJson(),
+                                           drainQueue: true)
 
         Countly.sharedInstance().recordEvent("purchase")
         waitForContentRequests(tracker, toReach: 3)
@@ -2310,7 +2408,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that the same trigger inside its gap neither sends the queue nor asks for content.
      */
     func test_contentTriggers_sameTriggerInsideItsGap_startsNoSecondRound() {
-        let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100), contentTriggers: ["e": ["purchase"]]), drainQueue: true)
+        let tracker =
+            setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100),
+                                                  contentTriggers: ["e": ["purchase"]]),
+                                 drainQueue: true)
         let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().recordEvent("purchase")
@@ -2327,7 +2428,10 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that a listed view starts a round when it starts and again when it ends, each with its own gap.
      */
     func test_contentTriggers_viewStartAndEnd_eachStartsARound() {
-        let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100), contentTriggers: ["v": ["Checkout"]]), drainQueue: true)
+        let tracker =
+            setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100),
+                                                  contentTriggers: ["v": ["Checkout"]]),
+                                 drainQueue: true)
         let contentRequests = enterContentZoneAndWaitForItsFetch(tracker)
 
         Countly.sharedInstance().views().startView("Checkout")
@@ -2355,9 +2459,13 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
      * Tests that with disableAutoContentTriggers the SDK neither asks for the content triggers nor follows them.
      */
     func test_contentTriggers_disableAutoContentTriggers_neitherAsksNorFollows() {
-        // every CountlyConfig in the process shares one content config, so the one-way switch is turned off again for the next tests
+        // every CountlyConfig in the process shares one content config, so the one-way switch is turned off again for
+        // the next tests
         defer { CountlyConfig().content().setValue(false, forKey: "autoContentTriggersDisabled") }
-        let tracker = setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100), contentTriggers: ["e": ["purchase"]]), drainQueue: true, configure: { $0.content().disableAutoContentTriggers() })
+        let tracker =
+            setupTestAllFeatures(behaviorSettings(ServerConfigBuilder().eventQueueSize(100),
+                                                  contentTriggers: ["e": ["purchase"]]),
+                                 drainQueue: true, configure: { $0.content().disableAutoContentTriggers() })
 
         XCTAssertFalse(tracker.scRequests.first?.contains("jt=1") ?? true)
         XCTAssertFalse(CountlyServerConfig.sharedInstance()!.hasContentTriggers())
@@ -2434,7 +2542,8 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         // Seeded values before the fetch lands are the developer's: ast true, avt false, acr false.
         // After the mocked fetch they must flip to the server values.
         TestUtils.waitUntil("automatic view tracking and the crash handler to start") {
-            CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive && NSGetUncaughtExceptionHandler() != nil
+            CountlyViewTrackingInternal.sharedInstance()
+                .isAutoViewTrackingActive && NSGetUncaughtExceptionHandler() != nil
         }
         XCTAssertEqual(false, CountlyServerConfig.sharedInstance()?.automaticSessionTrackingEnabled())
         XCTAssertEqual(true, CountlyServerConfig.sharedInstance()?.automaticViewTrackingEnabled())
@@ -2453,13 +2562,13 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
     #if os(iOS)
     #endif
     func test_eventBlacklist_allFeatures() throws {
-        let sc = ServerConfigBuilder()
+        let settingsBuilder = ServerConfigBuilder()
             .eventBlacklist(["test_event"])
-        let tracker = setupTestAllFeatures(sc.buildJson())
+        let tracker = setupTestAllFeatures(settingsBuilder.buildJson())
 
         XCTAssertEqual(0, TestUtils.getCurrentRQ()?.count)
 
-        let _ = flowAllFeatures()
+        _ = flowAllFeatures()
 
         // test_event should NOT be in the request queue
         XCTAssertFalse(containsEventWithKey(TestUtils.getCurrentRQ()!, "test_event"))
@@ -2470,7 +2579,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
         // Views should still work (reserved events bypass custom event filters)
         XCTAssertTrue(containsEventWithKey(TestUtils.getCurrentRQ()!, "[CLY]_view"))
 
-        validateCounts(tracker, hc: 1, fc: 0, rc: 0, cc: 0, sc: 1)
+        validateCounts(tracker, RequestCounts(healthChecks: 1, settingsFetches: 1))
     }
     #endif
 }
