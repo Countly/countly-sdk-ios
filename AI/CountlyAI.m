@@ -44,13 +44,19 @@
 {
     @synchronized (self)
     {
-        if (!_ended && _firstTokenAt == nil)
-            _firstTokenAt = @(CountlyCommon.sharedInstance.monotonicTime);
+        if (_ended || _firstTokenAt != nil)
+            return;
+
+        _firstTokenAt = @(CountlyCommon.sharedInstance.monotonicTime);
     }
+
+    // only the call that counts, as an app can report every token of an answer
+    CLY_LOG_I(@"%s first token of a model call marked, model: [%@]", __FUNCTION__, _model);
 }
 
 - (CountlyAIPromptInfo *)endWithUsage:(CountlyAIUsage *)usage status:(CLYAIStatus)status
 {
+    CLY_LOG_I(@"%s end of a model call requested, model: [%@], status: [%ld], usageProvided: [%@]", __FUNCTION__, _model, (long)status, usage ? @"YES" : @"NO");
     CountlyAIInteraction* interaction = CountlyAIInteraction.new;
     interaction.usage = usage;
     interaction.status = status;
@@ -59,11 +65,13 @@
 
 - (CountlyAIPromptInfo *)endWithInteraction:(CountlyAIInteraction *)interaction
 {
+    CLY_LOG_I(@"%s end of a model call with its values requested, model: [%@], interaction: [%@]", __FUNCTION__, _model, interaction);
     return [self finish:interaction ?: CountlyAIInteraction.new method:@"end"];
 }
 
 - (CountlyAIPromptInfo *)failWithError:(NSString *)error
 {
+    CLY_LOG_I(@"%s failure of a model call requested, model: [%@], errorProvided: [%@]", __FUNCTION__, _model, error ? @"YES" : @"NO");
     CountlyAIInteraction* interaction = CountlyAIInteraction.new;
     interaction.status = CLYAIStatusError;
     interaction.error = error;
@@ -73,7 +81,6 @@
 /// Ends the timer and records the call; the timer's values fill what the app's values leave unset.
 - (CountlyAIPromptInfo *)finish:(CountlyAIInteraction *)interaction method:(NSString *)method
 {
-    CLY_LOG_I(@"%s %@, model: [%@]", __FUNCTION__, method, _model);
     CountlyAIInternal* module = _module;
     if (!module || module != CountlyAIInternal.sharedInstance)
     {
@@ -139,7 +146,6 @@
 /// The AI module of the running SDK for a public call, or nil with a warning when the SDK has not started.
 - (CountlyAIInternal *)moduleForCall:(NSString *)method
 {
-    CLY_LOG_I(@"%s %@", __FUNCTION__, method);
     CountlyAIInternal* module = CountlyAIInternal.sharedInstance;
     if (!module)
         [CountlyAIInternal warnNotStarted:method];
@@ -149,32 +155,37 @@
 
 - (CountlyAIPromptInfo *)recordInteraction:(CountlyAIInteraction *)interaction
 {
+    CLY_LOG_I(@"%s model call recording requested, interaction: [%@]", __FUNCTION__, interaction);
     return [[self moduleForCall:@"recordInteraction"] recordInteraction:interaction method:@"recordInteraction" timer:nil];
 }
 
 - (CountlyAIInteractionTimer *)startInteractionWithModel:(NSString *)model provider:(NSString *)provider
 {
-    CLY_LOG_I(@"%s model: [%@]", __FUNCTION__, model);
+    CLY_LOG_I(@"%s timing of a model call requested, model: [%@], provider: [%@]", __FUNCTION__, model, provider);
     return [CountlyAIInteractionTimer.alloc initWithModule:CountlyAIInternal.sharedInstance model:model provider:provider];
 }
 
 - (void)recordToolCalls:(CountlyAIToolRun *)run
 {
+    CLY_LOG_I(@"%s tool call recording requested, run: [%@]", __FUNCTION__, run);
     [[self moduleForCall:@"recordToolCalls"] recordToolCalls:run method:@"recordToolCalls"];
 }
 
 - (void)recordFeedback:(CountlyAIFeedback *)feedback
 {
+    CLY_LOG_I(@"%s rating recording requested, feedback: [%@]", __FUNCTION__, feedback);
     [[self moduleForCall:@"recordFeedback"] recordFeedback:feedback method:@"recordFeedback"];
 }
 
 - (void)recordFeedbackForPromptInfo:(CountlyAIPromptInfo *)info rating:(CLYAIRating)rating
 {
+    CLY_LOG_I(@"%s rating recording for a recorded call requested, promptInfo: [%@], rating: [%ld]", __FUNCTION__, info, (long)rating);
     [[self moduleForCall:@"recordFeedback"] recordFeedbackForPromptInfo:info rating:rating method:@"recordFeedback"];
 }
 
 - (void)recordFeedbackWithPromptID:(NSString *)promptID runID:(NSString *)runID rating:(CLYAIRating)rating
 {
+    CLY_LOG_I(@"%s rating recording by IDs requested, promptID: [%@], runID: [%@], rating: [%ld]", __FUNCTION__, promptID, runID, (long)rating);
     CountlyAIFeedback* feedback = [CountlyAIFeedback.alloc initWithPromptID:promptID rating:rating];
     feedback.runID = runID;
     [[self moduleForCall:@"recordFeedback"] recordFeedback:feedback method:@"recordFeedback"];

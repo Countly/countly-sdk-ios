@@ -28,6 +28,7 @@
 		A3F62ADDE5FD7DD65EE2F13D /* CountlyAIEventPathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F2D043FD831493EC1A03652 /* CountlyAIEventPathTests.swift */; };
 		A7ADAF1BBF18D90A25891498 /* CountlyAITimerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85BB4E06B41F299D0CC433A8 /* CountlyAITimerTests.swift */; };
 		32391AEE3980C51B38C547E1 /* CountlyAIInvalidInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C6D9DBC2590C1A0CA9680F0 /* CountlyAIInvalidInputTests.swift */; };
+		A08AB3C234109D2A578BB752 /* CountlyAILogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DD6D11A842104922F0641EB /* CountlyAILogTests.swift */; };
 		A2A21491650041D38E0BB8DF /* CountlyAIPayloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1FDD17FAA349082A6514950 /* CountlyAIPayloadTests.swift */; };
 		07B0E5FB664DB5775C04A3E6 /* CountlyAIPriceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A32C844DA3C488D1A054B2FF /* CountlyAIPriceTests.swift */; };
 		62868085F6E0E2F98BD3804A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 395683372BB2988300C7A06B /* PrivacyInfo.xcprivacy */; };
@@ -200,6 +201,7 @@
 		7F2D043FD831493EC1A03652 /* CountlyAIEventPathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAIEventPathTests.swift; sourceTree = "<group>"; };
 		85BB4E06B41F299D0CC433A8 /* CountlyAITimerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAITimerTests.swift; sourceTree = "<group>"; };
 		0C6D9DBC2590C1A0CA9680F0 /* CountlyAIInvalidInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAIInvalidInputTests.swift; sourceTree = "<group>"; };
+		5DD6D11A842104922F0641EB /* CountlyAILogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAILogTests.swift; sourceTree = "<group>"; };
 		F1FDD17FAA349082A6514950 /* CountlyAIPayloadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAIPayloadTests.swift; sourceTree = "<group>"; };
 		A32C844DA3C488D1A054B2FF /* CountlyAIPriceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyAIPriceTests.swift; sourceTree = "<group>"; };
 		1A0A9216F7158834687B2631 /* CountlyCallbackBaseTestCase.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CountlyCallbackBaseTestCase.swift; sourceTree = "<group>"; };
@@ -439,6 +441,7 @@
 				7F2D043FD831493EC1A03652 /* CountlyAIEventPathTests.swift */,
 				85BB4E06B41F299D0CC433A8 /* CountlyAITimerTests.swift */,
 				0C6D9DBC2590C1A0CA9680F0 /* CountlyAIInvalidInputTests.swift */,
+				5DD6D11A842104922F0641EB /* CountlyAILogTests.swift */,
 				F1FDD17FAA349082A6514950 /* CountlyAIPayloadTests.swift */,
 				A32C844DA3C488D1A054B2FF /* CountlyAIPriceTests.swift */,
 				6B81507954AACF61B41133AA /* CountlyQueueFlushRunnablesTests.swift */,
@@ -733,6 +736,7 @@
 				A3F62ADDE5FD7DD65EE2F13D /* CountlyAIEventPathTests.swift in Sources */,
 				A7ADAF1BBF18D90A25891498 /* CountlyAITimerTests.swift in Sources */,
 				32391AEE3980C51B38C547E1 /* CountlyAIInvalidInputTests.swift in Sources */,
+				A08AB3C234109D2A578BB752 /* CountlyAILogTests.swift in Sources */,
 				A2A21491650041D38E0BB8DF /* CountlyAIPayloadTests.swift in Sources */,
 				07B0E5FB664DB5775C04A3E6 /* CountlyAIPriceTests.swift in Sources */,
 				969E5BCE2ECC4D3200AB406A /* CountlyConsentManagerTests.swift in Sources */,

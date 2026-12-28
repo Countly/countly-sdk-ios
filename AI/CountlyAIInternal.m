@@ -109,7 +109,7 @@ static dispatch_once_t onceToken;
         CLY_LOG_W(@"%s ai config, %@", __FUNCTION__, warning);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w121"];
     }
-    CLY_LOG_D(@"%s observability level: [%ld], preview length: [%ld], argument length: [%ld], tags: [%lu], model prices: [%lu]", __FUNCTION__, (long)self.level, (long)self.previewLength, (long)self.paramLength, (unsigned long)self.tags.count, (unsigned long)self.prices.count);
+    CLY_LOG_I(@"%s ai options are applied, observabilityLevel: [%ld], textPreviewLength: [%ld], paramValueLength: [%ld], environment: [%@], source: [%@], tagCount: [%lu], modelPriceCount: [%lu], runIDProviderProvided: [%@], promptCallbackProvided: [%@]", __FUNCTION__, (long)self.level, (long)self.previewLength, (long)self.paramLength, self.environment, self.source, (unsigned long)self.tags.count, (unsigned long)self.prices.count, self.runIDProvider ? @"YES" : @"NO", self.promptCallback ? @"YES" : @"NO");
 }
 
 #pragma mark - Calls

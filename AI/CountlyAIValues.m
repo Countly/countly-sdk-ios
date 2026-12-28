@@ -7,6 +7,12 @@
 #import "CountlyAIValues.h"
 #import "CountlyAIInternal.h"
 
+/// The number of tool calls for a log line, 0 when the value is missing or no array.
+static unsigned long CountlyAIToolCount(id tools)
+{
+    return [tools isKindOfClass:NSArray.class] ? (unsigned long)[tools count] : 0;
+}
+
 @implementation CountlyAIUsage
 
 - (instancetype)initWithInput:(NSInteger)input output:(NSInteger)output
@@ -58,9 +64,22 @@
     return self;
 }
 
+/// What the run is, for the log, without the arguments of its tools.
+- (NSString *)description
+{
+    return [NSString stringWithFormat:@"<CountlyAIToolRun runID: %@, threadID: %@, toolCount: %lu>", _runID, _threadID, CountlyAIToolCount(_tools)];
+}
+
 @end
 
 @implementation CountlyAIInteraction
+
+/// What the call is, for the log, without its texts, which can quote a user, and without the arguments of its tools.
+- (NSString *)description
+{
+    return [NSString stringWithFormat:@"<CountlyAIInteraction model: %@, provider: %@, status: %ld, runID: %@, threadID: %@, latencyMs: %@, usageProvided: %@, toolCount: %lu>", _model, _provider, (long)_status, _runID, _threadID, _latencyMs, _usage ? @"YES" : @"NO", CountlyAIToolCount(_tools)];
+}
+
 @end
 
 @implementation CountlyAIPromptInfo
@@ -137,6 +156,12 @@
     }
 
     return self;
+}
+
+/// What the rating is, for the log, without the comment, which a user wrote.
+- (NSString *)description
+{
+    return [NSString stringWithFormat:@"<CountlyAIFeedback promptID: %@, runID: %@, rating: %@, score: %@, category: %@, commentProvided: %@>", _promptID, _runID, _rating, _score, _category, _comment ? @"YES" : @"NO"];
 }
 
 @end
