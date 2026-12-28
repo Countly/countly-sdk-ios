@@ -13,8 +13,8 @@ same without it.
 - The Countly iOS SDK of the same release, which comes in as a dependency.
 - A Countly server whose SDK behavior settings turn recording on. Until then nothing is recorded.
 - The `CLYConsentSessionReplay` consent, when the app requires consent.
-- The `CLYConsentClicks` consent too, for the taps a Behaviour study records. Like the other consents, it is given
-  when consents are not required.
+- The `CLYConsentClicks` consent too, for the rage clicks, which the SDK records while the screen is, also without
+  `enableRageClickTracking`.
 
 ## Installation
 
@@ -90,7 +90,7 @@ for a cell that is used again for other content, set or take it back each time t
 For content that is not one view, lay a `CountlySessionReplayMarkerView` over it: it masks, or with
 `mode = .block` blocks, the part of the screen it covers, takes no touches and is hidden from accessibility.
 
-A touch that starts on something masked or blocked is not recorded, nor is the tap. Where a finger goes on a keypad can
+A touch that starts on something masked or blocked is not recorded. Where a finger goes on a keypad can
 tell what is entered, so mask or block a keypad of your own as a whole, also when text masking is on. What is masked keeps
 the look it was first recorded with, so a key does not tell that it is pressed; its texts and its place still change.
 

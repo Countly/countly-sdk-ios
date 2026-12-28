@@ -53,12 +53,6 @@ static const long long kCountlySRPointerIntervalMs = 50;
 static const long long kCountlySRRecentActivityMs = 60000;
 // the longest trigger key the server accepts in a recording's meta
 static const NSUInteger kCountlySRMaxTriggerKeyLength = 256;
-static const NSUInteger kCountlySRMaxLabelLength = 64;
-static const NSUInteger kCountlySRMaxSelectorLength = 128;
-static const CGFloat kCountlySRTapSlop = 10.0;
-static const NSUInteger kCountlySRRageTapCount = 3;
-static const long long kCountlySRRageWindowMs = 1000;
-static const CGFloat kCountlySRRageDistance = 30.0;
 
 typedef NS_ENUM(NSInteger, CLYSRPointerKind)
 {
@@ -84,14 +78,6 @@ static NSString* CountlySRToday(void)
     formatter.dateFormat = @"yyyy-MM-dd";
     return [formatter stringFromDate:NSDate.date];
 }
-
-@interface UIWindow (CountlySessionReplay)
-- (void)Countly_sendEvent:(UIEvent *)event;
-@end
-
-@interface CountlySessionReplayInternal ()
-- (void)handleTouchEvent:(UIEvent *)event inWindow:(UIWindow *)window;
-@end
 
 @implementation CountlySessionReplayInternal
 {
@@ -140,14 +126,10 @@ static NSString* CountlySRToday(void)
     NSMutableArray<NSMutableDictionary *> *_waiting;
     long long _lastActivity;
     long long _lastPointerMove;
-    // the one finger that is followed, and where it went down
+    // the one finger that is followed
     __weak UITouch *_trackedTouch;
     // the finger that went down on something hidden
     __weak UITouch *_hiddenTouch;
-    __weak UIView *_trackedTouchView;
-    CGPoint _trackedTouchStart;
-    NSMutableArray<NSDictionary *> *_recentTaps;
-    BOOL _rageReported;
     NSUInteger _generation;
     // while the start of recording waits for the screen to be drawn
     CFRunLoopObserverRef _drawObserver;
@@ -174,7 +156,6 @@ static NSString* CountlySRToday(void)
         _packQueue = dispatch_queue_create("ly.count.sessionreplay.pack", DISPATCH_QUEUE_SERIAL);
         _buffer = NSMutableArray.new;
         _triggeredRecordings = NSMutableArray.new;
-        _recentTaps = NSMutableArray.new;
         _waiting = NSMutableArray.new;
         _screenNames = [NSMapTable weakToStrongObjectsMapTable];
         _stream = [CountlySessionReplayInternal randomIDWithPrefix:@"s"];
@@ -1025,7 +1006,7 @@ static NSString* CountlySRToday(void)
     _isScreenDrawn = NO;
 }
 
-/// Starts reading the screen: a new recorder, the stream on requests, the touch hook, the first chunk and the timers.
+/// Starts reading the screen: a new recorder, the stream on requests, the touches, the first chunk and the timers.
 - (void)startCapture
 {
     CLY_LOG_D(@"%s recording the screen starts, bufferWanted: [%@], study: [%@]", __FUNCTION__, _isBufferWanted ? @"YES" : @"NO", _settings[kCountlySRSettingStudy] ? @"YES" : @"NO");
@@ -1042,7 +1023,7 @@ static NSString* CountlySRToday(void)
     _lastActivity = CountlySRNow();
     _lastLocation = nil;
     CountlyConnectionManager.sharedInstance.recordingStreamID = _stream;
-    [self swizzleTouchEvents];
+    [CountlyRageClickTracker.sharedInstance startFollowingTouches];
 
     [self beginChunk];
     [self addOverlayEntry:@[@(CountlySRNow()), @1] toTrack:@"visibility"];
@@ -1086,7 +1067,6 @@ static NSString* CountlySRToday(void)
     [_buffer removeAllObjects];
     [_triggeredRecordings removeAllObjects];
     [_waiting removeAllObjects];
-    [_recentTaps removeAllObjects];
     CountlyConnectionManager.sharedInstance.recordingStreamID = nil;
 }
 
@@ -1630,7 +1610,7 @@ static NSString* CountlySRToday(void)
 
 - (void)eventRecorded:(NSString *)key segmentation:(NSDictionary *)segmentation
 {
-    if (!_isEnabledByDeveloper || [key isEqualToString:kCountlyReservedEventRecordingStart] || [key isEqualToString:kCountlyReservedEventAction])
+    if (!_isEnabledByDeveloper || [key isEqualToString:kCountlyReservedEventRecordingStart])
         return;
 
     dispatch_async(dispatch_get_main_queue(), ^
@@ -1689,82 +1669,67 @@ static NSString* CountlySRToday(void)
 
 #pragma mark - Touches
 
-/// Swaps UIWindow's @c sendEvent: for one that also shows touches to session replay, once per process.
-- (void)swizzleTouchEvents
+- (BOOL)touchesReceived:(UIEvent *)event
 {
-    static BOOL alreadySwizzled;
-    if (alreadySwizzled)
-        return;
-
-    alreadySwizzled = YES;
-
-    Method O_method = class_getInstanceMethod(UIWindow.class, @selector(sendEvent:));
-    Method C_method = class_getInstanceMethod(UIWindow.class, @selector(Countly_sendEvent:));
-    method_exchangeImplementations(O_method, C_method);
-
-    CLY_LOG_D(@"%s UIWindow event method swizzled for session replay", __FUNCTION__);
+    @try
+    {
+        return [self followTouches:event.allTouches];
+    }
+    @catch (NSException* exception)
+    {
+        CLY_LOG_W(@"%s a touch could not be read, exception: [%@]", __FUNCTION__, exception.name);
+        return NO;
+    }
 }
 
-/// Follows the first finger of a touch event for the pointer track and records taps; a touch also restarts a study recording that ended idle. Main thread only.
-- (void)handleTouchEvent:(UIEvent *)event inWindow:(UIWindow *)window
+/// Follows the first finger for the pointer track; a touch also restarts a study recording that ended idle. Returns
+/// whether the SDK should look for rage clicks with the touches, as what the user does is recorded. Main thread only.
+- (BOOL)followTouches:(NSSet<UITouch *> *)touches
 {
-    if (event.type != UIEventTypeTouches)
-        return;
-
-    long long now = CountlySRNow();
-    if (!_isCapturing)
-    {
-        // a study recording that ended while the user was idle starts again with the next touch
-        if (_studyEndedIdle)
-        {
-            _studyEndedIdle = NO;
-            [self applyCaptureState];
-        }
-
-        return;
-    }
-
-    _lastActivity = now;
     if (_studyEndedIdle)
     {
+        // a study recording that ended while the user was idle starts again with the next touch
         _studyEndedIdle = NO;
         [self applyCaptureState];
     }
 
+    if (!_isCapturing)
+        return NO;
+
+    long long now = CountlySRNow();
+    _lastActivity = now;
     [self followHiddenScreens];
     if (_recorder.hides == CLYSRHidesAll)
     {
         // where a finger goes can tell what the screen shows
         _trackedTouch = nil;
-        return;
+        return NO;
     }
 
-    if (_hiddenTouch && [event.allTouches containsObject:_hiddenTouch])
-        _recorder.hiddenTouchAt = now;
-
-    for (UITouch* touch in event.allTouches)
+    for (UITouch* touch in touches)
     {
         if (touch.phase == UITouchPhaseBegan && !_trackedTouch)
         {
             // where a finger goes on something hidden, such as a keypad, can tell what is entered
-            if ([CountlySessionReplayRecorder hidesTouchAt:[touch locationInView:window] onView:touch.view inWindow:window])
+            UIWindow* window = touch.window;
+            if (!window || [CountlySessionReplayRecorder hidesTouchAt:[touch locationInView:window] onView:touch.view inWindow:window])
             {
                 _hiddenTouch = touch;
-                _recorder.hiddenTouchAt = now;
                 continue;
             }
 
+            if (touch == _hiddenTouch)
+                _hiddenTouch = nil;
+
             _trackedTouch = touch;
-            _trackedTouchView = touch.view;
-            _trackedTouchStart = [self screenPointOfTouch:touch inWindow:window];
-            [self addPointer:_trackedTouchStart kind:CLYSRPointerTouchStart at:now];
+            [self addPointer:[self screenPointOfTouch:touch] kind:CLYSRPointerTouchStart at:now];
             continue;
         }
 
         if (touch != _trackedTouch)
             continue;
 
-        CGPoint point = [self screenPointOfTouch:touch inWindow:window];
+        CGPoint point = [self screenPointOfTouch:touch];
         if (touch.phase == UITouchPhaseMoved)
         {
             if (now - _lastPointerMove >= kCountlySRPointerIntervalMs)
@@ -1776,19 +1741,31 @@ static NSString* CountlySRToday(void)
         else if (touch.phase == UITouchPhaseEnded || touch.phase == UITouchPhaseCancelled)
         {
             [self addPointer:point kind:CLYSRPointerTouchEnd at:now];
-            BOOL isTap = touch.phase == UITouchPhaseEnded && hypot(point.x - _trackedTouchStart.x, point.y - _trackedTouchStart.y) <= kCountlySRTapSlop;
-            UIView* target = _trackedTouchView ?: touch.view;
             _trackedTouch = nil;
-            _trackedTouchView = nil;
-            if (isTap)
-                [self recordTapAt:point onView:target at:now];
         }
     }
+
+    UITouch* hiddenTouch = _hiddenTouch;
+    if (hiddenTouch && [touches containsObject:hiddenTouch])
+    {
+        _recorder.hiddenTouchAt = now;
+        return NO;
+    }
+
+    return _isBufferWanted || [self isStudyCollectingInteractions];
+}
+
+/// Whether a study that collects what the user does is recorded.
+- (BOOL)isStudyCollectingInteractions
+{
+    id collectsInteractions = _studyRecording[@"studyAnswer"][@"ia"];
+    return [collectsInteractions isKindOfClass:NSNumber.class] && [collectsInteractions boolValue];
 }
 
 /// Where a touch is on the screen, in points.
-- (CGPoint)screenPointOfTouch:(UITouch *)touch inWindow:(UIWindow *)window
+- (CGPoint)screenPointOfTouch:(UITouch *)touch
 {
+    UIWindow* window = touch.window;
     CGPoint inWindow = [touch locationInView:window];
     return CGPointMake(inWindow.x + window.frame.origin.x, inWindow.y + window.frame.origin.y);
 }
@@ -1797,153 +1774,6 @@ static NSString* CountlySRToday(void)
 - (void)addPointer:(CGPoint)point kind:(CLYSRPointerKind)kind at:(long long)timestamp
 {
     [self addOverlayEntry:@[@(timestamp), @(lround(point.x)), @(lround(point.y)), @(kind)] toTrack:@"pointer"];
-}
-
-/// The control a touch on a view means: the nearest control, cell or view the app named.
-- (UIView *)actionTargetOfView:(UIView *)view
-{
-    for (UIView* current = view; current; current = current.superview)
-    {
-        if ([current isKindOfClass:UIControl.class] || [current isKindOfClass:UITableViewCell.class] || [current isKindOfClass:UICollectionViewCell.class] || current.accessibilityIdentifier.length)
-            return current;
-    }
-
-    return view;
-}
-
-/// A short path of class names to a view, up to three levels, that stops at a view with an accessibility identifier.
-- (NSString *)selectorOfView:(UIView *)view
-{
-    NSMutableArray<NSString *>* parts = NSMutableArray.new;
-    UIView* current = view;
-    for (NSUInteger level = 0; level < 3 && current && ![current isKindOfClass:UIWindow.class]; level++)
-    {
-        NSString* name = NSStringFromClass(current.class);
-        if (current.accessibilityIdentifier.length)
-        {
-            [parts insertObject:[NSString stringWithFormat:@"%@#%@", name, current.accessibilityIdentifier] atIndex:0];
-            break;
-        }
-
-        [parts insertObject:name atIndex:0];
-        current = current.superview;
-    }
-
-    NSString* selector = [parts componentsJoinedByString:@" > "];
-    return [CountlySessionReplayRecorder text:selector cutTo:kCountlySRMaxSelectorLength];
-}
-
-/// The visible label of a control, never what a user typed, and nothing where the recording hides text.
-- (NSString *)labelOfView:(UIView *)view
-{
-    // a label read from a view that holds other views, such as its accessibility label, can carry their text
-    CLYSRHides hides = _recorder && [CountlySessionReplayRecorder isViewShown:view] ? _recorder.hidesOfShownTexts : [self hidesOfTexts];
-    if (hides >= CLYSRHidesText || [CountlySessionReplayRecorder isViewMasked:view] || [CountlySessionReplayRecorder holdsHiddenText:view] || [_recorder isViewUnderMarker:view])
-        return nil;
-
-    NSString* label = nil;
-    if ([view isKindOfClass:UIButton.class])
-        label = ((UIButton *)view).currentTitle ?: ((UIButton *)view).configuration.title;
-
-    if (!label.length)
-        label = view.accessibilityLabel;
-
-    if (label.length && hides == CLYSRHidesSensitive)
-        label = [CountlySessionReplaySensitiveTexts textHidingSensitiveIn:label];
-
-    label = [[label componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].firstObject stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-    if (label.length && hides == CLYSRHidesPart)
-        label = [CountlySessionReplaySensitiveTexts partOfText:label fromEnd:_recorder.showsEnd];
-
-    if (!label.length)
-        return nil;
-
-    return [CountlySessionReplayRecorder text:label cutTo:kCountlySRMaxLabelLength];
-}
-
-/// Records a tap as an event while a study that collects interactions is recording, when the clicks consent is given.
-- (void)recordTapAt:(CGPoint)point onView:(UIView *)view at:(long long)timestamp
-{
-    id collectsInteractions = _studyRecording[@"studyAnswer"][@"ia"];
-    if (!_studyRecording || ![collectsInteractions isKindOfClass:NSNumber.class] || ![collectsInteractions boolValue])
-        return;
-
-    if (!CountlyConsentManager.sharedInstance.consentForClicks)
-    {
-        CLY_LOG_V(@"%s the tap is not recorded, the clicks consent is not given", __FUNCTION__);
-        return;
-    }
-
-    UIView* target = [self actionTargetOfView:view];
-    CGSize screen = [CountlySessionReplayRecorder screenSize];
-    NSMutableDictionary* segmentation = @{
-        @"type": @"click",
-        @"x": @(lround(point.x)),
-        @"y": @(lround(point.y)),
-        @"width": @(lround(screen.width)),
-        @"height": @(lround(screen.height)),
-        @"vw": @(lround(screen.width)),
-        @"vh": @(lround(screen.height)),
-        @"sx": @0,
-        @"sy": @0,
-        @"view": [self recordedViewName],
-    }.mutableCopy;
-
-    if (target)
-    {
-        segmentation[@"sel"] = [self selectorOfView:target];
-        segmentation[@"tag"] = NSStringFromClass(target.class);
-        NSString* label = [self labelOfView:target];
-        if (label)
-            segmentation[@"txt"] = label;
-
-        NSInteger nodeID = [_recorder nodeIDForView:target];
-        if (nodeID)
-            segmentation[@"nid"] = @(nodeID);
-    }
-
-    [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventAction segmentation:segmentation];
-
-    // several fast taps on one spot are reported once more, as a sign that nothing seemed to happen
-    NSDictionary* tap = @{@"t": @(timestamp), @"x": @(point.x), @"y": @(point.y)};
-    NSDictionary* first = _recentTaps.firstObject;
-    BOOL continuesBurst = first && timestamp - [_recentTaps.lastObject[@"t"] longLongValue] <= kCountlySRRageWindowMs &&
-        fabs(point.x - [first[@"x"] doubleValue]) <= kCountlySRRageDistance && fabs(point.y - [first[@"y"] doubleValue]) <= kCountlySRRageDistance;
-    if (!continuesBurst)
-    {
-        [_recentTaps removeAllObjects];
-        _rageReported = NO;
-    }
-
-    [_recentTaps addObject:tap];
-    while (_recentTaps.count && timestamp - [_recentTaps.firstObject[@"t"] longLongValue] > kCountlySRRageWindowMs)
-        [_recentTaps removeObjectAtIndex:0];
-
-    if (_recentTaps.count >= kCountlySRRageTapCount && !_rageReported)
-    {
-        _rageReported = YES;
-        NSMutableDictionary* rage = segmentation.mutableCopy;
-        rage[@"type"] = @"rage_click";
-        [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventAction segmentation:rage];
-    }
-}
-
-@end
-
-@implementation UIWindow (CountlySessionReplay)
-
-/// Passes the event on to the window, then shows it to session replay. Swapped with @c sendEvent: the first time recording starts.
-- (void)Countly_sendEvent:(UIEvent *)event
-{
-    [self Countly_sendEvent:event];
-    @try
-    {
-        [CountlySessionReplayInternal.sharedInstance handleTouchEvent:event inWindow:self];
-    }
-    @catch (NSException* exception)
-    {
-        CLY_LOG_W(@"%s a touch could not be read, exception: [%@]", __FUNCTION__, exception.name);
-    }
 }
 
 @end

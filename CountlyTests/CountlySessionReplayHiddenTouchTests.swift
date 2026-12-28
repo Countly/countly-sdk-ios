@@ -11,8 +11,9 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
-/// Touches where a recording hides what is on the screen are not recorded, as where they are can tell what is hidden,
-/// nor is how what is hidden looks while it is pressed.
+/// What a recorder does with the touches the SDK hands it: it keeps where the finger is and asks for rage clicks. It
+/// does neither where a recording hides what is on the screen, as where a finger is can tell what is hidden, and what
+/// is hidden looks the same while it is pressed.
 final class CountlySessionReplayHiddenTouchTests: CountlySessionReplayTestCase {
 
     /// A finger the test moves.
@@ -20,8 +21,10 @@ final class CountlySessionReplayHiddenTouchTests: CountlySessionReplayTestCase {
         var place = CGPoint.zero
         var now = UITouch.Phase.began
         weak var target: UIView?
+        weak var shownIn: UIWindow?
         override var phase: UITouch.Phase { now }
         override var view: UIView? { target }
+        override var window: UIWindow? { shownIn }
         override func location(in view: UIView?) -> CGPoint { place }
     }
 
@@ -41,6 +44,8 @@ final class CountlySessionReplayHiddenTouchTests: CountlySessionReplayTestCase {
     private var pad = UIView()
     private var key = UIButton()
     private var other = UIButton()
+    /// Whether rage clicks were asked for with each event of the last finger.
+    private var askedFor: [Bool] = []
 
     /// A window with a pad that holds one key, and a button below it.
     override func setUp() {
@@ -69,34 +74,80 @@ final class CountlySessionReplayHiddenTouchTests: CountlySessionReplayTestCase {
         view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
     }
 
-    /// Puts a finger down on one view and lifts it on another, or on the same.
-    private func touch(_ view: UIView, liftedOn last: UIView? = nil) {
-        let finger = Finger()
+    /// Puts a finger down on one view and lifts it on another, or on the same. It is a new finger unless one is given.
+    private func touch(_ view: UIView, liftedOn last: UIView? = nil, with usedFinger: Finger? = nil) {
+        let finger = usedFinger ?? Finger()
         let event = FingerEvent(finger)
+        finger.now = .began
         finger.place = middle(of: view)
+        finger.shownIn = window
         finger.target = window.hitTest(finger.place, with: nil)
-        send(event)
+        askedFor = [send(event)]
         finger.now = .moved
         finger.place = middle(of: last ?? view)
-        send(event)
+        askedFor.append(send(event))
         finger.now = .ended
-        send(event)
+        askedFor.append(send(event))
     }
 
-    private func send(_ event: UIEvent) {
-        CountlySessionReplayInternal.sharedInstance().handleTouch(event, in: window)
+    private func send(_ event: UIEvent) -> Bool {
+        CountlySessionReplayInternal.sharedInstance().touchesReceived(event)
     }
 
-    /// How many places of fingers the current chunk holds.
-    private func recordedPlaces() throws -> Int {
+    /// When fingers went down, 3, and up, 5, in the current chunk.
+    private func recordedFingers() throws -> [Int] {
         let replay = CountlySessionReplayInternal.sharedInstance()
         let chunk = try XCTUnwrap(replay.value(forKey: "currentChunk") as? [String: Any])
-        return try XCTUnwrap(chunk["pointer"] as? [Any]).count
+        return try XCTUnwrap(chunk["pointer"] as? [[Any]]).compactMap { $0[3] as? Int }.filter { $0 != 4 }
     }
 
     private func assertRecorded(_ recorded: Bool, _ message: String = "", line: UInt = #line) throws {
-        XCTAssertEqual(try recordedPlaces() > 0, recorded, message, line: line)
-        XCTAssertEqual(actionEvents().count, recorded ? 1 : 0, message, line: line)
+        XCTAssertEqual(try recordedFingers(), recorded ? [3, 5] : [], message, line: line)
+        XCTAssertEqual(askedFor, [recorded, recorded, recorded], message, line: line)
+    }
+
+    /// Records with other settings than the ones the tests start with.
+    private func restart(with behaviorSettings: [String: Any]) {
+        Countly.sharedInstance().halt(true)
+        start(with: behaviorSettings)
+    }
+
+    func test_aScreenKeptForATrigger_asksForRageClicksAndRecordsNoneItself() throws {
+        restart(with: ["rec": true])
+        for _ in 0..<4 {
+            touch(key)
+            XCTAssertEqual(askedFor, [true, true, true])
+        }
+        XCTAssertEqual(try recordedFingers(), [3, 5, 3, 5, 3, 5, 3, 5])
+        XCTAssertEqual(actionEvents().count, 0)
+    }
+
+    func test_aScreenThatIsNotRecorded_asksForNothing() {
+        restart(with: ["rec": false])
+        touch(key)
+        XCTAssertEqual(askedFor, [false, false, false])
+    }
+
+    func test_aStudyOfInteractions_asksForRageClicks() throws {
+        restart(with: ["rec_st": studyAnswer(collectsInteractions: true)])
+        touch(key)
+        try assertRecorded(true)
+    }
+
+    func test_aStudyWithoutInteractions_asksForNoRageClicks() throws {
+        for flag in [false, "yes", NSNull()] as [Any] {
+            restart(with: ["rec_st": studyAnswer(collectsInteractions: flag)])
+            touch(key)
+            XCTAssertEqual(askedFor, [false, false, false], "\(flag)")
+            XCTAssertEqual(try recordedFingers(), [3, 5], "\(flag)")
+        }
+    }
+
+    func test_aTouchOnAScreenThatIsHidden_isNotRecorded() throws {
+        restart(with: ["rec": true, "rec_scr": [["v": "Pin", "m": "all"]]])
+        Countly.sharedInstance().views().startAutoStoppedView("Pin")
+        touch(key)
+        try assertRecorded(false)
     }
 
     func test_control_aTouchOnAPlainViewIsRecorded() throws {
@@ -110,6 +161,15 @@ final class CountlySessionReplayHiddenTouchTests: CountlySessionReplayTestCase {
         try assertRecorded(false)
         touch(other)
         try assertRecorded(true)
+    }
+
+    func test_theNextTouchOfAFingerThatWasOnAHiddenView_isRecorded() throws {
+        CountlySessionReplay.sharedInstance().maskView(pad)
+        let finger = Finger()
+        touch(key, with: finger)
+        try assertRecorded(false)
+        touch(other, with: finger)
+        try assertRecorded(true, "the system can use the object of a finger again")
     }
 
     func test_aTouchInABlockedView_isNotRecorded() throws {

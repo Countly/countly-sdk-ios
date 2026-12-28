@@ -128,24 +128,6 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
         XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "a second call changes nothing")
     }
 
-    func test_study_anInteractionFlagOfAnotherTypeCollectsNoTapsAndNeverCrashes() {
-        startRecording(["rec_st": studyAnswer(collectsInteractions: NSNull())])
-        XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the study records")
-
-        let replay = CountlySessionReplayInternal.sharedInstance()
-        replay.recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 1)
-        XCTAssertTrue(actionEvents().isEmpty)
-    }
-
-    func test_study_collectsTapsWhenItAsksForThem() {
-        startRecording(["rec_st": studyAnswer(collectsInteractions: true)])
-
-        let replay = CountlySessionReplayInternal.sharedInstance()
-        replay.recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 1)
-        XCTAssertEqual(actionEvents().count, 1)
-        XCTAssertEqual(actionEvents().first?.segmentation?["type"] as? String, "click")
-    }
-
     func test_settings_trackingTurnedOffByTheServerStopsRecording() {
         let config = startRecording([:])
         XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the buffer records")

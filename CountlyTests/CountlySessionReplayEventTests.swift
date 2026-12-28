@@ -11,44 +11,47 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
-/// How Session Replay's events sit beside the app's: a tap stays out of the app's event chain, and a view trigger
-/// matches the view name the app gave.
+/// How Session Replay's events sit beside the app's: the start of a recording stays out of the app's event chain, and
+/// triggers match the view name the app gave and the rage clicks of the SDK.
 final class CountlySessionReplayEventTests: CountlySessionReplayTestCase {
 
-    func test_tap_staysOutOfTheAppsEventChain() throws {
-        startRecording(["rec_st": studyAnswer(collectsInteractions: true)])
-        Countly.sharedInstance().recordEvent("first")
+    private func events(_ key: String) -> [CountlyEvent] {
+        (TestUtils.getCurrentEQ() ?? []).filter { $0.key == key }
+    }
+
+    private func openRecordings() -> Int {
         let replay = CountlySessionReplayInternal.sharedInstance()
-        replay.recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 1)
+        return (replay.value(forKey: "triggeredRecordings") as? [Any] ?? []).count
+    }
+
+    func test_recordingStart_staysOutOfTheAppsEventChain() throws {
+        startRecording([:])
+        Countly.sharedInstance().recordEvent("first")
+        XCTAssertNotNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
         Countly.sharedInstance().recordEvent("second")
 
-        let events = TestUtils.getCurrentEQ() ?? []
-        let first = try XCTUnwrap(events.first { $0.key == "first" })
-        let second = try XCTUnwrap(events.first { $0.key == "second" })
-        XCTAssertEqual(actionEvents().count, 1)
-        XCTAssertEqual(second.peid, first.id, "the app's next event follows its own last event, not the tap")
+        XCTAssertEqual(events("[CLY]_recording_start").count, 1)
+        let first = try XCTUnwrap(events("first").first)
+        let second = try XCTUnwrap(events("second").first)
+        XCTAssertEqual(second.peid, first.id, "the app's next event follows its own last event")
     }
 
-    func test_tap_needsTheClicksConsentOnTopOfSessionReplay() {
-        startRecording(["rec_st": studyAnswer(collectsInteractions: true)], requiresConsent: true)
-        let replay = CountlySessionReplayInternal.sharedInstance()
-        replay.recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 1)
-
-        XCTAssertEqual(actionEvents().count, 0, "a study tap needs the clicks consent too")
-        let recordingStart = (TestUtils.getCurrentEQ() ?? []).first { $0.key == "[CLY]_recording_start" }
-        XCTAssertNotNil(recordingStart, "the recording itself needs the session replay consent alone")
-
-        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.clicks)
-        replay.recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 2000)
-        XCTAssertEqual(actionEvents().count, 1)
+    func test_recordingStart_needsTheSessionReplayConsentAlone() {
+        startRecording([:], requiresConsent: true)
+        XCTAssertNotNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
+        XCTAssertEqual(events("[CLY]_recording_start").count, 1)
     }
 
-    func test_tap_goesWithTheSessionReplayConsentWhenNoConsentIsRequired() {
-        startRecording(["rec_st": studyAnswer(collectsInteractions: true)])
-        let replay = CountlySessionReplayInternal.sharedInstance()
-        replay.recordTap(point: CGPoint(x: 10, y: 10), view: UIButton(), timestamp: 1)
+    func test_eventTrigger_canBeARageClickOfTheSDK() {
+        startRecording(["rec_te": [["key": "[CLY]_action", "sg": ["type": "rage_click"]]]])
 
-        XCTAssertEqual(actionEvents().count, 1, "clicks is given with the other consents when none is required")
+        Countly.sharedInstance().recordReservedEvent("[CLY]_action", segmentation: ["type": "click"])
+        TestUtils.drainMainQueue()
+        XCTAssertEqual(openRecordings(), 0)
+
+        Countly.sharedInstance().recordReservedEvent("[CLY]_action", segmentation: ["type": "rage_click"])
+        TestUtils.drainMainQueue()
+        XCTAssertEqual(openRecordings(), 1)
     }
 
     func test_viewTrigger_matchesTheNameTheAppGaveAlsoPastTheKeyLimit() {
@@ -57,10 +60,7 @@ final class CountlySessionReplayEventTests: CountlySessionReplayTestCase {
         startRecording(["rec_tv": [name]])
 
         Countly.sharedInstance().views().startView(name)
-        let replay = CountlySessionReplayInternal.sharedInstance()
-        let started = TestUtils.waitUntil("a recording is triggered", timeout: 2) {
-            (replay.value(forKey: "triggeredRecordings") as? [Any] ?? []).count == 1
-        }
+        let started = TestUtils.waitUntil("a recording is triggered", timeout: 2) { openRecordings() == 1 }
         XCTAssertTrue(started, "the view as the app named it starts a recording")
     }
 }

@@ -11,8 +11,8 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
-/// What Session Replay keeps from the server: a chunk of an earlier run that shows more than this run allows, the text
-/// a tapped view holds hidden, and the stream while nothing is recorded.
+/// What Session Replay keeps from the server: a chunk of an earlier run that shows more than this run allows, the title
+/// of a screen whose texts are masked, and the stream while nothing is recorded.
 final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
 
     /// Leaves a chunk that hides nothing on disk, as an earlier run of the app that could not reach the server.
@@ -90,42 +90,6 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
         views.isAutoViewTrackingActive = false
         views.currentViewName = "Chat"
         XCTAssertEqual(replay.recordedViewName(), "Chat", "a name the developer gave stays")
-    }
-
-    func test_tap_neverSendsTextMaskedInsideTheTappedView() {
-        startRecording(["rec_st": studyAnswer(collectsInteractions: true)])
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
-        cell.frame = CGRect(x: 0, y: 100, width: 390, height: 60)
-        cell.textLabel?.text = "Account"
-        cell.detailTextLabel?.text = "user@example.com"
-        // as an accessible app labels its cells, with the text of the labels inside
-        cell.accessibilityLabel = "Account, user@example.com"
-        window.addSubview(cell)
-        window.isHidden = false
-        cell.layoutIfNeeded()
-        let detail = cell.detailTextLabel ?? UILabel()
-        let replay = CountlySessionReplayInternal.sharedInstance()
-
-        replay.recordTap(point: CGPoint(x: 20, y: 130), view: detail, timestamp: 1)
-        let label = actionEvents().last?.segmentation?["txt"] as? String
-        XCTAssertEqual(label, "Account, user@example.com", "nothing is hidden yet")
-
-        CountlySessionReplay.sharedInstance().maskView(detail)
-        replay.recordTap(point: CGPoint(x: 20, y: 130), view: detail, timestamp: 2000)
-        XCTAssertEqual(actionEvents().count, 2)
-        XCTAssertNil(actionEvents().last?.segmentation?["txt"], "the cell holds masked text, so the tap has no label")
-    }
-
-    func test_tap_sendsNoLabelForAViewThatHoldsAField() {
-        startRecording(["rec_st": studyAnswer(collectsInteractions: true)])
-        let row = UIControl(frame: CGRect(x: 0, y: 0, width: 300, height: 44))
-        row.accessibilityLabel = "Card number 4111"
-        row.addSubview(UITextField(frame: row.bounds))
-
-        CountlySessionReplayInternal.sharedInstance().recordTap(point: CGPoint(x: 10, y: 10), view: row, timestamp: 1)
-        XCTAssertEqual(actionEvents().count, 1)
-        XCTAssertNil(actionEvents().first?.segmentation?["txt"])
     }
 
     func test_background_requestsNameNoStreamUntilTheAppIsBack() {

@@ -11,9 +11,10 @@ import XCTest
 @testable import Countly
 
 /// What the SDK tells a Session Replay library that the app turned on, without the library itself.
-private final class RecordingHooks: NSObject, CountlySessionReplayHooks {
+final class RecordingHooks: NSObject, CountlySessionReplayHooks {
     private(set) var changes: [String] = []
     private(set) var consents: [Bool] = []
+    private(set) var clicks: [NSDictionary] = []
 
     func sdkDidStart() {}
     func ensureCapture() {}
@@ -30,12 +31,28 @@ private final class RecordingHooks: NSObject, CountlySessionReplayHooks {
         changes.append(withoutMerge ? "another user" : "same user")
     }
 
-    func eventRecorded(_ key: String, segmentation: [AnyHashable: Any]?) {}
+    func eventRecorded(_ key: String, segmentation: [AnyHashable: Any]?) {
+        if key == "[CLY]_action" {
+            clicks.append(NSDictionary(dictionary: segmentation ?? [:]))
+        }
+    }
+
     func errorRecorded(_ isFatal: Bool) {}
     func resetInstance(_ clearStorage: Bool) {}
+
+    #if os(iOS)
+    var asksForRageClicks = false
+    private(set) var touches: [UITouch.Phase] = []
+
+    func touchesReceived(_ event: UIEvent) -> Bool {
+        touches += (event.allTouches ?? []).map { $0.phase }
+        return asksForRageClicks
+    }
+    #endif
 }
 
-/// The part of Session Replay in the SDK itself: its consent, and what the SDK tells the library.
+/// The part of Session Replay in the SDK itself: its consent, and what the SDK tells the library of the user and of
+/// events.
 final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
 
     override func tearDownWithError() throws {
@@ -221,5 +238,31 @@ final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
 
         Countly.sharedInstance().giveConsent(forFeature: .sessionReplay)
         XCTAssertEqual([], lines.intersection(waitingLogLines()))
+    }
+
+    /**
+     * <pre>
+     * A click event needs the "clicks" consent, also with Session Replay, which hears of the ones that are recorded.
+     *
+     * 1- Start with the consent of Session Replay only, record a click event, and verify it is dropped and not told
+     * 2- Give the "clicks" consent, record it again, and verify it is recorded and told
+     * </pre>
+     */
+    func test_clickEvents_keepTheirConsentAndReachTheLibrary() {
+        let hooks = startWithHooks {
+            $0.requiresConsent = true
+            $0.consents = [.sessionReplay]
+        }
+        let click: [String: Any] = ["type": "click", "x": 10, "y": 20]
+        let recordedClicks = { TestUtils.getCurrentEQ()?.filter { $0.key == "[CLY]_action" }.count }
+
+        Countly.sharedInstance().recordEvent("[CLY]_action", segmentation: click)
+        XCTAssertEqual(0, recordedClicks())
+        XCTAssertEqual([], hooks.clicks)
+
+        Countly.sharedInstance().giveConsent(forFeature: .clicks)
+        Countly.sharedInstance().recordEvent("[CLY]_action", segmentation: click)
+        XCTAssertEqual(1, recordedClicks())
+        XCTAssertEqual([NSDictionary(dictionary: click)], hooks.clicks)
     }
 }

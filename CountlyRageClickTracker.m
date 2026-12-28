@@ -87,7 +87,11 @@ static dispatch_once_t onceToken;
     CLY_LOG_D(@"%s rage clicks will be recorded", __FUNCTION__);
 
     self.isActive = YES;
+    [self startFollowingTouches];
+}
 
+- (void)startFollowingTouches
+{
     static dispatch_once_t swizzleToken;
     dispatch_once(&swizzleToken, ^{
         Method O_method = class_getInstanceMethod(UIApplication.class, @selector(sendEvent:));
@@ -98,8 +102,15 @@ static dispatch_once_t onceToken;
 
 - (void)followEvent:(UIEvent *)event
 {
-    if (!self.isActive || event.type != UIEventTypeTouches)
+    if (event.type != UIEventTypeTouches)
         return;
+
+    BOOL isAskedFor = [CountlySessionReplayHooksCurrent() touchesReceived:event];
+    if (!self.isActive && !isAskedFor)
+    {
+        self.canBeTap = NO;
+        return;
+    }
 
     if (event.allTouches.count != 1)
     {

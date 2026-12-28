@@ -108,7 +108,7 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
     /// The light box a text SwiftUI drew is recorded as.
     let textSkeleton = "rgba(128, 128, 128, 0.22)"
 
-    /// The tap events in the event queue.
+    /// The click events in the event queue.
     func actionEvents() -> [CountlyEvent] {
         return (TestUtils.getCurrentEQ() ?? []).filter { $0.key == "[CLY]_action" }
     }
