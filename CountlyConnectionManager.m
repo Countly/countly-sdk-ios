@@ -100,6 +100,8 @@ const NSUInteger kCountlyRequestCompressionMaxBytes = 1024 * 1024;
 NSString* const kCountlyRequestCompressionMarker = @"content_encoding=gzip";
 // how long a crashing app waits for the immediate crash report before queueing it for the next start
 static const NSTimeInterval kCountlyCrashReportSendTimeout = 5.0;
+// how many passes one call may run beyond the requests that are queued, for what is queued in the meantime
+static const NSUInteger kCountlyExtraQueuePasses = 100;
 
 @implementation CountlyConnectionManager : NSObject
 
@@ -221,7 +223,16 @@ static dispatch_once_t onceToken;
 - (void)proceedOnQueue
 {
     // each pass returns before the next one starts, so the stack does not grow however many passes the queue needs
-    while ([self proceedOnQueueOnce]) {}
+    if (![self proceedOnQueueOnce])
+        return;
+
+    // the limit ends the loop even when something refills the queue every time, what is left waits for the next call
+    NSUInteger passesLeft = CountlyPersistency.sharedInstance.remainingRequestCount + kCountlyExtraQueuePasses;
+    while (passesLeft > 0 && [self proceedOnQueueOnce])
+        passesLeft--;
+
+    if (passesLeft == 0)
+        CLY_LOG_D(@"%s pausing queue processing, reason: the queue is refilled while it is processed, remaining request count: [%lu]", __FUNCTION__, (unsigned long)CountlyPersistency.sharedInstance.remainingRequestCount);
 }
 
 /// Sends the request at the head of the queue, or drops it when it is older than the drop age. Returns YES when another

@@ -802,6 +802,41 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
+     * Processing ends even when a request that is already too old is queued each time the queue runs empty, and what is
+     * queued later is still sent.
+     *
+     * 1- Register a queue flush runnable that queues an old request and registers itself again, 1000 times at most
+     * 2- Process the queue once and verify it ends after 51 old requests, two passes for each of them
+     * 3- Take the runnable away, queue a fresh request, process the queue and verify the request is sent
+     * </pre>
+     */
+    func test_oldRequests_queuedEachTimeTheQueueRunsEmpty_processingEnds() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge()
+        let connectionManager: CountlyConnectionManager = CountlyConnectionManager.sharedInstance()
+        var queued = 0
+        func queueOldRequest() {
+            queued += 1
+            queueProbe("old\(queued)", old: true)
+            if queued < 1000 { connectionManager.addQueueFlushRunnable(queueOldRequest) }
+        }
+        connectionManager.addQueueFlushRunnable(queueOldRequest)
+
+        connectionManager.proceedOnQueue()
+
+        XCTAssertEqual(51, queued)
+        XCTAssertEqual(51, countedLogCode("w330"), "each of them is dropped")
+
+        connectionManager.clearQueueFlushRunnables()
+        queueProbe("fresh", old: false)
+        connectionManager.proceedOnQueue()
+
+        TestUtils.waitUntil("the fresh request to be sent") { received.probes == ["fresh"] }
+        XCTAssertEqual(["fresh"], received.probes)
+    }
+
+    /**
+     * <pre>
      * An app that starts to terminate while old requests are dropped stops after the one it is dropping. The others
      * stay queued for the next start.
      *
