@@ -10,6 +10,54 @@ import XCTest
 @testable import Countly
 
 final class EventRaceReproTests: CountlyBaseTestCase {
+    /// What another thread does while the start still applies its settings is ignored, like every call before the
+    /// start: at each of these moments some of the queue limits, the consent requirement and the app key of the config
+    /// are missing.
+    func test_callsOfAnotherThread_countOnceTheStartHasAppliedItsSettings() {
+        let moments = [
+            "automatic tracking flags seeded", "initializing, appKey", "device ID will be initialized",
+            "custom URL session configuration is set"
+        ]
+        for (moment, requiresConsent) in moments.flatMap({ [($0, false), ($0, true)] }) {
+            let label = "\(moment), consent required: \(requiresConsent)"
+            cleanupState()
+            let logger = CallWhileStarting(at: moment) {
+                Countly.sharedInstance().recordEvent("early")
+                XCTAssertNil(Countly.sharedInstance().ai().recordInteraction(CountlyAIInteraction()), label)
+            }
+            let config = createBaseConfig()
+            config.manualSessionHandling = true
+            config.requiresConsent = requiresConsent
+            config.urlSessionConfiguration = URLSessionConfiguration.ephemeral
+            config.loggerDelegate = logger
+            Countly.sharedInstance().start(with: config)
+            XCTAssertTrue(logger.isDone, label)
+
+            Countly.sharedInstance().giveConsent(forFeature: .events)
+            Countly.sharedInstance().recordEvent("late")
+
+            XCTAssertEqual(["late"], TestUtils.getCurrentEQ()?.map { $0.key }, label)
+            XCTAssertEqual(0, TestUtils.getCurrentRQ()?.filter { $0.contains("&events=") }.count, label)
+        }
+    }
+
+    /// A start on another thread while the first one still applies its settings is refused.
+    func test_aSecondStart_isRefusedWhileTheFirstOneRuns() {
+        let other = createBaseConfig()
+        other.appKey = "other"
+        let logger = CallWhileStarting(at: "initializing, appKey") {
+            Countly.sharedInstance().start(with: other)
+        }
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        config.loggerDelegate = logger
+        Countly.sharedInstance().start(with: config)
+
+        XCTAssertTrue(logger.isDone)
+        XCTAssertEqual(appKey, CountlyConnectionManager.sharedInstance().appKey)
+        XCTAssertTrue(CountlyCommon.sharedInstance().hasFinishedInit)
+    }
+
     func testPreviousEventIDRace() {
         // CountlyBaseTestCase.setUpWithError purges the state, including the previous-event
         // chain, left behind by whichever class ran before this one. Without that the first
