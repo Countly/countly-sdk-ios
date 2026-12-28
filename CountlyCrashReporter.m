@@ -605,41 +605,6 @@ static BOOL CountlySendCrashReport(NSString *report, bool isAutoDetect, NSUInteg
     return YES;
 }
 
-/// The given part of a crash report without the values in it that JSON can not represent, such as a date, as one of them would lose
-/// the whole report. Returns nil when that is the part itself.
-static id CountlyCrashReportPartForJSON(id part)
-{
-    if ([part isKindOfClass:NSDictionary.class])
-    {
-        NSMutableDictionary* entries = [NSMutableDictionary dictionaryWithCapacity:[part count]];
-        // a key can be a number in Swift, but only text in JSON
-        for (id key in part)
-            entries[[key description]] = CountlyCrashReportPartForJSON(part[key]);
-
-        return entries;
-    }
-
-    if ([part isKindOfClass:NSArray.class])
-    {
-        NSMutableArray* elements = [NSMutableArray arrayWithCapacity:[part count]];
-        for (id element in part)
-        {
-            id kept = CountlyCrashReportPartForJSON(element);
-            if (kept)
-                [elements addObject:kept];
-        }
-
-        return elements;
-    }
-
-    if ([part isKindOfClass:NSString.class] || part == NSNull.null || CountlyIsSupportedNumber(part))
-        return part;
-
-    CLY_LOG_W(@"%s dropping a crash report value of an unsupported type, receivedType: [%@]", __FUNCTION__, [part class]);
-    [CountlyHealthTracker.sharedInstance recordLogCode:@"w206" forUsageArea:@"crashes"];
-    return nil;
-}
-
 /// Builds the report of an exception and sends it, or queues it when the app recorded the exception itself. The refusal count is the
 /// one that call found before it asked for its consent.
 void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDetect, NSUInteger refusalCount)
@@ -722,7 +687,7 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         crashData.stackTrace = [CountlyCrashReporter.sharedInstance limitedStackTrace:crashData.stackTrace wasCut:&isCut];
         crashData.crashDescription = [CountlyCrashReporter.sharedInstance limitedMessage:crashData.crashDescription wasCut:&isCut];
 
-        NSMutableDictionary* crashReport = CountlyCrashReportPartForJSON(crashData.crashMetrics);
+        NSMutableDictionary* crashReport = [crashData.crashMetrics mutableCopy];
         crashReport[kCountlyCRKeyError] = crashData.stackTrace;
         // from the whole stack trace, which still names the app's own image when its lines are cut or the crash filter rewrote them
         crashReport[kCountlyCRKeyBinaryImages] = [CountlyCrashReporter.sharedInstance binaryImagesForStackTrace:stackTrace];
@@ -739,7 +704,8 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         }
         
         if (crashData.crashSegmentation) {
-            NSDictionary* truncatedCrashSegmentation = [CountlyCrashReportPartForJSON(crashData.crashSegmentation) cly_truncated:@"Crash segmentation"];
+            // made fit for JSON first, as a key the crash filter added can be a number, which can not be truncated
+            NSDictionary* truncatedCrashSegmentation = [CountlyJSONRepresentable(crashData.crashSegmentation) cly_truncated:@"Crash segmentation"];
             NSDictionary* limitedCrashSegmentation = [truncatedCrashSegmentation cly_limited:@"Crash segmentation"];
             crashReport[kCountlyCRKeyCustom] = limitedCrashSegmentation;
         }

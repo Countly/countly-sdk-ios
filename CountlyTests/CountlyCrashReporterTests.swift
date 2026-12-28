@@ -815,9 +815,9 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
      * A value that JSON can not represent is left out of a crash report instead of losing the report.
      *
      * 1- Start with a date in the global crash segmentation, and a crash filter that adds one to the segmentation and
-     *    to the crash metrics
+     *    to the crash metrics, and a value with a number as its key to the segmentation
      * 2- Record an exception with a date in its user info, and one in a list and in an object there
-     * 3- Verify the crash is queued with every other value and without the dates
+     * 3- Verify the crash is queued with every other value, the number as text, and without the dates
      * </pre>
      */
     func test_crashReport_valuesOfUnsupportedTypes_areLeftOut() throws {
@@ -827,6 +827,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
             config.crashes().crashFilterCallback = { crash in
                 crash?.crashSegmentation["filter"] = "kept"
                 crash?.crashSegmentation["filter_date"] = Date()
+                crash?.crashSegmentation[NSNumber(value: 500)] = "kept"
                 crash?.crashMetrics["filter_metric"] = "kept"
                 crash?.crashMetrics["filter_metric_date"] = Date()
                 return false
@@ -841,7 +842,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
 
         let crash = try queuedCrash(named: "unsupported_values")
         let expected: NSDictionary = [
-            "global": "kept", "filter": "kept", "info": 5, "list": [1, "kept"], "object": ["kept": true]
+            "global": "kept", "filter": "kept", "500": "kept", "info": 5, "list": [1, "kept"], "object": ["kept": true]
         ]
         XCTAssertEqual(expected, crash["_custom"] as? NSDictionary)
         XCTAssertEqual("kept", crash["filter_metric"] as? String)
