@@ -189,22 +189,6 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
         XCTAssertEqual((replay.value(forKey: "buffer") as? [Any])?.count, 1, "keeps what it reads from now on")
     }
 
-    func test_consent_withdrawnDeletesTheChunksWaitingToBeSent() throws {
-        startRecording(["networking": false], requiresConsent: true)
-        let replay = CountlySessionReplayInternal.sharedInstance()
-        let uploader = try XCTUnwrap(replay.value(forKey: "uploader") as? CountlySessionReplayUploader)
-        let directory = try uploaderDirectory()
-        addChunk(uploader, sequence: 0)
-        XCTAssertTrue(TestUtils.waitUntil("the chunk is on disk") { chunkFiles(directory).count == 1 })
-
-        Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.sessionReplay)
-        XCTAssertTrue(TestUtils.waitUntil("the chunk is deleted") { chunkFiles(directory).isEmpty })
-
-        addChunk(uploader, sequence: 1)
-        let kept = TestUtils.waitUntil("a later chunk is kept") { chunkFiles(directory).count == 1 }
-        XCTAssertTrue(kept, "the uploader still takes chunks")
-    }
-
     func test_sendRecording_offTheMainThreadReturnsTheIDItRecordsUnder() throws {
         startRecording(["networking": false])
         var recordingID: String?

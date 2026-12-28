@@ -62,7 +62,13 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
         dispatch_async(_queue, ^
         {
             [self restoreJobs];
-            [self sendNext];
+            [self forgetOldJobs];
+            if (!self->_jobs.count)
+                return;
+
+            // not at once, so that the settings of this run can still drop a chunk that shows more than they allow
+            self->_isSending = YES;
+            [self retryAfter:kCountlySRRetryNotReady];
         });
     }
 
@@ -185,14 +191,6 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
 {
     NSString* appKey = [self ownerOfJob:job][@"app_key"];
     return ![appKey isKindOfClass:NSString.class] || !appKey.length || [appKey isEqualToString:CountlyConnectionManager.sharedInstance.appKey];
-}
-
-- (void)removeWaitingChunks
-{
-    dispatch_async(_queue, ^
-    {
-        [self forgetEveryJob];
-    });
 }
 
 - (void)stopRemovingChunks:(BOOL)removeChunks
@@ -416,9 +414,9 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     });
 }
 
-/// Sends the first chunk that can go, unless one is being sent. In the offline (temporary ID) mode nothing is sent.
-/// Without the session replay consent nothing is sent either, also not the chunks an earlier run left: they are tried
-/// again later, after the request that tells the server the consent. Upload queue only.
+/// Sends the first chunk that can go, unless one is being sent. While networking is off and in the offline (temporary ID)
+/// mode the chunks are tried again later. Each was recorded with the consent, so it is sent also when that is removed
+/// meanwhile. Upload queue only.
 - (void)sendNext
 {
     if (_isStopped || _isSending)
@@ -440,7 +438,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     CountlyConnectionManager* connection = CountlyConnectionManager.sharedInstance;
     NSString* deviceID = job[kCountlySRJobDeviceID] ?: CountlyDeviceInfo.sharedInstance.deviceID;
     if (!connection.host.length || !connection.appKey.length || !deviceID.length || !CountlyServerConfig.sharedInstance.networkingEnabled ||
-        CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary || !CountlyConsentManager.sharedInstance.consentForSessionReplay)
+        CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
     {
         [self retryAfter:kCountlySRRetryNotReady];
         return;

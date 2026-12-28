@@ -577,20 +577,14 @@ static NSString* CountlySRToday(void)
 {
     CountlyRunOnMainThread(^
     {
-        if (given)
+        if (!given)
         {
-            [self applyCaptureState];
-            return;
+            // nothing more is recorded, and what was recorded with the consent is still sent
+            [self closeOpenRecordings];
+            [self stopCapture];
         }
 
-        // nothing recorded before the consent was withdrawn is sent: neither what is kept in memory nor the chunks
-        // waiting to be sent, also the ones still being packed, which reach the uploader first
-        [self stopCapture];
-        CountlySessionReplayUploader* uploader = self->_uploader;
-        dispatch_async(self->_packQueue, ^
-        {
-            [uploader removeWaitingChunks];
-        });
+        [self applyCaptureState];
     });
 }
 
@@ -598,7 +592,7 @@ static NSString* CountlySRToday(void)
 {
     CountlyRunOnMainThread(^
     {
-        // through the pack queue, as the removal of the waiting chunks goes, so the two keep their order
+        // through the pack queue, as the chunks go, so that they keep their order
         CountlySessionReplayUploader* uploader = self->_uploader;
         dispatch_async(self->_packQueue, ^
         {
@@ -946,6 +940,7 @@ static NSString* CountlySRToday(void)
     if (!isAllowed)
     {
         [self stopCapture];
+        [self followPrivacy];
         return;
     }
 

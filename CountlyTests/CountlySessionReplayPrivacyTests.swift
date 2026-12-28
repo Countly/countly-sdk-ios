@@ -11,20 +11,27 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
-/// What Session Replay keeps from the server: the chunks of an earlier run while this run has no consent, the text a
-/// tapped view holds hidden, and the stream while nothing is recorded.
+/// What Session Replay keeps from the server: a chunk of an earlier run that shows more than this run allows, the text
+/// a tapped view holds hidden, and the stream while nothing is recorded.
 final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
 
-    func test_consent_chunksOfAnEarlierRunWaitForTheConsentOfThisRun() throws {
-        try TestPlatform.skipUnlessHTTPInterceptable()
+    /// Leaves a chunk that hides nothing on disk, as an earlier run of the app that could not reach the server.
+    private func leaveAChunkOfAnEarlierRun() throws -> URL {
         startRecording([:])
         let replay = CountlySessionReplayInternal.sharedInstance()
         let uploader = try XCTUnwrap(replay.value(forKey: "uploader") as? CountlySessionReplayUploader)
         let directory = try uploaderDirectory()
-        addChunk(uploader, sequence: 0)
+        uploader.addChunk(Data([1]), deviceID: "device", recordingID: "r1", stream: "s1", sequence: 0, isFinal: true,
+                          chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"],
+                          owner: ["app_key": TestUtils.commonAppKey, "privacy": ["hides": 0]])
         XCTAssertTrue(TestUtils.waitUntil("the chunk is on disk") { chunkFiles(directory).count == 1 })
         Countly.sharedInstance().halt(false)
+        return directory
+    }
 
+    func test_chunkOfAnEarlierRun_isSentWithoutTheConsentOfThisRun_butNotAtOnce() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let directory = try leaveAChunkOfAnEarlierRun()
         var uploads = 0
         let lock = NSLock()
         let sent = { () -> Int in
@@ -40,14 +47,24 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
             lock.unlock()
         }
         TestUtils.waitUntil("a chunk upload", timeout: 2) { sent() > 0 }
-        XCTAssertEqual(sent(), 0, "without the consent of this run the chunk waits")
-        XCTAssertEqual(chunkFiles(directory).count, 1)
+        XCTAssertEqual(sent(), 0, "the settings of this run can still drop it")
 
-        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.sessionReplay)
-        let sentWithConsent = TestUtils.waitUntil("the chunk is sent once the consent is given", timeout: 15) {
+        let isSent = TestUtils.waitUntil("the chunk is sent", timeout: 15) {
             sent() == 1 && chunkFiles(directory).isEmpty
         }
-        XCTAssertTrue(sentWithConsent)
+        XCTAssertTrue(isSent, "it was recorded with the consent")
+    }
+
+    func test_waitingChunkThatHidesLess_isDroppedWithoutTheConsentToo() throws {
+        let directory = try leaveAChunkOfAnEarlierRun()
+        let masked = CountlySessionReplayConfig()
+        masked.enableTextMasking()
+        CountlySessionReplay.sharedInstance().enable(with: masked)
+        let config = TestUtils.createBaseConfig()
+        config.requiresConsent = true
+        Countly.sharedInstance().start(with: config)
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForSessionReplay)
+        XCTAssertTrue(TestUtils.waitUntil("the chunk is dropped") { chunkFiles(directory).isEmpty })
     }
 
     func test_screenName_isNeverATitleWhileEveryTextIsMasked() throws {

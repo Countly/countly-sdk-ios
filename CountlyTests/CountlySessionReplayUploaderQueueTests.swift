@@ -93,7 +93,6 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         XCTAssertEqual(chunkFiles(directory).count, 1, "it waits")
 
         Countly.sharedInstance().changeDeviceIDWithoutMerge("user_after_offline")
-        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.sessionReplay)
         XCTAssertTrue(TestUtils.waitUntil("the chunk is sent when the mode ends", timeout: 15) {
             chunkFiles(directory).isEmpty
         })

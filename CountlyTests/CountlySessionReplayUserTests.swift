@@ -11,7 +11,7 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
-/// Whose recording it is when the device ID changes while the screen is recorded.
+/// What becomes of an open recording when the device ID changes or the consent is removed, and as whose it is sent.
 final class CountlySessionReplayUserTests: CountlySessionReplayTestCase {
 
     private var replay: CountlySessionReplayInternal { CountlySessionReplayInternal.sharedInstance() }
@@ -22,8 +22,8 @@ final class CountlySessionReplayUserTests: CountlySessionReplayTestCase {
     }
 
     /// Starts to record and makes a recording that goes on for a minute. Networking is off, so its chunks wait on disk.
-    private func startWithAnOpenRecording() throws -> String {
-        startRecording(["networking": false, "rec_a": 60])
+    private func startWithAnOpenRecording(requiresConsent: Bool = false) throws -> String {
+        startRecording(["networking": false, "rec_a": 60], requiresConsent: requiresConsent)
         replay.seal()
         let recording = try XCTUnwrap(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
         XCTAssertEqual(count("triggeredRecordings"), 1)
@@ -52,6 +52,32 @@ final class CountlySessionReplayUserTests: CountlySessionReplayTestCase {
         XCTAssertGreaterThanOrEqual(chunks.count, 2)
         XCTAssertEqual(Set(chunks.compactMap { $0["device_id"] as? String }), [TestUtils.commonDeviceId])
         XCTAssertEqual(waitingJobs(try uploaderDirectory()).count, chunks.count, "nothing else is sent")
+    }
+
+    func test_anotherUser_isRecordedAfterTheirOwnConsentWhenItIsRequired() throws {
+        let recording = try startWithAnOpenRecording(requiresConsent: true)
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the consent was of the user before")
+        let chunks = try chunksOfClosed(recording)
+        XCTAssertEqual(Set(chunks.compactMap { $0["device_id"] as? String }), [TestUtils.commonDeviceId])
+
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.sessionReplay)
+        XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
+    }
+
+    func test_removedConsent_endsTheOpenRecordingAndStillSendsIt() throws {
+        let recording = try startWithAnOpenRecording(requiresConsent: true)
+
+        Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.sessionReplay)
+        XCTAssertEqual(count("triggeredRecordings"), 0, "the recording is closed")
+        XCTAssertEqual(count("buffer"), 0, "nothing else is kept")
+        XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "nothing more is recorded")
+        XCTAssertNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
+
+        let chunks = try chunksOfClosed(recording)
+        XCTAssertGreaterThanOrEqual(chunks.count, 2)
+        XCTAssertEqual(Set(chunks.compactMap { $0["device_id"] as? String }), [TestUtils.commonDeviceId])
     }
 
     func test_offlineMode_endsTheOpenRecording_andTheUserAfterItIsRecorded() throws {
