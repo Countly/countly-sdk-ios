@@ -25,6 +25,7 @@ NSString* const kCountlyStoredNSUUIDKey = @"kCountlyStoredNSUUIDKey";
 NSString* const kCountlyWatchParentDeviceIDKey = @"kCountlyWatchParentDeviceIDKey";
 NSString* const kCountlyStarRatingStatusKey = @"kCountlyStarRatingStatusKey";
 NSString* const kCountlyNotificationPermissionKey = @"kCountlyNotificationPermissionKey";
+NSString* const kCountlyPushTokenDeviceIDKey = @"kCountlyPushTokenDeviceIDKey";
 NSString* const kCountlyIsCustomDeviceIDKey = @"kCountlyIsCustomDeviceIDKey";
 NSString* const kCountlyRemoteConfigKey = @"kCountlyRemoteConfigKey";
 NSString* const kCountlyServerConfigPersistencyKey = @"kCountlyServerConfigPersistencyKey";
@@ -308,6 +309,8 @@ static dispatch_once_t onceToken;
 
         self.isQueueBeingModified = NO;
     }
+
+    [self movePushTokenFromDeviceID:CLYTemporaryDeviceID toDeviceID:deviceID];
 }
 
 - (void)replaceAllAppKeysInQueueWithCurrentAppKey
@@ -817,6 +820,23 @@ static dispatch_once_t onceToken;
 {
     [NSUserDefaults.standardUserDefaults setBool:allowed forKey:kCountlyNotificationPermissionKey];
     [NSUserDefaults.standardUserDefaults synchronize];
+}
+
+- (NSString *)retrievePushTokenDeviceID
+{
+    return [NSUserDefaults.standardUserDefaults objectForKey:kCountlyPushTokenDeviceIDKey];
+}
+
+- (void)storePushTokenDeviceID:(NSString *)deviceID
+{
+    [NSUserDefaults.standardUserDefaults setObject:deviceID forKey:kCountlyPushTokenDeviceIDKey];
+    [NSUserDefaults.standardUserDefaults synchronize];
+}
+
+- (void)movePushTokenFromDeviceID:(NSString *)deviceID toDeviceID:(NSString *)newDeviceID
+{
+    if ([[self retrievePushTokenDeviceID] isEqualToString:deviceID])
+        [self storePushTokenDeviceID:newDeviceID];
 }
 
 - (BOOL)retrieveIsCustomDeviceID

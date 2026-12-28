@@ -25,6 +25,9 @@ extern NSString* const kCountlyReservedEventPushAction;
 - (void)recordActionForNotification:(NSDictionary *)userInfo clickedButtonIndex:(NSInteger)buttonIndex;
 - (void)sendToken;
 - (void)clearToken;
+/// Takes the push token from the user whose device ID is in use, if the server has it for them. Called before a device ID change
+/// without merge, as the notifications for this user would still reach the device otherwise.
+- (void)clearTokenOfLeavingUser;
 #endif
 #endif
 @end

@@ -30,8 +30,8 @@ struct ReceivedRequest {
         if parameters["ct"] != nil { return "connection test" }
         let kinds = [
             "hc", "sdk_logs", "ct_results", "begin_session", "end_session", "session_duration", "old_device_id",
-            "events", "user_details", "consent", "crash", "apm", "campaign_id", "aid", "dr", "location", "city",
-            "metrics"
+            "token_session", "events", "user_details", "consent", "crash", "apm", "campaign_id", "aid", "dr",
+            "location", "city", "metrics"
         ]
         return kinds.first { parameters[$0] != nil } ?? "unknown"
     }

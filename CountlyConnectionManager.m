@@ -871,7 +871,8 @@ static dispatch_once_t onceToken;
                              kCountlyQSKeyPushTokeniOS, token,
                              kCountlyQSKeyPushTestMode, (long)testMode];
 
-    [CountlyPersistency.sharedInstance addToQueue:queryString];
+    if ([CountlyPersistency.sharedInstance addToQueue:queryString])
+        [CountlyPersistency.sharedInstance storePushTokenDeviceID:token.length ? CountlyDeviceInfo.sharedInstance.deviceID : nil];
 
     [self proceedOnQueue];
 #endif
@@ -1053,6 +1054,10 @@ static dispatch_once_t onceToken;
                              kCountlyQSKeyDeviceIDOld, oldDeviceID.cly_URLEscaped];
 
     [CountlyPersistency.sharedInstance addToQueue:queryString];
+
+    // the server moves the push token with the user. A merge that waits for the decision about the consent can still be deleted
+    if (!CountlyConsentManager.sharedInstance.isUndecided)
+        [CountlyPersistency.sharedInstance movePushTokenFromDeviceID:oldDeviceID toDeviceID:CountlyDeviceInfo.sharedInstance.deviceID];
 
     [self proceedOnQueue];
 }

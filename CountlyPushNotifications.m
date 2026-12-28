@@ -195,9 +195,16 @@ CLYPushTestMode const CLYPushTestModeTestFlightOrAdHoc = @"CLYPushTestModeTestFl
     }
 
     BOOL hasNotificationPermissionBefore = [CountlyPersistency.sharedInstance retrieveNotificationPermission];
+    NSUInteger deviceIDChangeCount = CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount;
 
     [UNUserNotificationCenter.currentNotificationCenter getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings* settings)
     {
+        if (deviceIDChangeCount != CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount)
+        {
+            CLY_LOG_D(@"%s another user came before the system told the permission state, this token was meant for the previous one", __FUNCTION__);
+            return;
+        }
+
         BOOL hasProvisionalPermission = NO;
         if (@available(iOS 12.0, *))
         {
@@ -228,6 +235,19 @@ CLYPushTestMode const CLYPushTestModeTestFlightOrAdHoc = @"CLYPushTestModeTestFl
     CLY_LOG_D(@"%s clearing the push token on the server by sending an empty token", __FUNCTION__);
 
     [CountlyConnectionManager.sharedInstance sendPushToken:@""];
+}
+
+- (void)clearTokenOfLeavingUser
+{
+    BOOL hasToken = [[CountlyPersistency.sharedInstance retrievePushTokenDeviceID] isEqualToString:CountlyDeviceInfo.sharedInstance.deviceID];
+
+    if (!hasToken || CountlyConsentManager.sharedInstance.isUndecided)
+    {
+        CLY_LOG_D(@"%s there is no push token to clear for the leaving user, hasToken: [%@]", __FUNCTION__, hasToken ? @"YES" : @"NO");
+        return;
+    }
+
+    [self clearToken];
 }
 
 - (void)openURL:(NSString *)URLString
