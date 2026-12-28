@@ -11,6 +11,23 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
+extension CountlySessionReplayRecorder {
+
+    /// The node of a view in the last read scene, or of its nearest ancestor that is in it. 0 when none is.
+    func nodeID(for view: UIView?) -> Int {
+        let ids = value(forKey: "ids") as? NSMapTable<AnyObject, NSNumber>
+        let scene = value(forKey: "lastScene") as? NSDictionary
+        var current = view
+        while let candidate = current {
+            if let nodeID = ids?.object(forKey: candidate), scene?[nodeID] != nil {
+                return nodeID.intValue
+            }
+            current = candidate.superview
+        }
+        return 0
+    }
+}
+
 /// What the Session Replay tests share: the nodes of a frame the recorder read, and the SDK started with Session
 /// Replay on.
 class CountlySessionReplayTestCase: CountlyBaseTestCase {

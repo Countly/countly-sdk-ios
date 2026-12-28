@@ -151,8 +151,6 @@ final class CountlySessionReplaySwiftUITests: CountlySessionReplayTestCase {
         XCTAssertEqual(node(frame, id: recorder.nodeID(for: overlapping))?[8] as? String, "****** *****")
         let openNode = node(frame, id: recorder.nodeID(for: open))
         XCTAssertEqual(openNode?[8] as? String, "Open label", "a marker does not mask the whole window")
-        XCTAssertTrue(recorder.isViewUnderMarker(overlapping))
-        XCTAssertFalse(recorder.isViewUnderMarker(open))
     }
 
     func test_marker_doesNothingWhileItIsNotActive() throws {

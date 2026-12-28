@@ -67,12 +67,6 @@ typedef NS_ENUM(NSInteger, CLYSRHides)
 /// The frames of one chunk as its data: the styles they use, once, and the frames pointing into them.
 - (NSDictionary *)packChunk:(NSArray<NSArray *> *)frames;
 
-/// Whether a view lies, in the last read frame, where a marker masks or blocks the screen. Main thread only.
-- (BOOL)isViewUnderMarker:(nullable UIView *)view;
-
-/// The node of the view in the last read scene, or of its nearest ancestor that is in it. 0 when none is.
-- (NSInteger)nodeIDForView:(nullable UIView *)view;
-
 /// Whether views of the app's windows still wait for their layout, so that the screen is not what a user gets to see
 /// yet. Main thread only.
 + (BOOL)isScreenWaitingForLayout;
@@ -99,16 +93,11 @@ typedef NS_ENUM(NSInteger, CLYSRHides)
 /// Marks a view so that its text, and the text of the views inside it, is shown where every text is masked, or removes
 /// the mark.
 + (void)setView:(UIView *)view shown:(BOOL)shown;
-/// Whether a view or one of its superviews is marked to have its text shown where every text is masked.
-+ (BOOL)isViewShown:(nullable UIView *)view;
 /// Whether the text of a view is hidden in recordings: it or one of its superviews is masked or blocked.
 + (BOOL)isViewMasked:(nullable UIView *)view;
 /// Whether a touch may not be recorded, since where it is can tell what recordings hide: it is on the keyboard, or where
 /// the window shows something masked or blocked. The point is in the window's coordinates. Main thread only.
 + (BOOL)hidesTouchAt:(CGPoint)point onView:(nullable UIView *)view inWindow:(UIWindow *)window;
-/// Whether a view holds text that recordings never show: it or a view inside it is masked, blocked or a field the user
-/// types in.
-+ (BOOL)holdsHiddenText:(nullable UIView *)view;
 
 @end
 

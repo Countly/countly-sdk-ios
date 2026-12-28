@@ -430,17 +430,6 @@ static NSString* CountlySRShadow(CALayer *layer)
     objc_setAssociatedObject(view, &kCountlySRShownKey, shown ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-+ (BOOL)isViewShown:(UIView *)view
-{
-    for (UIView* current = view; current; current = current.superview)
-    {
-        if (objc_getAssociatedObject(current, &kCountlySRShownKey))
-            return YES;
-    }
-
-    return NO;
-}
-
 + (BOOL)isViewMasked:(UIView *)view
 {
     for (UIView* current = view; current; current = current.superview)
@@ -500,28 +489,6 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
 {
     NSString* className = NSStringFromClass(window.class);
     return [className hasPrefix:@"UIRemoteKeyboard"] || [className hasPrefix:@"UITextEffects"];
-}
-
-+ (BOOL)holdsHiddenText:(UIView *)view
-{
-    NSMutableArray<UIView *>* pending = view ? [NSMutableArray arrayWithObject:view] : NSMutableArray.new;
-    NSUInteger visited = 0;
-    while (pending.count)
-    {
-        // a view holding too many to look through is taken to hold hidden text
-        if (++visited > kCountlySRMaxNodes)
-            return YES;
-
-        UIView* current = pending.lastObject;
-        [pending removeLastObject];
-        if (objc_getAssociatedObject(current, &kCountlySRMaskedKey) || objc_getAssociatedObject(current, &kCountlySRBlockedKey) ||
-            [current isKindOfClass:UITextField.class] || [current isKindOfClass:UITextView.class])
-            return YES;
-
-        [pending addObjectsFromArray:current.subviews];
-    }
-
-    return NO;
 }
 
 /// The windows of the scenes the user can see.
@@ -1200,18 +1167,6 @@ typedef NS_ENUM(NSInteger, CLYSRPlace)
     NSDictionary* data = @{@"styles": styles, @"frames": packedFrames, @"captureMs": @(lround(self.captureMs))};
     self.captureMs = 0;
     return data;
-}
-
-- (NSInteger)nodeIDForView:(UIView *)view
-{
-    for (UIView* current = view; current; current = current.superview)
-    {
-        NSNumber* nodeID = [_ids objectForKey:current];
-        if (nodeID != nil && _lastScene[nodeID])
-            return nodeID.integerValue;
-    }
-
-    return 0;
 }
 
 /// The node ID of a view or a stand-in object, given once and kept for as long as the object lives.
@@ -2254,16 +2209,6 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
 {
     for (NSUInteger index = first; index < scene.count; index++)
         [_hiddenNodes addObject:scene[index][kCountlySRNodeID]];
-}
-
-- (BOOL)isViewUnderMarker:(UIView *)view
-{
-    UIWindow* window = view.window;
-    if (!window || (!_maskRects.count && !_blockRects.count))
-        return NO;
-
-    CGRect inWindow = [view convertRect:view.bounds toView:nil];
-    return [self markerEffectOnRect:CGRectOffset(inWindow, window.frame.origin.x, window.frame.origin.y)] != CLYSRMarkerEffectNone;
 }
 
 /// The box a layer's mask leaves visible, in the layer's own coordinates, and how round its corners are. Null when it
