@@ -358,7 +358,7 @@ class CountlyServerConfigTests: CountlyBaseTestCase {
             "views": 0,
             "metrics": 0,
             "clicks": 0,
-            "session_replay": 0
+            "session-replay": 0
         ]
         TestUtils.validateRequest(["location": ""], 0)
         TestUtils.validateRequest(["consent": consents], 1)

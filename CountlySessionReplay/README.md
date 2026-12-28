@@ -12,7 +12,7 @@ same without it.
 - iOS 15 or newer. The library builds for the other platforms of the SDK and does nothing there.
 - The Countly iOS SDK of the same release, which comes in as a dependency.
 - A Countly server whose SDK behavior settings turn recording on. Until then nothing is recorded.
-- The `CLYConsentSessionReplay` consent. Recording starts only after it is given, also when consents are not required.
+- The `CLYConsentSessionReplay` consent, when the app requires consent.
 - The `CLYConsentClicks` consent too, for the taps a Behaviour study records. Like the other consents, it is given
   when consents are not required.
 
@@ -39,7 +39,7 @@ With CocoaPods the classes are part of the `Countly` module, so Swift code impor
 
 ## Usage
 
-Turn it on once, before or after the SDK starts, and ask for its consent with the others:
+Turn it on once, before or after the SDK starts. When the app requires consent, ask for its consent with the others:
 
 ```swift
 import Countly

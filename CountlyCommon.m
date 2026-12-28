@@ -332,6 +332,7 @@ static NSDictionary<NSString *, NSString *>* CountlySDKLogsConsentByOwner(void)
         NSString* content = NSStringFromSelector(@selector(consentForContent));
         NSString* metrics = NSStringFromSelector(@selector(consentForMetrics));
         NSString* clicks = NSStringFromSelector(@selector(consentForClicks));
+        NSString* sessionReplay = NSStringFromSelector(@selector(consentForSessionReplay));
 
         consentByOwner = @{
             @"CountlyViewTracking": views,
@@ -354,6 +355,9 @@ static NSDictionary<NSString *, NSString *>* CountlySDKLogsConsentByOwner(void)
             @"CountlyContentBuilder": content,
             @"CountlyContentBuilderInternal": content,
             @"CountlyRageClickTracker": clicks,
+            @"CountlySessionReplay": sessionReplay,
+            @"CountlySessionReplayInternal": sessionReplay,
+            @"CountlySessionReplayUploader": sessionReplay,
 
             @"Countly recordEvent": events,
             @"Countly recordReservedEvent": events,

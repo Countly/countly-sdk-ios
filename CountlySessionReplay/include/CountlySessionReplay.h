@@ -27,8 +27,7 @@ NS_ASSUME_NONNULL_BEGIN
  * pictures of the screen, together with touches, and sends a recording when the server asks for one: for a Behaviour
  * study, or when a trigger set in the SDK behavior settings fires. Typed text is never recorded.
  * Call it once, before or after the SDK starts. It records once the SDK behavior settings of the server turn it on.
- * Recording starts only after consent for @c CLYConsentSessionReplay is given, also when consents are not required.
- * This is a one-way switch.
+ * When consent is required, recording needs the consent for @c CLYConsentSessionReplay. This is a one-way switch.
  * @param config The recording options, or nil for the defaults
  */
 - (void)enableWithConfig:(nullable CountlySessionReplayConfig *)config;

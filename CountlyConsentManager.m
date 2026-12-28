@@ -21,7 +21,7 @@ CLYConsent const CLYConsentRemoteConfig         = @"remote-config";
 CLYConsent const CLYConsentContent              = @"content";
 CLYConsent const CLYConsentMetrics              = @"metrics";
 CLYConsent const CLYConsentClicks               = @"clicks";
-CLYConsent const CLYConsentSessionReplay        = @"session_replay";
+CLYConsent const CLYConsentSessionReplay        = @"session-replay";
 
 
 /// What the current user decided about the consent for all features, by the configuration or by a call.
@@ -548,13 +548,14 @@ static dispatch_once_t onceToken;
 }
 
 
-/// Starts or stops the features that need answers of the server, which wait until the user decides.
+/// Starts or stops the features that wait until the user decides: those that need answers of the server, and session replay.
 - (void)setConsentForWaitingFeatures:(BOOL)consent
 {
     self.consentForPushNotifications = consent;
     self.consentForFeedback = consent;
     self.consentForRemoteConfig = consent;
     self.consentForContent = consent;
+    self.consentForSessionReplay = consent;
 }
 
 
@@ -682,6 +683,7 @@ static dispatch_once_t onceToken;
     _consentForSessions = _consentForEvents = _consentForUserDetails = _consentForCrashReporting = NO;
     _consentForPushNotifications = _consentForLocation = _consentForViewTracking = _consentForAttribution = NO;
     _consentForPerformanceMonitoring = _consentForFeedback = _consentForRemoteConfig = _consentForContent = _consentForMetrics = _consentForClicks = NO;
+    _consentForSessionReplay = NO;
     self.decision = CLYConsentDecisionNone;
     self.refusalCount++;
     [CountlyCrashReporter.sharedInstance removeCrashHandlers];

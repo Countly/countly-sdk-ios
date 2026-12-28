@@ -146,7 +146,8 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
         return try XCTUnwrap(uploader.value(forKey: "directory") as? URL)
     }
 
-    /// Starts the SDK as an app does, with every request answered by a stub that reports it to the given handler.
+    /// Starts the SDK as an app does, with consent required, the given ones given and every request answered by a stub
+    /// that reports it to the given handler.
     func startWithStubbedServer(consents: [CLYConsent], salt: String? = nil,
                                 onRequest: @escaping (URLRequest) -> Void) {
         MockURLProtocol.requestHandler = { request in
@@ -156,7 +157,7 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
             return (Data("{\"result\":\"Success\"}".utf8), response, nil)
         }
         let config = TestUtils.createBaseConfig()
-        config.requiresConsent = false
+        config.requiresConsent = true
         config.consents = consents
         if let salt = salt {
             config.secretSalt = salt

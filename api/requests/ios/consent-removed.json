@@ -15,7 +15,7 @@
         "metrics" : false,
         "push" : false,
         "remote-config" : false,
-        "session_replay" : false,
+        "session-replay" : false,
         "sessions" : false,
         "users" : false,
         "views" : false
@@ -65,7 +65,7 @@
         "metrics" : false,
         "push" : false,
         "remote-config" : false,
-        "session_replay" : false,
+        "session-replay" : false,
         "sessions" : true,
         "users" : false,
         "views" : false
@@ -98,7 +98,7 @@
         "metrics" : false,
         "push" : false,
         "remote-config" : false,
-        "session_replay" : false,
+        "session-replay" : false,
         "sessions" : true,
         "users" : true,
         "views" : true
@@ -195,7 +195,7 @@
         "metrics" : false,
         "push" : false,
         "remote-config" : false,
-        "session_replay" : false,
+        "session-replay" : false,
         "sessions" : true,
         "users" : false,
         "views" : true
@@ -261,7 +261,7 @@
         "metrics" : false,
         "push" : false,
         "remote-config" : false,
-        "session_replay" : false,
+        "session-replay" : false,
         "sessions" : true,
         "users" : false,
         "views" : false
@@ -294,7 +294,7 @@
         "metrics" : false,
         "push" : false,
         "remote-config" : false,
-        "session_replay" : false,
+        "session-replay" : false,
         "sessions" : true,
         "users" : true,
         "views" : true
@@ -419,7 +419,7 @@
         "metrics" : false,
         "push" : false,
         "remote-config" : false,
-        "session_replay" : false,
+        "session-replay" : false,
         "sessions" : false,
         "users" : true,
         "views" : true
@@ -452,7 +452,7 @@
         "metrics" : false,
         "push" : false,
         "remote-config" : false,
-        "session_replay" : false,
+        "session-replay" : false,
         "sessions" : true,
         "users" : true,
         "views" : true

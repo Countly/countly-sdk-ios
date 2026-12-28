@@ -13,10 +13,14 @@ import XCTest
 /// What the SDK tells a Session Replay library that the app turned on, without the library itself.
 private final class RecordingHooks: NSObject, CountlySessionReplayHooks {
     private(set) var changes: [String] = []
+    private(set) var consents: [Bool] = []
 
     func sdkDidStart() {}
     func ensureCapture() {}
-    func consentChanged(_ given: Bool) {}
+
+    func consentChanged(_ given: Bool) {
+        consents.append(given)
+    }
 
     func deviceIDMerged(_ oldDeviceID: String, into newDeviceID: String) {
         changes.append("\(oldDeviceID) merged into \(newDeviceID)")
@@ -31,7 +35,7 @@ private final class RecordingHooks: NSObject, CountlySessionReplayHooks {
     func resetInstance(_ clearStorage: Bool) {}
 }
 
-/// The part of Session Replay in the SDK itself: what it tells the library.
+/// The part of Session Replay in the SDK itself: its consent, and what the SDK tells the library.
 final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
 
     override func tearDownWithError() throws {
@@ -40,7 +44,25 @@ final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
         try super.tearDownWithError()
     }
 
+    private var hasConsent: Bool { CountlyConsentManager.sharedInstance().consentForSessionReplay }
+
+    /// The consent states sent to the server, oldest first.
+    private func sentConsents() -> [[String: Int]] {
+        (TestUtils.getCurrentRQ() ?? []).compactMap { TestUtils.parseQueryString($0)["consent"] as? [String: Int] }
+    }
+
+    /// The gathered log lines that wait for the consent of their feature.
+    private func waitingLogLines() -> [String] {
+        let common: CountlyCommon = CountlyCommon.sharedInstance()
+        let lock = common.value(forKey: "sdkLogsLock") as AnyObject
+        objc_sync_enter(lock)
+        defer { objc_sync_exit(lock) }
+        let lines = common.value(forKey: "sdkLogsAwaitingConsent") as? [[String: Any]] ?? []
+        return lines.compactMap { $0["m"] as? String }
+    }
+
     /// Starts the SDK of an app that turned the library on.
+    @discardableResult
     private func startWithHooks(_ configure: (CountlyConfig) -> Void = { _ in }) -> RecordingHooks {
         let hooks = RecordingHooks()
         CountlySessionReplayHooksRegister(hooks)
@@ -75,5 +97,129 @@ final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
 
         Countly.sharedInstance().changeDeviceIDWithoutMerge("user_after_offline")
         XCTAssertEqual(["another user", "another user", "another user"], Array(hooks.changes.dropFirst(2)))
+    }
+
+    /**
+     * <pre>
+     * Session Replay is implied like every other feature while consent is not required, also for the next user.
+     *
+     * 1- Start without the consent requirement, and verify it has its consent
+     * 2- Change the device ID without merge, and verify it still has it and no change was told
+     * </pre>
+     */
+    func test_consentNotRequired_sessionReplayIsImplied() {
+        let hooks = startWithHooks()
+        XCTAssertTrue(hasConsent)
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        XCTAssertTrue(hasConsent)
+        XCTAssertEqual([], hooks.consents)
+    }
+
+    /**
+     * <pre>
+     * While consent is not required, giving or removing it sends nothing, with and without the library.
+     *
+     * 1- Start without the consent requirement and with all consents, then give and remove them, all and one by one
+     * 2- Verify no consent state is sent and the feature keeps its consent
+     * </pre>
+     */
+    func test_consentNotRequired_noConsentRequestIsSent() {
+        for hooks in [nil, RecordingHooks()] {
+            CountlySessionReplayHooksRegister(hooks)
+            let config = TestUtils.createBaseConfig()
+            config.enableAllConsents = true
+            Countly.sharedInstance().start(with: config)
+
+            Countly.sharedInstance().giveAllConsents()
+            Countly.sharedInstance().giveConsent(forFeature: .sessionReplay)
+            Countly.sharedInstance().cancelConsent(forFeature: .sessionReplay)
+            Countly.sharedInstance().cancelConsentForAllFeatures()
+            XCTAssertEqual([], sentConsents())
+            XCTAssertTrue(hasConsent)
+            Countly.sharedInstance().halt(true)
+        }
+    }
+
+    /**
+     * <pre>
+     * While consent is required, Session Replay is given and removed with all consents, or on its own as one part of
+     * the consent state.
+     *
+     * 1- Start with the consent requirement, give all consents and remove the one of Session Replay
+     * 2- Verify the library hears of both changes
+     * 3- Verify each consent state that is sent has every feature, and what it says of this one
+     * </pre>
+     */
+    func test_consentRequired_sessionReplayIsGivenAndRemovedLikeTheOthers() {
+        let hooks = startWithHooks { $0.requiresConsent = true }
+        XCTAssertFalse(hasConsent)
+
+        Countly.sharedInstance().giveAllConsents()
+        XCTAssertTrue(hasConsent)
+        Countly.sharedInstance().cancelConsent(forFeature: .sessionReplay)
+        XCTAssertFalse(hasConsent)
+        XCTAssertEqual([true, false], hooks.consents)
+
+        XCTAssertEqual([0, 1, 0], sentConsents().map { $0["session-replay"] })
+        XCTAssertEqual([0, 1, 1], sentConsents().map { $0["events"] })
+        XCTAssertEqual([15, 15, 15], sentConsents().map { $0.count })
+    }
+
+    /**
+     * <pre>
+     * In temporary consent mode nothing is recorded of the screen before the user decided, also of the next user.
+     *
+     * 1- Start undecided, and verify another feature records in memory while Session Replay waits
+     * 2- Give all consents, and verify it goes on
+     * 3- Change the device ID without merge, and verify it waits for the next user, who then says no
+     * </pre>
+     */
+    func test_undecidedConsent_sessionReplayWaitsForTheDecision() {
+        let hooks = startWithHooks {
+            $0.requiresConsent = true
+            $0.enableTempConsentMode = true
+        }
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().consentForEvents)
+        XCTAssertFalse(hasConsent)
+
+        Countly.sharedInstance().giveAllConsents()
+        XCTAssertTrue(hasConsent)
+        XCTAssertEqual([true], hooks.consents)
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        XCTAssertFalse(hasConsent)
+        XCTAssertEqual([true, false], hooks.consents)
+        Countly.sharedInstance().cancelConsentForAllFeatures()
+        XCTAssertFalse(hasConsent)
+    }
+
+    /**
+     * <pre>
+     * "session-replay" is a consent feature of its own, which the gathered log lines of the library need too.
+     *
+     * 1- Start with the consent requirement, gather the log lines and log one of each class of the library
+     * 2- Give the consents a line of no feature needs, and verify the lines still wait
+     * 3- Give the consent of Session Replay, and verify they do no longer
+     * </pre>
+     */
+    func test_consent_isAFeatureOfItsOwn_alsoForTheLogLines() {
+        XCTAssertEqual("session-replay", CLYConsent.sessionReplay.rawValue)
+        startWithHooks {
+            $0.requiresConsent = true
+            $0.disableSDKBehaviorSettingsUpdates = true
+        }
+        let common: CountlyCommon = CountlyCommon.sharedInstance()
+        common.updateLogGatheringState(true, levels: "ewidv", batch: 500, lgid: "session_replay_lines")
+        defer { common.updateLogGatheringState(false, levels: "", batch: 0, lgid: "") }
+
+        let classes = ["CountlySessionReplay", "CountlySessionReplayInternal", "CountlySessionReplayUploader"]
+        let lines = Set(classes.map { "-[\($0) method] a line" })
+        lines.forEach { common.captureSdkLogLine($0, level: CChar(UInt8(ascii: "d"))) }
+        Countly.sharedInstance().giveConsent(forFeatures: [.events, .userDetails])
+        XCTAssertEqual(lines, lines.intersection(waitingLogLines()))
+
+        Countly.sharedInstance().giveConsent(forFeature: .sessionReplay)
+        XCTAssertEqual([], lines.intersection(waitingLogLines()))
     }
 }

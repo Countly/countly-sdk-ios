@@ -215,7 +215,7 @@ class TempConsentModeTestCase: XCTestCase {
 
     let everyFeature = [
         "apm", "attribution", "clicks", "content", "crashes", "events", "feedback", "location", "metrics", "push",
-        "remote-config", "sessions", "users", "views"
+        "remote-config", "session-replay", "sessions", "users", "views"
     ]
 
     /// The requests in the queue file, as a run that starts now would find them.
