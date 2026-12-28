@@ -732,7 +732,7 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         {
             // an automatically detected crash logs this only: the health tracker has stopped recording by then
             CLY_LOG_W(@"%s stack trace or crash message is longer than the stack trace limits and is cut, maxStackTraceLinesPerThread: [%lu], maxStackTraceLineLength: [%lu]", __FUNCTION__, (unsigned long)CountlyCrashReporter.sharedInstance.maxStackTraceLinesPerThread, (unsigned long)CountlyCrashReporter.sharedInstance.maxStackTraceLineLength);
-            [CountlyHealthTracker.sharedInstance recordLogCode:@"w205"];
+            [CountlyHealthTracker.sharedInstance recordLogCode:@"w205" forUsageArea:@"crashes"];
         }
     }
 

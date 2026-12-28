@@ -943,6 +943,33 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
         XCTAssertEqual(0, loggedCount("w205"))
     }
 
+    /**
+     * <pre>
+     * A stack trace that is cut before the user decides about the consent is not counted, like the calls of a feature.
+     *
+     * 1- Start in the temporary consent mode and record an exception with 40 lines
+     * 2- Give all consents and verify the first 30 lines are queued, and w205 is not counted
+     * 3- Record another exception with 40 lines and verify w205 is counted once
+     * </pre>
+     */
+    func test_stackTraceLimits_beforeTheConsentDecision_isNotCounted() throws {
+        startForStackTraceLimits { config in
+            config.requiresConsent = true
+            config.enableTempConsentMode = true
+        }
+        let lines = stackTraceLines(40)
+
+        recordException("undecided_crash", stackTrace: lines)
+        Countly.sharedInstance().giveAllConsents()
+
+        let sent = try queuedCrash(named: "undecided_crash")["_error"] as? String
+        XCTAssertEqual(lines.prefix(30).joined(separator: "\n"), sent)
+        XCTAssertEqual(0, loggedCount("w205"))
+
+        recordException("decided_crash", stackTrace: lines)
+        XCTAssertEqual(1, loggedCount("w205"))
+    }
+
     // MARK: - handing crashes on to the handlers the SDK replaced
 
     /// Address of the handler a signal currently runs, so a test can tell whose handler is live.
