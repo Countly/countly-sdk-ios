@@ -742,6 +742,12 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
                       "the consent releases the line that waited for it")
     }
 
+    /// A line of each class that records the model calls of the app, which need the events consent.
+    private static let aiLines = ["-[Countly recordAIEvent:segmentation:timestampMs:] owner probe",
+                                  "-[CountlyAI recordInteraction:] owner probe",
+                                  "-[CountlyAIInteractionTimer endWithInteraction:] owner probe",
+                                  "+[CountlyAIInternal warnNotStarted:] owner probe"]
+
     /// Every way a line opens maps to the consent of its owner: instance, class and block methods, Countly's methods by
     /// selector, the bracket prefix, and lines no single feature owns, which need the events and user details consent.
     func testLogGathering_lineOwnersMapToTheConsentOfTheirFeature() throws {
@@ -756,7 +762,7 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
                          "+[CountlyViewData new] owner probe",
                          "-[UIViewController(CountlyViewTracking) Countly_viewDidAppear:] owner probe"]
         let eventLines = ["-[Countly recordEvent:segmentation:count:sum:duration:] owner probe",
-                          "__29-[Countly journeyTriggerCallback]_block_invoke owner probe"]
+                          "__29-[Countly journeyTriggerCallback]_block_invoke owner probe"] + Self.aiLines
         let locationLines = ["-[Countly recordLocation:city:ISOCountryCode:IP:] owner probe"]
         let userLines = ["[CountlyUserDetails] owner probe"]
         let crashLines = ["CountlyExceptionHandler crash recorded, isFatal: [YES] owner probe"]

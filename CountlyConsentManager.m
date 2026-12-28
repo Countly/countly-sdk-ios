@@ -64,6 +64,7 @@ void CountlyReleaseConsentChanges(BOOL *isHolding)
 @interface CountlyConsentManager ()
 @property (nonatomic) CLYConsentDecision decision;
 @property (atomic) NSUInteger refusalCount;
+@property (atomic) NSUInteger eventsConsentChangeCount;
 @end
 
 @implementation CountlyConsentManager
@@ -769,6 +770,7 @@ static dispatch_once_t onceToken;
 - (void)setConsentForEvents:(BOOL)consentForEvents
 {
     _consentForEvents = self.requiresConsent && consentForEvents;
+    self.eventsConsentChangeCount++;
 
     if (consentForEvents)
     {

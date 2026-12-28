@@ -125,8 +125,9 @@ void CountlySDKLogsStopCaptureForCrash(void);
 void CountlySDKLogsResumeCaptureAfterCrash(void);
 void CountlyPrint(NSString *stringToPrint);
 NSString* CountlyJSONFromObject(id object);
-/// Returns the object when JSON can represent it, with every half of a cut emoji in its strings replaced, and nil otherwise.
-id _Nullable CountlyJSONRepresentable(id _Nullable object);
+/// The object as JSON can represent it: every half of a cut emoji in its strings and keys is replaced, see cly_withoutHalfCharacters,
+/// and each value JSON has no form for, such as NaN or a date, is left out with a warning. Nil when the object is such a value.
+id _Nullable CountlyJSONRepresentable(id object);
 BOOL CountlyIsSupportedNumber(id value);
 /// Runs the block right away when called on the main thread, so the state it reads is the state at the call, and queues it there otherwise.
 void CountlyRunOnMainThread(dispatch_block_t block);
@@ -174,7 +175,8 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 /** Records the current orientation also when it is the last recorded one, as every session begin reports it. */
 - (void)recordOrientationOnSessionBegin;
 
-- (BOOL)hasStarted_;
+/// Counts the SDK as started on the calling thread only, until hasStarted is set, so a call of another thread meets either the settings of the config or an SDK that has not started. Returns NO when the SDK has been started before.
+- (BOOL)beginStart;
 
 - (NSURLSession *)URLSession;
 
@@ -291,6 +293,9 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 - (void)forgetPreviousEvent;
 /// Records an event as the public recordEvent does, without counting it as a recordEvent call of the app for the health check.
 - (void)recordEventInternal:(NSString *)key segmentation:(NSDictionary<NSString *, id> * _Nullable)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration;
+/// Records an event of the AI module, which has checked the consent and the tracking switch and applied its own caps: the custom
+/// event settings, the event filters and the internal limits do not apply, and it does not move the chain of previous event IDs.
+- (void)recordAIEvent:(NSString *)key segmentation:(NSDictionary<NSString *, id> *)segmentation timestampMs:(long long)timestampMs;
 @end
 
 @interface Countly (AutomaticSessionTracking)

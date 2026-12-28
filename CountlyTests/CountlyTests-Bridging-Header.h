@@ -19,3 +19,6 @@
 #import "CountlySessionReplaySensitiveTexts.h"
 #import "CountlyConsentManager.h"
 #import "CountlyServerConfig.h"
+#import "CountlyAIInternal.h"
+#import "CountlyAIUtils.h"
+#import "CountlyAICost.h"

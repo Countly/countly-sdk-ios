@@ -928,7 +928,7 @@ static dispatch_once_t onceToken;
     
     if (!report)
     {
-        CLY_LOG_D(@"%s crash report is nil, converting it to JSON may have failed due to custom objects in the initial config crashSegmentation property", __FUNCTION__);
+        CLY_LOG_D(@"%s crash report is nil, it could not be converted to JSON", __FUNCTION__);
         return;
     }
 
@@ -1184,7 +1184,8 @@ static dispatch_once_t onceToken;
         [queryString appendFormat:@"&%@=%@", key, value];
     }];
 
-    [CountlyPersistency.sharedInstance addToQueue:queryString.copy];
+    // the parameters are sent as given, and a request with half of a character in it could never be sent
+    [CountlyPersistency.sharedInstance addToQueue:queryString.cly_withoutHalfCharacters];
 
     [self proceedOnQueue];
 }
