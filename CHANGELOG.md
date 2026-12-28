@@ -1,7 +1,9 @@
 ## XX.XX.XX
 * ! Minor breaking change ! SDK behavior settings can now also lift a consent requirement set with "requiresConsent". Leave the consent setting out of them to keep the app's own requirement.
 * ! Minor breaking change ! User properties set without the required consent for "users" are now discarded instead of kept until the consent is given.
-* ! Minor breaking change ! Crash stack traces are now cut to "maxStackTraceLinesPerThread" lines (30 by default) of "maxStackTraceLineLength" characters (200 by default), and to 20,000 characters in total. Crash messages are cut to "maxStackTraceLineLength" characters too. Previously these limits had no effect, whether set at start or in SDK behavior settings. Set higher limits to keep longer stack traces. The crash filter callback receives the cut stack trace, and one it changes is cut again. PLCrashReporter reports are not cut.
+* ! Minor breaking change ! Crash stack traces are now cut to 30 lines of 200 characters by default, and crash messages to 200 characters.
+  * Raise "maxStackTraceLinesPerThread" and "maxStackTraceLineLength" to keep more, up to 20,000 characters per stack trace.
+  * "crashFilterCallback" now also gets the cut stack trace and message.
 
 * Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
@@ -26,12 +28,12 @@
 * Mitigated an issue where, with consent required, the end of a manually handled session was sent for the next user after a device ID change without merge.
 * Mitigated an issue where user property values were wrong when the same modifier, such as "incrementBy", was called more than once before a save.
 * Mitigated an issue where one user property value that cannot be sent, such as infinity, dropped all user properties waiting for the save.
-* Mitigated an issue where a crash report was lost when the user info of its exception, the "crashSegmentation" given at start or a crash filter held a value of an unsupported type, such as a date. Only that value is left out now.
-* Mitigated an issue where an exception recorded with a segmentation but without a stack trace, or a Swift error recorded without one, did not appear on the server. It is now sent with the stack trace of the exception, or with the one of the recording call when it was never raised.
-* Mitigated an issue where a crash name changed by a crash filter was reported to the server as a changed description, and a changed description as a changed name.
-* Mitigated an issue where a "maxValueSizePicture" of 0 removed the picture URL of user profiles. A value below 1 is now ignored, as for the other limits.
+* Mitigated an issue where a crash report was lost when its segmentation or the user info of its exception held an unsupported value, such as a date.
+* Mitigated an issue where an exception or error recorded without a stack trace could be missing on the server.
+* Mitigated an issue where a crash name changed by a crash filter was reported as a changed description, and the other way around.
+* Mitigated an issue where a "maxValueSizePicture" of 0 removed the picture URL of user profiles.
 * Mitigated an issue where breadcrumbs a crash filter added were sent beyond the breadcrumb count and value length limits.
-* Mitigated an issue where a crash could be sent with an unknown or wrong architecture, depending on the images its stack trace named. It is now always the architecture of the app.
+* Mitigated an issue where a crash could be sent with an unknown or wrong architecture.
 * Mitigated an issue where an event, a crash report or user properties were lost when a length limit cut a text in the middle of an emoji.
 * Mitigated an issue where the health check request did not carry the app version.
 * Mitigated an issue where the breadcrumbs of a recorded error were sent again with every later crash report.
