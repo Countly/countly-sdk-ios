@@ -33,6 +33,7 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
     ]
     private static let jsonParams: Set<String> = ["events", "metrics", "user_details", "crash", "consent", "hc"]
     private static let maskedEventFields: Set<String> = ["timestamp", "hour", "dow", "id", "pvid", "cvid", "peid"]
+    private static let maskedAISegmentation: Set<String> = ["event_id", "sdk_version", "sdk_core_version"]
     private static let maskedCrashFields: Set<String> = [
         "_error",
         "_run",
@@ -264,6 +265,45 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
             countly.recordEvent("negative", segmentation: nil, count: 0, sum: -1.5, duration: -3)
             countly.recordEvent("zero", count: 0)
             countly.recordEvent("")
+        }
+    }
+
+    func testAI() throws {
+        let level2: (CountlyConfig) -> Void = { $0.ai().setObservabilityLevel(2) }
+        try assertRequests("ai", adjust: level2) { countly, _ in
+            let search = CountlyAIToolCall(name: "search_orders")
+            search.callID = "call-1"
+            search.arguments = ["customer_id": "C-1042"]
+            search.status = .success
+            search.latencyMs = 95
+            let refund = CountlyAIToolCall(name: "refund")
+            refund.type = .mcpToolCall
+            let interaction = CountlyAIInteraction()
+            interaction.model = "gemini-2.5-flash"
+            interaction.provider = "google"
+            interaction.apiBaseURL = "https://generativelanguage.googleapis.com/v1beta"
+            interaction.status = .success
+            interaction.finishReason = "STOP"
+            let usage = CountlyAIUsage(input: 1200, output: 310)
+            usage.cacheRead = 200
+            usage.reasoning = 60
+            interaction.usage = usage
+            interaction.latencyMs = 1840
+            interaction.timeToFirstTokenMs = 420
+            interaction.runID = "run-1"
+            interaction.threadID = "thread-1"
+            interaction.textInput = "Where is my order?"
+            interaction.textOutput = "It ships today."
+            interaction.tools = [search, refund]
+            let info = countly.ai().recordInteraction(interaction)
+            let fetch = CountlyAIToolCall(name: "fetch")
+            fetch.status = .error
+            fetch.error = "timeout"
+            countly.ai().recordToolCalls(CountlyAIToolRun(runID: "run-2", tools: [fetch]))
+            if let info = info {
+                countly.ai().recordFeedback(info, rating: .thumbsUp)
+            }
+            countly.ai().recordFeedback(promptID: "evt-1", runID: "run-3", rating: .thumbsDown)
         }
     }
 
@@ -512,6 +552,10 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
                     let names = (0..<entries.count).map { ("entry \($0 + 1)", mask) }
                     copy["segmentation"] = Dictionary(uniqueKeysWithValues: names)
                 }
+                let isAI = (event["key"] as? String)?.hasPrefix("[CLY]_llm_") == true
+                if isAI, let segmentation = event["segmentation"] as? [String: Any] {
+                    copy["segmentation"] = maskedAI(segmentation)
+                }
                 return copy
             }
         }
@@ -519,6 +563,17 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
             return masked(object, maskedCrashFields)
         }
         return parsed
+    }
+
+    /// The segmentation of an AI event with the values that change from run to run masked: the generated event IDs, a
+    /// prompt ID that is one of them, and the SDK versions.
+    private static func maskedAI(_ segmentation: [String: Any]) -> [String: Any] {
+        var copy = masked(segmentation, maskedAISegmentation)
+        let uuid = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        if (segmentation["prompt_id"] as? String)?.range(of: uuid, options: .regularExpression) != nil {
+            copy["prompt_id"] = mask
+        }
+        return copy
     }
 
     /// A copy of an object with the values of the given keys masked.
