@@ -567,13 +567,14 @@ static NSString* CountlySRToday(void)
 
 - (void)deviceIDMerged:(NSString *)oldDeviceID into:(NSString *)newDeviceID
 {
+    NSUInteger newDeviceIDType = CountlyDeviceInfo.sharedInstance.deviceIDTypeValue;
     CountlyRunOnMainThread(^
     {
         // through the pack queue, as the chunks go, so that they keep their order
         CountlySessionReplayUploader* uploader = self->_uploader;
         dispatch_async(self->_packQueue, ^
         {
-            [uploader mergeDeviceID:oldDeviceID into:newDeviceID];
+            [uploader mergeDeviceID:oldDeviceID into:newDeviceID type:newDeviceIDType];
         });
     });
 }
@@ -1184,7 +1185,10 @@ static NSString* CountlySRToday(void)
 
     // whose screen it shows, as another user can go on before it is packed and sent
     if (!CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
+    {
         _currentChunk[@"deviceID"] = CountlyDeviceInfo.sharedInstance.deviceID;
+        _currentChunk[@"deviceIDType"] = @(CountlyDeviceInfo.sharedInstance.deviceIDTypeValue);
+    }
 
     _lastScreenSize = [CountlySessionReplayRecorder screenSize];
     // a chunk says where it starts, as a turn of the screen between two chunks is in neither
@@ -1275,6 +1279,7 @@ static NSString* CountlySRToday(void)
     NSDictionary* chunk = @{
         @"stream": finished[@"stream"],
         @"deviceID": finished[@"deviceID"] ?: @"",
+        @"deviceIDType": finished[@"deviceIDType"] ?: @0,
         @"t0": @(start),
         @"t1": @(end),
         @"screen": finished[@"screen"],
@@ -1619,7 +1624,7 @@ static NSString* CountlySRToday(void)
         meta = ownMeta;
     }
 
-    [upload[@"uploader"] addChunk:packed deviceID:chunk[@"deviceID"] recordingID:upload[@"rid"] stream:chunk[@"stream"] sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:meta owner:upload[@"owner"]];
+    [upload[@"uploader"] addChunk:packed deviceID:chunk[@"deviceID"] deviceIDType:[chunk[@"deviceIDType"] unsignedIntegerValue] recordingID:upload[@"rid"] stream:chunk[@"stream"] sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:meta owner:upload[@"owner"]];
 }
 
 #pragma mark - Triggers

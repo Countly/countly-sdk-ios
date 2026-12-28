@@ -21,6 +21,7 @@ static NSString* const kCountlySRJobChunkEnd = @"ct1";
 static NSString* const kCountlySRJobMeta = @"meta";
 static NSString* const kCountlySRJobChunk = @"chunk";
 static NSString* const kCountlySRJobDeviceID = @"device_id";
+static NSString* const kCountlySRJobDeviceIDType = @"device_id_type";
 static NSString* const kCountlySRJobCreated = @"created";
 static NSString* const kCountlySRJobFile = @"file";
 static NSString* const kCountlySRJobOwner = @"owner";
@@ -45,8 +46,8 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     // until when each recording the server put off waits, by its ID
     NSMutableDictionary<NSString *, NSDate *> *_putOffUntil;
     NSUInteger _wakeCount;
-    // the device IDs merged into another one in this run
-    NSMutableDictionary<NSString *, NSString *> *_mergedInto;
+    // the device IDs merged into another one in this run, with that one and its type as a job has them
+    NSMutableDictionary<NSString *, NSDictionary *> *_mergedInto;
 }
 
 - (instancetype)initWithDirectory:(NSURL *)directory
@@ -94,12 +95,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     return -1;
 }
 
-- (void)addChunk:(NSData *)chunk deviceID:(NSString *)deviceID recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta
-{
-    [self addChunk:chunk deviceID:deviceID recordingID:recordingID stream:stream sequence:sequence isFinal:isFinal chunkStart:chunkStart chunkEnd:chunkEnd meta:meta owner:nil];
-}
-
-- (void)addChunk:(NSData *)chunk deviceID:(NSString *)deviceID recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta owner:(NSDictionary *)owner
+- (void)addChunk:(NSData *)chunk deviceID:(NSString *)deviceID deviceIDType:(NSUInteger)deviceIDType recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta owner:(NSDictionary *)owner
 {
     NSData* metaData = [NSJSONSerialization dataWithJSONObject:meta options:0 error:nil];
     if (!chunk.length || !metaData)
@@ -124,7 +120,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
 
         // the chunk belongs to the user who was recorded, also when the device ID changes before it is sent
         if (deviceID.length)
-            job[kCountlySRJobDeviceID] = self->_mergedInto[deviceID] ?: deviceID;
+            [job addEntriesFromDictionary:self->_mergedInto[deviceID] ?: @{kCountlySRJobDeviceID: deviceID, kCountlySRJobDeviceIDType: @(deviceIDType)}];
 
         while (self->_jobs.count >= kCountlySRMaxJobs)
         {
@@ -143,14 +139,18 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     });
 }
 
-- (void)mergeDeviceID:(NSString *)oldDeviceID into:(NSString *)newDeviceID
+- (void)mergeDeviceID:(NSString *)oldDeviceID into:(NSString *)newDeviceID type:(NSUInteger)newDeviceIDType
 {
+    NSDictionary* user = @{kCountlySRJobDeviceID: newDeviceID, kCountlySRJobDeviceIDType: @(newDeviceIDType)};
     dispatch_async(_queue, ^
     {
-        for (NSString* deviceID in [self->_mergedInto allKeysForObject:oldDeviceID])
-            self->_mergedInto[deviceID] = newDeviceID;
+        for (NSString* deviceID in self->_mergedInto.allKeys)
+        {
+            if ([self->_mergedInto[deviceID][kCountlySRJobDeviceID] isEqual:oldDeviceID])
+                self->_mergedInto[deviceID] = user;
+        }
 
-        self->_mergedInto[oldDeviceID] = newDeviceID;
+        self->_mergedInto[oldDeviceID] = user;
         [self->_mergedInto removeObjectForKey:newDeviceID];
 
         for (NSMutableDictionary* job in self->_jobs)
@@ -158,7 +158,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
             if (![job[kCountlySRJobDeviceID] isEqual:oldDeviceID])
                 continue;
 
-            job[kCountlySRJobDeviceID] = newDeviceID;
+            [job addEntriesFromDictionary:user];
             [self rewriteJobFile:job];
         }
     });
@@ -279,7 +279,8 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
 
     BOOL isValid = [job[kCountlySRJobRecordingID] isKindOfClass:NSString.class] && [job[kCountlySRJobStream] isKindOfClass:NSString.class] &&
         [job[kCountlySRJobSequence] isKindOfClass:NSNumber.class] && [job[kCountlySRJobMeta] isKindOfClass:NSData.class] &&
-        [job[kCountlySRJobChunk] isKindOfClass:NSData.class] && [job[kCountlySRJobCreated] isKindOfClass:NSNumber.class];
+        [job[kCountlySRJobChunk] isKindOfClass:NSData.class] && [job[kCountlySRJobCreated] isKindOfClass:NSNumber.class] &&
+        (!job[kCountlySRJobDeviceID] || ([job[kCountlySRJobDeviceID] isKindOfClass:NSString.class] && [job[kCountlySRJobDeviceIDType] isKindOfClass:NSNumber.class]));
     return isValid ? [job mutableCopy] : nil;
 }
 
@@ -299,7 +300,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     }
 }
 
-/// Stores the device ID of a waiting chunk again, after it changed.
+/// Stores the device ID of a waiting chunk and its type again, after they changed.
 - (void)rewriteJobFile:(NSDictionary *)job
 {
     NSURL* file = job[kCountlySRJobFile];
@@ -308,6 +309,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
         return;
 
     stored[kCountlySRJobDeviceID] = job[kCountlySRJobDeviceID];
+    stored[kCountlySRJobDeviceIDType] = job[kCountlySRJobDeviceIDType];
     NSData* data = [NSPropertyListSerialization dataWithPropertyList:stored format:NSPropertyListBinaryFormat_v1_0 options:0 error:nil];
     [data writeToURL:file atomically:YES];
 }

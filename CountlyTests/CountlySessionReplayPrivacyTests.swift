@@ -21,8 +21,8 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
         let replay = CountlySessionReplayInternal.sharedInstance()
         let uploader = try XCTUnwrap(replay.value(forKey: "uploader") as? CountlySessionReplayUploader)
         let directory = try uploaderDirectory()
-        uploader.addChunk(Data([1]), deviceID: "device", recordingID: "r1", stream: "s1", sequence: 0, isFinal: true,
-                          chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"],
+        uploader.addChunk(Data([1]), deviceID: "device", deviceIDType: 0, recordingID: "r1", stream: "s1", sequence: 0,
+                          isFinal: true, chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"],
                           owner: ["app_key": TestUtils.commonAppKey, "privacy": ["hides": 0]])
         XCTAssertTrue(TestUtils.waitUntil("the chunk is on disk") { chunkFiles(directory).count == 1 })
         Countly.sharedInstance().halt(false)
