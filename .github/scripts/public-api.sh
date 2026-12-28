@@ -3,8 +3,8 @@
 # swift-api-digester to api/<platform>/<module>.json. Countly is the module SwiftPM builds from include/;
 # CountlyNotificationService is the header apps add to their notification service extension, or take from the
 # Countly/NotificationService pod; CountlySessionReplay is the Session Replay library, from
-# CountlySessionReplay/include. The headers declare some API for some platforms only, so every platform has its own
-# files.
+# CountlySessionReplay/include, which has API on iOS only. The headers declare some API for some platforms only, so
+# every platform has its own files.
 #   bash .github/scripts/public-api.sh check    fails when the headers no longer match the api/ files
 #   bash .github/scripts/public-api.sh update   rewrites the api/ files after a deliberate change; add a CHANGELOG.md line
 # The files depend on the Xcode version, so write them with the Xcode the Public API workflow selects, or take the files
@@ -126,6 +126,9 @@ platform() {
     local module file dumped
     mkdir -p "$work/$1"
     for module in $modules; do
+        if [ "$module" = CountlySessionReplay ] && [ "$1" != ios ]; then
+            continue
+        fi
         file="api/$1/$module.json"
         dumped="$work/$1/$module.json"
         xcrun --sdk "$2" swift-api-digester -dump-sdk -module "$module" -I "$work" -I include -I CountlySessionReplay/include \
