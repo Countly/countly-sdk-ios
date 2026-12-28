@@ -18,6 +18,8 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
     var localCountlyInstances: [Countly] = []
 
     override func tearDown() {
+        // the crash reporter outlives a halt, and with it what a test turned on
+        CountlyCrashReporter.sharedInstance()?.setValue(false, forKey: "appliesReportLimits")
         for instance in localCountlyInstances {
             instance.halt(true)
         }
@@ -338,7 +340,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
     /// health check marked as sent. Clears the log codes counted before the start, and unless told otherwise, those of
     /// the start too.
     @discardableResult
-    private func startForStackTraceLimits(
+    private func startForCrashReports(
         clearingLogCodes: Bool = true, _ configure: (CountlyConfig) -> Void = { _ in }
     ) -> CountlyConfig {
         let tracker: CountlyHealthTracker = CountlyHealthTracker.sharedInstance()
@@ -350,6 +352,17 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
             tracker.clearAndSave()
             tracker.hcQueue.sync {}
         }
+        return config
+    }
+
+    /// Starts the SDK as startForCrashReports does and lets the limits cut the crash reports, which they do not do on
+    /// their own.
+    @discardableResult
+    private func startForStackTraceLimits(
+        clearingLogCodes: Bool = true, _ configure: (CountlyConfig) -> Void = { _ in }
+    ) -> CountlyConfig {
+        let config = startForCrashReports(clearingLogCodes: clearingLogCodes, configure)
+        CountlyCrashReporter.sharedInstance().setValue(true, forKey: "appliesReportLimits")
         return config
     }
 
@@ -369,6 +382,46 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
     private func recordException(_ name: String, stackTrace: [String]) {
         let exception = NSException(name: NSExceptionName(rawValue: name), reason: "\(name) reason")
         Countly.sharedInstance().record(exception, isFatal: false, stackTrace: stackTrace, segmentation: nil)
+    }
+
+    /**
+     * <pre>
+     * A crash is sent whole, whatever the limits are, with everything a crash filter adds to it.
+     *
+     * 1- Start with limits of 2 lines, 3 characters and 1 breadcrumb, and a crash filter that adds three breadcrumbs of
+     *    301 characters. Apply behavior settings with the same limits for the lines
+     * 2- Record an exception with a reason of 250 characters and 120 lines of 250 characters, the last one empty
+     * 3- Verify the filter got all of it, all of it and the breadcrumbs are sent, _ob marks only the breadcrumbs (4),
+     *    and w205 is not counted
+     * </pre>
+     */
+    func test_crashReport_isSentWhole_whateverTheLimitsAre() throws {
+        let reason = String(repeating: "r", count: 250)
+        let stackTrace = stackTraceLines(120, length: 250) + [""]
+        let breadcrumbs = (0..<3).map { "\($0)" + String(repeating: "b", count: 300) }
+        var seenByFilter: [String?] = []
+        let config = startForCrashReports { config in
+            config.sdkInternalLimits().setMaxStackTraceLinesPerThread(2)
+            config.sdkInternalLimits().setMaxStackTraceLineLength(3)
+            config.sdkInternalLimits().setMaxBreadcrumbCount(1)
+            config.crashes().crashFilterCallback = { crash in
+                seenByFilter = [crash?.stackTrace, crash?.crashDescription]
+                crash?.breadcrumbs.addObjects(from: breadcrumbs)
+                return false
+            }
+        }
+        TestUtils.applyBehaviorSettings(ServerConfigBuilder().limitTraceLines(2).limitTraceLength(3), to: config)
+
+        let exception = NSException(name: NSExceptionName("sent_whole"), reason: reason)
+        Countly.sharedInstance().record(exception, isFatal: false, stackTrace: stackTrace, segmentation: nil)
+
+        let crash = try queuedCrash(named: "sent_whole")
+        XCTAssertEqual([stackTrace.joined(separator: "\n"), reason], seenByFilter)
+        XCTAssertEqual(stackTrace.joined(separator: "\n"), crash["_error"] as? String)
+        XCTAssertEqual(reason, crash["_name"] as? String)
+        XCTAssertEqual(breadcrumbs.joined(separator: "\n"), crash["_logs"] as? String)
+        XCTAssertEqual(4, (crash["_ob"] as? NSNumber)?.intValue)
+        XCTAssertEqual(0, loggedCount("w205"))
     }
 
     /**
@@ -659,7 +712,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
      * </pre>
      */
     func test_crashFilter_rewritesTheStackTrace_symbolInformationStays() throws {
-        startForStackTraceLimits { config in
+        startForCrashReports { config in
             config.crashes().crashFilterCallback = { crash in
                 crash?.stackTrace = "rewritten"
                 return false
@@ -707,7 +760,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
      * </pre>
      */
     func test_crashReport_valuesOfUnsupportedTypes_areLeftOut() throws {
-        startForStackTraceLimits { config in
+        startForCrashReports { config in
             // Objective-C takes any value here
             config.setValue(["global": "kept", "global_date": Date()], forKey: "crashSegmentation")
             config.crashes().crashFilterCallback = { crash in
@@ -740,7 +793,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
      * </pre>
      */
     func test_recordException_raisedWithSegmentationOnly_sendsItsOwnStackTrace() throws {
-        startForStackTraceLimits()
+        startForCrashReports()
 
         let exception = RaisedException(name: NSExceptionName("raised"), reason: "raised and caught", userInfo: nil)
         Countly.sharedInstance().record(exception, isFatal: false, stackTrace: nil, segmentation: ["key": "value"])
@@ -760,7 +813,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
      * </pre>
      */
     func test_recordException_neverRaised_sendsTheStackTraceOfTheCall() throws {
-        startForStackTraceLimits()
+        startForCrashReports()
 
         Countly.sharedInstance().recordError("never_raised_error", stackTrace: nil)
         let exception = NSException(name: NSExceptionName("never_raised_exception"), reason: "never raised")
@@ -782,7 +835,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
      * </pre>
      */
     func test_crashFilter_changedNameAndDescription_haveTheirOwnBits() throws {
-        startForStackTraceLimits { config in
+        startForCrashReports { config in
             config.crashes().crashFilterCallback = { crash in
                 if crash?.name == "changes_name" {
                     crash?.name = "new_name"
@@ -848,7 +901,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
      * </pre>
      */
     func test_pictureLimit_zero_fallsBackToTheDefault() throws {
-        let config = startForStackTraceLimits(clearingLogCodes: false) { config in
+        let config = startForCrashReports(clearingLogCodes: false) { config in
             config.sdkInternalLimits().setMaxValueSizePicture(0)
         }
 
@@ -894,7 +947,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
      * </pre>
      */
     func test_crashReport_architecture_isTheOneOfTheExecutable() throws {
-        startForStackTraceLimits()
+        startForCrashReports()
 
         recordException("no_images", stackTrace: stackTraceLines(3))
         recordException("call_stack", stackTrace: Thread.callStackSymbols)
@@ -1387,7 +1440,7 @@ private final class RaisedException: NSException, @unchecked Sendable {
     override var callStackSymbols: [String] { ["raised_here", "called_by"] }
 }
 
-/// Records a breadcrumb and an exception once, when start logs that it updates the location.
+/// Records a breadcrumb and an exception once, when start logs that it updates the location, with the limits applied.
 private final class CrashDuringStart: NSObject, CountlyLoggerDelegate {
     private let stackTrace: [String]
     private var hasRecorded = false
@@ -1401,6 +1454,7 @@ private final class CrashDuringStart: NSObject, CountlyLoggerDelegate {
     func internalLog(_ log: String, with level: CLYInternalLogLevel) {
         guard Thread.isMainThread, !hasRecorded, log.contains("stored location fields updated") else { return }
         hasRecorded = true
+        CountlyCrashReporter.sharedInstance().setValue(true, forKey: "appliesReportLimits")
         Countly.sharedInstance().recordCrashLog("breadcrumb_during_start")
         let exception = NSException(name: NSExceptionName("during_start"), reason: "recorded during start")
         Countly.sharedInstance().record(exception, isFatal: false, stackTrace: stackTrace, segmentation: nil)

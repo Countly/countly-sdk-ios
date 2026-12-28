@@ -216,6 +216,9 @@ static void CountlyForgetReplacedCrashHandlers(void)
 @property (nonatomic) NSString* buildUUID;
 @property (nonatomic) NSString* executableName;
 @property (nonatomic) NSString* architecture;
+/// Whether the limits cut the stack trace, the message and the breadcrumbs a crash filter added. Off, because a known crash whose
+/// message or stack trace is cut can open a new crash group on the server.
+@property (nonatomic) BOOL appliesReportLimits;
 #ifdef COUNTLY_PLCRASHREPORTER_EXISTS
 @property (nonatomic) PLCrashReporter* crashReporter;
 #endif
@@ -950,9 +953,13 @@ void CountlySignalHandler(int signalCode)
     return [NSDictionary dictionaryWithDictionary:binaryImages];
 }
 
-/// The newest crashLogLimit of the given breadcrumbs, each cut to the value length limit.
+/// The newest crashLogLimit of the given breadcrumbs, each cut to the value length limit. All of them as they are while
+/// appliesReportLimits is off.
 - (NSArray<NSString *> *)limitedBreadcrumbs:(NSArray<NSString *> *)breadcrumbs
 {
+    if (!self.appliesReportLimits)
+        return breadcrumbs;
+
     NSUInteger count = MIN(breadcrumbs.count, self.crashLogLimit);
     NSMutableArray<NSString *>* limited = [NSMutableArray arrayWithCapacity:count];
     // Swift hands the crash filter an untyped array, so an entry can be any object
@@ -964,8 +971,12 @@ void CountlySignalHandler(int signalCode)
 
 /// The given stack trace within the stack trace limits: its first maxStackTraceLinesPerThread lines, each cut to
 /// maxStackTraceLineLength characters, and all of it cut to 20,000 characters. Sets wasCut to YES when anything was cut.
+/// The stack trace as it is while appliesReportLimits is off.
 - (NSString *)limitedStackTrace:(NSString *)stackTrace wasCut:(BOOL *)wasCut
 {
+    if (!self.appliesReportLimits)
+        return stackTrace;
+
     // an empty line at the end, which a joined stack trace often has, is no line the limits would cut
     while ([stackTrace hasSuffix:@"\n"])
         stackTrace = [stackTrace substringToIndex:stackTrace.length - 1];
@@ -987,9 +998,13 @@ void CountlySignalHandler(int signalCode)
     return limited;
 }
 
-/// The given crash message cut to maxStackTraceLineLength characters. Sets wasCut to YES when it was cut.
+/// The given crash message cut to maxStackTraceLineLength characters. Sets wasCut to YES when it was cut. The message as it
+/// is while appliesReportLimits is off.
 - (NSString *)limitedMessage:(NSString *)message wasCut:(BOOL *)wasCut
 {
+    if (!self.appliesReportLimits)
+        return message;
+
     NSString* limited = [message cly_cutToLength:self.maxStackTraceLineLength];
     if (limited.length < message.length)
         *wasCut = YES;

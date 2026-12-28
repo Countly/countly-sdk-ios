@@ -449,7 +449,7 @@ static dispatch_once_t onceToken;
     }
     else if(config.sdkInternalLimits.getMaxStackTraceLineLength != kCountlyMaxStackTraceLineLength)
     {
-        CLY_LOG_I(@"%s applying the 'maxStackTraceLineLength' override, maxStackTraceLineLength: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxStackTraceLineLength);
+        CLY_LOG_D(@"%s 'maxStackTraceLineLength' is a placeholder and is not applied, provided: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxStackTraceLineLength);
     }
     
     if (config.sdkInternalLimits.getMaxStackTraceLinesPerThread == 0) {
@@ -459,7 +459,7 @@ static dispatch_once_t onceToken;
     }
     else if(config.sdkInternalLimits.getMaxStackTraceLinesPerThread != kCountlyMaxStackTraceLinesPerThread)
     {
-        CLY_LOG_I(@"%s applying the 'maxStackTraceLinesPerThread' override, maxStackTraceLinesPerThread: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxStackTraceLinesPerThread);
+        CLY_LOG_D(@"%s 'maxStackTraceLinesPerThread' is a placeholder and is not applied, provided: [%lu]", __FUNCTION__, (unsigned long)config.sdkInternalLimits.getMaxStackTraceLinesPerThread);
     }
     return config;
 }

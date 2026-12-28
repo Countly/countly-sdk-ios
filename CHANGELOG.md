@@ -2,10 +2,6 @@
 * ! Minor breaking change ! SDK behavior settings can now also lift a consent requirement set with "requiresConsent". Leave the consent setting out of them to keep the app's own requirement.
 * ! Minor breaking change ! User properties set without the required consent for "users" are now discarded instead of kept until the consent is given.
 * ! Minor breaking change ! Views the app started now end when the device ID changes without merge, instead of starting again for the next user. Start the views the next user needs.
-* ! Minor breaking change ! Crash stack traces are now cut to 30 lines of 200 characters by default, and crash messages to 200 characters.
-  * A known crash can open a new crash group on the server when its message or stack trace is cut.
-  * Raise "maxStackTraceLinesPerThread" and "maxStackTraceLineLength" to keep more, up to 20,000 characters per stack trace.
-  * "crashFilterCallback" now also gets the cut stack trace and message.
 
 * Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
@@ -34,7 +30,6 @@
 * Mitigated an issue where an exception or error recorded without a stack trace could be missing on the server.
 * Mitigated an issue where a crash name changed by a crash filter was reported as a changed description, and the other way around.
 * Mitigated an issue where a "maxValueSizePicture" of 0 removed the picture URL of user profiles.
-* Mitigated an issue where breadcrumbs a crash filter added were sent beyond the breadcrumb count and value length limits.
 * Mitigated an issue where a crash could be sent with an unknown or wrong architecture.
 * Mitigated an issue where an event, a crash report or user properties were lost when a length limit cut a text in the middle of an emoji.
 * Mitigated an issue where the health check request did not carry the app version.
