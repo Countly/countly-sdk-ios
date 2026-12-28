@@ -12,6 +12,6 @@ tell application "Xcode"
 end tell ')
 
 sleep 0.6 ### during save Xcode stops listening for file changes
-/usr/local/bin/clang-format -style=file -i ${CDP}
+/usr/local/bin/clang-format -style=file -i "${CDP}"
 
 # EOF

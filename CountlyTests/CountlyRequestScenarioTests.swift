@@ -12,16 +12,57 @@ import XCTest
 
 /// In each request scenario the SDK sends the requests `api/requests/<platform>/<scenario>.json` records, with the
 /// values that change from run to run masked. The scenarios make the calls the other Countly SDKs make in their own
-/// request tests. Each platform has its own records, because the SDK sends that platform's details. A deliberate change:
+/// request tests. Each platform has its own records, because the SDK sends that platform's details. A deliberate
+/// change:
 /// run this class again with `TEST_RUNNER_COUNTLY_UPDATE_REQUESTS=1` on each platform that has records, which writes
 /// them, check the difference and add a line to CHANGELOG.md. The test bundle carries a copy of `api/requests/`, which
 /// the tests read where the source tree is out of reach, as on a physical device.
 final class CountlyRequestScenarioTests: CountlyBaseTestCase {
     private static let mask = "<masked>"
-    private static let maskedParams: Set<String> = ["timestamp", "hour", "dow", "tz", "sdk_version", "av", "rr", "checksum", "checksum256", "session_duration"]
+    private static let maskedParams: Set<String> = [
+        "timestamp",
+        "hour",
+        "dow",
+        "tz",
+        "sdk_version",
+        "av",
+        "rr",
+        "checksum",
+        "checksum256",
+        "session_duration"
+    ]
     private static let jsonParams: Set<String> = ["events", "metrics", "user_details", "crash", "consent", "hc"]
     private static let maskedEventFields: Set<String> = ["timestamp", "hour", "dow", "id", "pvid", "cvid", "peid"]
-    private static let maskedCrashFields: Set<String> = ["_error", "_run", "_os", "_os_version", "_resolution", "_density", "_locale", "_device", "_device_type", "_manufacturer", "_cpu", "_architecture", "_opengl", "_ram_current", "_ram_total", "_disk_current", "_disk_total", "_bat", "_orientation", "_root", "_online", "_muted", "_background", "_app_version", "_app_build", "_build_uuid", "_binary_images", "_executable_name"]
+    private static let maskedCrashFields: Set<String> = [
+        "_error",
+        "_run",
+        "_os",
+        "_os_version",
+        "_resolution",
+        "_density",
+        "_locale",
+        "_device",
+        "_device_type",
+        "_manufacturer",
+        "_cpu",
+        "_architecture",
+        "_opengl",
+        "_ram_current",
+        "_ram_total",
+        "_disk_current",
+        "_disk_total",
+        "_bat",
+        "_orientation",
+        "_root",
+        "_online",
+        "_muted",
+        "_background",
+        "_app_version",
+        "_app_build",
+        "_build_uuid",
+        "_binary_images",
+        "_executable_name"
+    ]
     private static let maxInt = 2147483647
 
     private let lock = NSLock()
@@ -67,12 +108,13 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
     func testCrash() throws {
         try assertRequests("crash") { countly, _ in
             countly.recordCrashLog("breadcrumb one")
-            countly.record(NSException(name: NSExceptionName("ParityCrash"), reason: "parity crash", userInfo: nil), isFatal: false, stackTrace: nil, segmentation: ["tier": "gold"])
+            countly.record(NSException(name: NSExceptionName("ParityCrash"), reason: "parity crash", userInfo: nil),
+                           isFatal: false, stackTrace: nil, segmentation: ["tier": "gold"])
         }
     }
 
     func testConsent() throws {
-        try assertRequests("consent", adjust: { $0.requiresConsent = true }) { countly, settle in
+        try assertRequests("consent", adjust: { $0.requiresConsent = true }, { countly, settle in
             countly.giveConsent(forFeatures: [.sessions, .events])
             countly.beginSession()
             countly.recordEvent("consented")
@@ -80,7 +122,7 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
             countly.cancelConsent(forFeature: .events)
             countly.recordEvent("not_consented")
             countly.endSession()
-        }
+        })
     }
 
     func testDeviceID() throws {
@@ -95,7 +137,146 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
         }
     }
 
+    func testUserChange() throws {
+        try assertRequests("user-change") { countly, settle in
+            countly.beginSession()
+            countly.views().startView("Home")
+            countly.startEvent("timed")
+            settle()
+            countly.recordCrashLog("step of the old user")
+            Countly.user().setProperty("color", value: "red")
+            countly.changeDeviceIDWithoutMerge("parity-device-002")
+            countly.endEvent("timed")
+            countly.recordEvent("of_new_user")
+            Countly.user().setProperty("size", value: 1)
+            Countly.user().save()
+            Self.recordCrash("OfTheNewUser", "of the new user", in: countly)
+            countly.endSession()
+        }
+    }
+
+    func testUserProperties() throws {
+        try assertRequests("user-properties") { _, _ in
+            let user = Countly.user()
+            user.setProperty("plan", value: "free")
+            user.setProperty("plan", value: "pro")
+            user.increment("visits")
+            user.increment(by: "visits", value: 2)
+            user.multiply("factor", value: 2)
+            user.multiply("factor", value: 3)
+            for value in [5, 9, 7] { user.max("highest", value: NSNumber(value: value)) }
+            for value in [5, 2, 3] { user.min("lowest", value: NSNumber(value: value)) }
+            user.setOnce("first", value: "a")
+            user.setOnce("first", value: "b")
+            user.push("colors", value: "red")
+            user.push("colors", value: "blue")
+            user.pushUnique("tags", value: "new")
+            user.pushUnique("tags", value: "paid")
+            user.pull("sizes", value: "small")
+            user.pull("sizes", value: "large")
+            user.setProperty("city", value: "")
+            user.setProperty("nothing", value: NSNull())
+            user.setProperty("broken", value: Double.nan)
+            user.save()
+            user.save()
+            user.setProperty("score", value: 1)
+            user.increment("score")
+            user.setProperty("score", value: 5)
+            user.save()
+        }
+    }
+
+    func testSecondSession() throws {
+        try assertRequests("second-session") { countly, _ in
+            countly.beginSession()
+            countly.views().startView("First")
+            countly.endSession()
+            countly.beginSession()
+            countly.views().startView("Second")
+            countly.views().startView("Third")
+            countly.endSession()
+        }
+    }
+
+    func testTwoCrashes() throws {
+        try assertRequests("two-crashes") { countly, _ in
+            countly.recordCrashLog("step one")
+            Self.recordCrash("FirstCrash", "first crash", in: countly, segmentation: ["tier": "gold"])
+            countly.recordCrashLog("step two")
+            Self.recordCrash("SecondCrash", "second crash", in: countly)
+        }
+    }
+
+    func testConsentRemoved() throws {
+        let requireConsent: (CountlyConfig) -> Void = { $0.requiresConsent = true }
+        try assertRequests("consent-removed", adjust: requireConsent) { countly, settle in
+            let features: [CLYConsent] = [.userDetails, .events, .viewTracking, .crashReporting]
+            countly.recordCrashLog("before the consent")
+            Countly.user().setProperty("early", value: 1)
+            countly.views().startView("Early")
+            countly.startEvent("early")
+            settle()
+            countly.giveConsent(forFeature: .sessions)
+            countly.giveConsent(forFeatures: features)
+            countly.endEvent("early")
+            countly.beginSession()
+            countly.views().startView("Home")
+            countly.startEvent("timed")
+            countly.recordCrashLog("with the consent")
+            settle()
+            Countly.user().setProperty("late", value: 1)
+            countly.cancelConsent(forFeature: .userDetails)
+            countly.cancelConsent(forFeatures: features)
+            countly.views().startView("After")
+            countly.endEvent("timed")
+            Countly.user().save()
+            settle()
+            countly.giveConsent(forFeatures: features)
+            countly.recordEvent("after_all")
+            countly.endEvent("timed")
+            Countly.user().save()
+            Self.recordCrash("AfterAll", "after all", in: countly)
+            countly.cancelConsent(forFeature: .sessions)
+            countly.giveConsent(forFeature: .sessions)
+            countly.beginSession()
+            countly.endSession()
+        }
+    }
+
+    /// The count of an event cannot be negative in this SDK, so the event that has a negative one elsewhere has 0 here.
+    func testLimits() throws {
+        let shortLimits: (CountlyConfig) -> Void = { config in
+            config.sdkInternalLimits().setMaxKeyLength(10)
+            config.sdkInternalLimits().setMaxValueSize(20)
+            config.sdkInternalLimits().setMaxSegmentationValues(5)
+        }
+        try assertRequests("limits", adjust: shortLimits) { countly, _ in
+            countly.recordEvent("special", segmentation: [
+                "quotes": "a'\"b\\c",
+                "signs": "a&b=c+d%20e",
+                "lines": "a\nb",
+                "time": "2026-01-02T03:04Z",
+                "emoji": "\u{1F600}"
+            ])
+            let longText = ["a_long_name_of_a_value": "a text of 20 letters and more"]
+            countly.recordEvent("a_long_key_of_an_event", segmentation: longText)
+            countly.recordEvent("many", segmentation: ["s1": 1, "s2": 2, "s3": 3, "s4": 4, "s5": 5, "s6": 6, "s7": 7])
+            countly.recordEvent("partly", segmentation: ["good": "yes", "nothing": NSNull(), "broken": Double.nan])
+            countly.recordEvent("negative", segmentation: nil, count: 0, sum: -1.5, duration: -3)
+            countly.recordEvent("zero", count: 0)
+            countly.recordEvent("")
+        }
+    }
+
     // MARK: - Scenario runner
+
+    /// Records a handled exception of the given type and reason.
+    private static func recordCrash(
+        _ type: String, _ reason: String, in countly: Countly, segmentation: [String: Any]? = nil
+    ) {
+        let exception = NSException(name: NSExceptionName(type), reason: reason, userInfo: nil)
+        countly.record(exception, isFatal: false, stackTrace: nil, segmentation: segmentation)
+    }
 
     /// The event segmentation of the parity scenario, with one value of every type.
     private static func paritySegmentation() -> [String: Any] {
@@ -112,7 +293,10 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
             "doubleList": [1.1, 2.2, 3.3],
             "boolList": [true, false, true],
             "mixedList": ["value1", 2, 3.3, true] as [Any],
-            "mapList": [["key1": "value1", "key2": 2], ["key1": "value2", "key2": 3], ["key1": "value3", "key2": 4]] as [[String: Any]],
+            "mapList": [["key1": "value1", "key2": 2], ["key1": "value2", "key2": 3], [
+                "key1": "value3",
+                "key2": 4
+            ]] as [[String: Any]]
         ]
     }
 
@@ -122,10 +306,12 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
     ///   - name: scenario name, the record file name without .json
     ///   - adjust: changes the scenario makes to the common config
     ///   - scenario: the calls, given the SDK and a function that waits until the SDK has sent what the calls queued
-    private func assertRequests(_ name: String, adjust: (CountlyConfig) -> Void = { _ in }, _ scenario: (Countly, () -> Void) -> Void) throws {
+    private func assertRequests(_ name: String, adjust: (CountlyConfig) -> Void = { _ in },
+                                _ scenario: (Countly, () -> Void) -> Void) throws {
         MockURLProtocol.requestHandler = { [weak self] request in
             self?.capture(request)
-            return ("{\"result\":\"Success\"}".data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+            return ("{\"result\":\"Success\"}".data(using: .utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
         }
         let config = CountlyConfig()
         config.appKey = "parity-app-key"
@@ -146,7 +332,8 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
         let current = try report()
         let file = Self.recordURL(name)
         if ProcessInfo.processInfo.environment["COUNTLY_UPDATE_REQUESTS"] == "1" {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
             try current.write(to: file, atomically: true, encoding: .utf8)
             return
         }
@@ -155,9 +342,13 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
             XCTFail("no \(path), run this class with TEST_RUNNER_COUNTLY_UPDATE_REQUESTS=1")
             return
         }
-        let normalized = committed.replacingOccurrences(of: "\r\n", with: "\n")
+        let normalized = Self.withShortEmptyValues(committed.replacingOccurrences(of: "\r\n", with: "\n"))
         if normalized != current {
-            XCTFail("the requests of the \(name) scenario differ from \(path). If that is deliberate, run this class with TEST_RUNNER_COUNTLY_UPDATE_REQUESTS=1, check the difference and add a line to CHANGELOG.md.\n" + Self.difference(normalized, current))
+            XCTFail("the requests of the \(name) scenario differ from \(path). If that is deliberate, run this class " +
+                    "with TEST_RUNNER_COUNTLY_UPDATE_REQUESTS=1, check the difference and add a line to " +
+                    "CHANGELOG.md.\n" +
+                Self.difference(normalized,
+                                current))
         }
     }
 
@@ -243,7 +434,8 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
 
     /// The record file of a scenario on this platform, in api/requests/ next to the CountlyTests folder.
     private static func recordURL(_ name: String) -> URL {
-        return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("api/requests/\(platform)/\(name).json")
+        return URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("api/requests/\(platform)/\(name).json")
     }
 
     /// The committed record of a scenario on this platform: from api/requests/ in the source tree, or from the copy in
@@ -262,8 +454,8 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
 
     /// The record of the sent requests: each with its path and its parameters, the values that change from run to run
     /// masked, the JSON parameters parsed and the keys of every object sorted. The SDK sends health checks and server
-    /// config requests on their own, outside its queue, so they reach the server at no fixed point among the others: the
-    /// record keeps the queued requests in the order they were sent, and lists those after them, sorted.
+    /// config requests on their own, outside its queue, so they reach the server at no fixed point among the others:
+    /// the record keeps the queued requests in the order they were sent, and lists those after them, sorted.
     private func report() throws -> String {
         let records: [[String: Any]] = sentRequests().map { request in
             var params: [String: Any] = [:]
@@ -278,8 +470,14 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
         }
         let queued = records.filter { !Self.isDirect($0) }
         let direct = try records.filter { Self.isDirect($0) }.sorted { try Self.compact($0) < Self.compact($1) }
-        let data = try JSONSerialization.data(withJSONObject: queued + direct, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        return (String(data: data, encoding: .utf8) ?? "") + "\n"
+        let data = try JSONSerialization.data(withJSONObject: queued + direct,
+                                              options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        return Self.withShortEmptyValues(String(data: data, encoding: .utf8) ?? "") + "\n"
+    }
+
+    /// Writes an empty object or list on one line, as the system versions do not agree on its line breaks.
+    private static func withShortEmptyValues(_ json: String) -> String {
+        return json.replacingOccurrences(of: "([\\[{])\\s+([\\]}])", with: "$1$2", options: .regularExpression)
     }
 
     /// Whether a recorded request is one the SDK sends outside its queue: a health check or a server config request.
@@ -289,7 +487,8 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
 
     /// A record as one line of JSON with its keys sorted, which orders the requests sent outside the queue.
     private static func compact(_ record: [String: Any]) throws -> String {
-        return String(data: try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys]), encoding: .utf8) ?? ""
+        return String(data: try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys]),
+                      encoding: .utf8) ?? ""
     }
 
     /// A parameter value as the record keeps it: masked, parsed and masked when it is JSON, or as sent.
@@ -297,7 +496,8 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
         if maskedParams.contains(key) {
             return mask
         }
-        guard jsonParams.contains(key), let data = value.data(using: .utf8), let parsed = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
+        guard jsonParams.contains(key), let data = value.data(using: .utf8),
+              let parsed = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
             return value
         }
         if key == "metrics" || key == "hc", let object = parsed as? [String: Any] {
@@ -305,8 +505,15 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
         }
         if key == "events", let events = parsed as? [[String: Any]] {
             return events.map { event -> [String: Any] in
-                let fields = (event["key"] as? String) == "[CLY]_view" ? maskedEventFields.union(["dur"]) : maskedEventFields
-                return masked(event, fields)
+                let fields = (event["key"] as? String) == "[CLY]_view" ? maskedEventFields
+                    .union(["dur"]) : maskedEventFields
+                var copy = masked(event, fields)
+                // which entries stay depends on the order of the dictionary, so only their number is recorded
+                if (event["key"] as? String) == "many", let entries = event["segmentation"] as? [String: Any] {
+                    let names = (0..<entries.count).map { ("entry \($0 + 1)", mask) }
+                    copy["segmentation"] = Dictionary(uniqueKeysWithValues: names)
+                }
+                return copy
             }
         }
         if key == "crash", let object = parsed as? [String: Any] {

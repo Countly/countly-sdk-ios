@@ -13,8 +13,8 @@ class TestUtils {
     static let commonDeviceId: String = "deviceId"
     static let commonAppKey: String = "appkey"
     static let host: String = "https://YOUR_SERVER"
-    static let SDK_VERSION = "26.8.1"
-    static let SDK_NAME = "objc-native-ios"
+    static let sdkVersion = "26.8.1"
+    static let sdkName = "objc-native-ios"
 
     static func cleanup() {
         let config = createBaseConfig()
@@ -37,9 +37,8 @@ class TestUtils {
     /// Answers a behavior settings fetch of the running SDK with the given settings and returns once they are applied.
     /// Every other request fails, so requests stay queued. The SDK has to be started with `config`, which uses
     /// `MockURLProtocol`. `onRequest` gets each request from then on, on the thread that loads it.
-    static func applyBehaviorSettings(
-        _ settings: ServerConfigBuilder, to config: CountlyConfig, onRequest: @escaping (URLRequest) -> Void = { _ in }
-    ) {
+    static func applyBehaviorSettings(_ settings: ServerConfigBuilder, to config: CountlyConfig,
+                                      onRequest: @escaping (URLRequest) -> Void = { _ in }) {
         let answer = settings.build()
         MockURLProtocol.requestHandler = { request in
             onRequest(request)
@@ -78,9 +77,7 @@ class TestUtils {
     /// over `sleep` whenever the thing being waited for is observable: a fixed sleep either
     /// wastes time or, on CI, expires before the work has landed.
     @discardableResult
-    static func waitUntil(
-        _ description: String, timeout: TimeInterval = 10.0, _ condition: () -> Bool
-    ) -> Bool {
+    static func waitUntil(_ description: String, timeout: TimeInterval = 10.0, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() && Date() < deadline {
             RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.02))
@@ -102,7 +99,7 @@ class TestUtils {
     }
 
     static func validateRequest(_ params: [String: Any], _ idx: Int, from source: [String]? = nil) {
-        validateRequest(params, idx, { request in }, from: source)
+        validateRequest(params, idx, { _ in }, from: source)
     }
 
     /// Returns the request at `idx` in `source`, or in the persisted request queue when no
@@ -110,18 +107,19 @@ class TestUtils {
     /// fewer requests than that, so a test whose SDK queued fewer requests than expected fails
     /// on its assertions instead of trapping on the subscript and killing the whole test runner.
     static func requestAt(_ idx: Int, from source: [String]? = nil) -> String? {
-        guard let rq = source ?? getCurrentRQ() else {
+        guard let requestQueue = source ?? getCurrentRQ() else {
             XCTFail("Request queue is nil.")
             return nil
         }
-        guard rq.indices.contains(idx) else {
-            XCTFail("Request index \(idx) out of bounds. RQ count: \(rq.count).")
+        guard requestQueue.indices.contains(idx) else {
+            XCTFail("Request index \(idx) out of bounds. RQ count: \(requestQueue.count).")
             return nil
         }
-        return rq[idx]
+        return requestQueue[idx]
     }
 
-    static func validateRequest(_ params: [String: Any], _ idx: Int, _ customValidator: ([String: Any]) -> Void, from source: [String]? = nil) {
+    static func validateRequest(_ params: [String: Any], _ idx: Int, _ customValidator: ([String: Any]) -> Void,
+                                from source: [String]? = nil) {
         guard let requestStr = requestAt(idx, from: source) else {
             return
         }
@@ -188,9 +186,8 @@ class TestUtils {
 
                     if !segmentation.isEmpty {
                         if let eventSegmentation = event["segmentation"] as? [String: Any] {
-                            XCTAssertEqual(
-                                eventSegmentation.count, segmentation.count,
-                                "Expected segmentation: \(segmentation), got: \(eventSegmentation)")
+                            XCTAssertEqual(eventSegmentation.count, segmentation.count,
+                                           "Expected segmentation: \(segmentation), got: \(eventSegmentation)")
                             for (key, value) in segmentation {
                                 guard let segValue = eventSegmentation[key] else {
                                     let msg =
@@ -236,22 +233,22 @@ class TestUtils {
                 XCTFail("Failed to parse JSON: \(error)")
             }
         }
-        //XCTFail((request["events"] as? String)!)
-        //ModuleEventsTests.validateEventInRQ(
+        // XCTFail((request["events"] as? String)!)
+        // ModuleEventsTests.validateEventInRQ(
         //  TestUtils.commonDeviceId,
         // eventName,
         // segmentation,
-        //1,
-        //0.0,
-        //0.0,
-        //"_CLY_",
-        //"_CLY_",
-        //"_CLY_",
-        //"_CLY_",
-        //idx,
-        //rqCount,
-        //eventIdx,
-        //eventCount
+        // 1,
+        // 0.0,
+        // 0.0,
+        // "_CLY_",
+        // "_CLY_",
+        // "_CLY_",
+        // "_CLY_",
+        // idx,
+        // rqCount,
+        // eventIdx,
+        // eventCount
         // )
     }
 
@@ -274,8 +271,8 @@ class TestUtils {
         let timestampStr = String(val.suffix(13))
         let base64Str = String(val.prefix(val.count - 13))
 
-        let matches = base64Pattern.numberOfMatches(
-            in: base64Str, range: NSRange(location: 0, length: base64Str.utf16.count))
+        let matches = base64Pattern.numberOfMatches(in: base64Str,
+                                                    range: NSRange(location: 0, length: base64Str.utf16.count))
         if matches > 0, let timestamp = Int64(timestampStr) {
             let date = Date(timeIntervalSince1970: TimeInterval(timestamp) / 1000)
             let calendar = Calendar(identifier: .gregorian)
@@ -292,8 +289,8 @@ class TestUtils {
     }
 
     static func validateSdkIdentityParams(_ params: [String: Any]) {
-        XCTAssertEqual(SDK_VERSION, params["sdk_version"] as? String)
-        XCTAssertEqual(SDK_NAME, params["sdk_name"] as? String)
+        XCTAssertEqual(sdkVersion, params["sdk_version"] as? String)
+        XCTAssertEqual(sdkName, params["sdk_name"] as? String)
     }
 
     static func validateRequiredParams(_ params: [String: Any]) {
@@ -341,8 +338,7 @@ class TestUtils {
             if !decodedValue.isEmpty,
                 decodedValue.hasPrefix("{"),
                 decodedValue.hasSuffix("}"),
-                let jsonData = decodedValue.data(using: .utf8)
-            {
+                let jsonData = decodedValue.data(using: .utf8) {
                 do {
                     let jsonObject = try JSONSerialization.jsonObject(with: jsonData, options: [])
                     result[decodedKey] = jsonObject
@@ -383,8 +379,8 @@ class TestUtils {
                 // Element-by-element string comparison so Swift `[String]` matches
                 // NSArray bridged from JSON-parsed request payloads.
                 if arr1.count != arr2.count { return false }
-                for (a, b) in zip(arr1, arr2) {
-                    if "\(a)" != "\(b)" { return false }
+                for (first, second) in zip(arr1, arr2) where "\(first)" != "\(second)" {
+                    return false
                 }
             } else if "\(value)" != "\(otherValue)" {
                 return false
