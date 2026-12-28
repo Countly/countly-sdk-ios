@@ -330,6 +330,8 @@ static dispatch_once_t onceToken;
         CLY_LOG_W(@"%s dropping the request at the head of the queue, reason: request age exceeded the configured drop age, request size: [%lu] bytes", __FUNCTION__, (unsigned long)firstItemInQueue.length);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w330"];
         [CountlyPersistency.sharedInstance removeFromQueue:firstItemInQueue];
+        if (isSdkLogsTransport)
+            [CountlyCommon.sharedInstance countEvictedSdkLogRequest:firstItemInQueue];
         
         [CountlyPersistency.sharedInstance saveToFile];
 
