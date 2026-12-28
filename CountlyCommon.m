@@ -566,7 +566,7 @@ static NSDictionary* CountlySDKLogsUploadableBatch(NSDictionary* batch)
 
     // built before taking the lock, which every logging thread contends for
     // cut to the longest message the server keeps
-    NSString* message = [logString cly_truncatedToLength:kCountlySDKLogsMaxMessageLength];
+    NSString* message = [logString cly_cutToLength:kCountlySDKLogsMaxMessageLength];
     // every line keeps its consent so a later withdrawal can send it back to wait, init lines are decided when init finishes
     id consent = CountlySDKLogsConsentForLine(message) ?: NSNull.null;
     NSDictionary* line = @{
@@ -1929,16 +1929,6 @@ NSString* CountlyJSONFromObject(id object)
     }
 
     return self;
-}
-
-- (NSString *)cly_truncatedToLength:(NSUInteger)length
-{
-    if (self.length <= length)
-        return self;
-
-    // never split a surrogate pair, a lone surrogate would make the whole request unserialisable
-    NSRange boundary = [self rangeOfComposedCharacterSequenceAtIndex:length];
-    return [self substringToIndex:boundary.location];
 }
 
 /// Cuts a string to a length limit. A character of two UTF-16 units, such as an emoji, is kept whole or left out, because half

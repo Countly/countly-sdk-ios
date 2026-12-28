@@ -977,9 +977,9 @@ void CountlySignalHandler(int signalCode)
     lines = [lines subarrayWithRange:NSMakeRange(0, MIN(lines.count, self.maxStackTraceLinesPerThread))];
     NSMutableArray<NSString *>* keptLines = [NSMutableArray arrayWithCapacity:lines.count];
     for (NSString* line in lines)
-        [keptLines addObject:[line cly_truncatedToLength:self.maxStackTraceLineLength]];
+        [keptLines addObject:[line cly_cutToLength:self.maxStackTraceLineLength]];
 
-    NSString* limited = [[keptLines componentsJoinedByString:@"\n"] cly_truncatedToLength:kCountlyMaxStackTraceLength];
+    NSString* limited = [[keptLines componentsJoinedByString:@"\n"] cly_cutToLength:kCountlyMaxStackTraceLength];
     // every limit only removes characters, so a shorter result is a cut one
     if (limited.length < stackTrace.length)
         *wasCut = YES;
@@ -990,7 +990,7 @@ void CountlySignalHandler(int signalCode)
 /// The given crash message cut to maxStackTraceLineLength characters. Sets wasCut to YES when it was cut.
 - (NSString *)limitedMessage:(NSString *)message wasCut:(BOOL *)wasCut
 {
-    NSString* limited = [message cly_truncatedToLength:self.maxStackTraceLineLength];
+    NSString* limited = [message cly_cutToLength:self.maxStackTraceLineLength];
     if (limited.length < message.length)
         *wasCut = YES;
 
