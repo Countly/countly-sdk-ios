@@ -950,4 +950,30 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         XCTAssertEqual(
             1, CountlyPersistency.sharedInstance().remainingRequestCount(), "the failed fresh request stays queued")
     }
+
+    /**
+     * <pre>
+     * A halt that clears the storage has saved the emptied queue by the time it returns. Saved later, the empty queue
+     * would replace what the next start queues.
+     *
+     * 1- Start against a server that fails every request, queue a request and save the queue
+     * 2- Reset the persistency as a halt does, while this thread keeps the saves of other threads waiting
+     * 3- Verify the saved queue is empty
+     * </pre>
+     */
+    func test_haltClearingTheStorage_emptiedQueueIsSavedWhenItReturns() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        _ = startForDropAge(statusCode: 500)
+        queueProbe("left", old: false)
+        let persistency: CountlyPersistency = CountlyPersistency.sharedInstance()
+        persistency.saveToFileSync()
+        XCTAssertEqual(["left"], Self.probes(savedQueue() ?? []), "the queue is saved before the halt")
+
+        objc_sync_enter(persistency)
+        persistency.resetInstance(true)
+        let saved = savedQueue()
+        objc_sync_exit(persistency)
+
+        XCTAssertEqual([], saved)
+    }
 }
