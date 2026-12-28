@@ -31,7 +31,6 @@
 * Mitigated an issue where, with consent required, the end of a manually handled session was sent for the next user after a device ID change without merge.
 * Mitigated an issue where user property values were wrong when the same modifier, such as "incrementBy", was called more than once before a save.
 * Mitigated an issue where one user property value that cannot be sent, such as infinity, dropped all user properties waiting for the save.
-* Mitigated an issue where a crash report was lost when its segmentation or the user info of its exception held an unsupported value, such as a date.
 * Mitigated an issue where an exception or error recorded without a stack trace could be missing on the server.
 * Mitigated an issue where a crash name changed by a crash filter was reported as a changed description, and the other way around.
 * Mitigated an issue where a "maxValueSizePicture" of 0 removed the picture URL of user profiles.
