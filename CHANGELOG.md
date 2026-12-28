@@ -35,6 +35,10 @@
 * Mitigated an issue where requests recorded in temporary device ID mode could wait for the next request after the device ID was set.
 * Mitigated an issue where user property values were wrong when the same modifier, such as "incrementBy", was called more than once before a save.
 * Mitigated an issue where one user property value that cannot be sent, such as infinity, dropped all user properties waiting for the save.
+* Mitigated an issue where an exception or error recorded without a stack trace could be missing on the server.
+* Mitigated an issue where a crash name changed by a crash filter was reported as a changed description, and the other way around.
+* Mitigated an issue where a "maxValueSizePicture" of 0 removed the picture URL of user profiles.
+* Mitigated an issue where a crash could be sent with an unknown or wrong architecture.
 * Mitigated an issue where an event, a crash report or user properties were lost when a length limit cut a text in the middle of an emoji.
 * Mitigated an issue where half of an emoji in a text of the app lost events, crashed the app in an exception or blocked the queue in a direct request.
 * Mitigated an issue where one value that cannot be sent, such as NaN, lost the whole crash report or custom trace it was in.

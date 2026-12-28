@@ -312,7 +312,7 @@
       "crash" : {
         "_app_build" : "<masked>",
         "_app_version" : "<masked>",
-        "_architecture" : "unknown",
+        "_architecture" : "<masked>",
         "_background" : "<masked>",
         "_binary_images" : "<masked>",
         "_build_uuid" : "<masked>",

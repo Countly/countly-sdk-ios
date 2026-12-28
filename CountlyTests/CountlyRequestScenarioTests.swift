@@ -46,6 +46,7 @@ final class CountlyRequestScenarioTests: CountlyBaseTestCase {
         "_device_type",
         "_manufacturer",
         "_cpu",
+        "_architecture",
         "_opengl",
         "_ram_current",
         "_ram_total",

@@ -20,7 +20,8 @@ class CountlyTempConsentModeRequirementTests: TempConsentModeTestCase {
         let work: () -> Void
     }
 
-    /// Starts without a consent requirement and has the server turn it on after some recording. Returns the view.
+    /// Starts without a consent requirement and has the server turn it on after some recording. Returns the view once
+    /// what was recorded has arrived.
     private func startAndRequireConsent(_ config: CountlyConfig, with extra: [String: Any] = [:]) -> String {
         config.requiresConsent = false
         sdk.start(with: config)
@@ -32,6 +33,7 @@ class CountlyTempConsentModeRequirementTests: TempConsentModeTestCase {
         sdk.recordEvent("before")
         Countly.user().set("not_saved", value: "yet")
         applySettings(ServerConfigBuilder().consentRequired(true), with: extra, to: config)
+        waitForRequest("user_details")
         settle()
         return view ?? ""
     }
@@ -43,7 +45,8 @@ class CountlyTempConsentModeRequirementTests: TempConsentModeTestCase {
      *
      * 1- Run without a requirement, then apply settings that require consent and arm a connection test
      * 2- Verify what was recorded before arrives, and nothing that ends the session or tells a consent state
-     * 3- End the timed event and the view, record an error, and verify nothing is sent and crash handling is off
+     * 3- End the timed event and the view, record an error, wait for the connection test to end, and verify nothing is
+     *    sent and crash handling is off
      * 4- Give all consents and verify they arrive on the same session, without another settings request or health check
      * </pre>
      */
@@ -58,6 +61,8 @@ class CountlyTempConsentModeRequirementTests: TempConsentModeTestCase {
         sdk.views().stopView(withID: view)
         recordError("after")
         systemCalls("onTimer:")
+        // it runs on a background queue, and one that only starts after the yes would be sent
+        TestUtils.waitUntil("the connection test to end") { !CountlyConnectionTest.sharedInstance().isBatteryRunning }
         settle()
         XCTAssertEqual([], server.received.map { $0.kind })
         XCTAssertEqual([], storedKinds())
