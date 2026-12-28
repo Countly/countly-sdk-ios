@@ -10,6 +10,7 @@
 #include <stdatomic.h>
 
 NSString* const kCountlyReservedEventOrientation = @"[CLY]_orientation";
+NSString* const kCountlyReservedEventAction = @"[CLY]_action";
 NSString* const kCountlyOrientationKeyMode = @"mode";
 
 NSString* const kCountlyVisibility = @"cly_v";
@@ -343,6 +344,7 @@ static NSDictionary<NSString *, NSString *>* CountlySDKLogsConsentByOwner(void)
         NSString* remoteConfig = NSStringFromSelector(@selector(consentForRemoteConfig));
         NSString* content = NSStringFromSelector(@selector(consentForContent));
         NSString* metrics = NSStringFromSelector(@selector(consentForMetrics));
+        NSString* clicks = NSStringFromSelector(@selector(consentForClicks));
 
         consentByOwner = @{
             @"CountlyViewTracking": views,
@@ -364,6 +366,7 @@ static NSDictionary<NSString *, NSString *>* CountlySDKLogsConsentByOwner(void)
             @"CountlyExperimentInformation": remoteConfig,
             @"CountlyContentBuilder": content,
             @"CountlyContentBuilderInternal": content,
+            @"CountlyRageClickTracker": clicks,
 
             @"Countly recordEvent": events,
             @"Countly recordReservedEvent": events,
@@ -526,6 +529,9 @@ static BOOL CountlySDKLogsConsentGiven(id consent)
 
     if (!consentManager.requiresConsent)
         return YES;
+
+    if (consentManager.isUndecided)
+        return NO;
 
     if (![consent isKindOfClass:NSString.class])
         return consentManager.consentForEvents && consentManager.consentForUserDetails;
@@ -774,6 +780,14 @@ static void CountlySDKLogsSplitByConsent(NSArray* lines, NSMutableArray* buffere
 
     if (isDeliveryDue)
         [self scheduleSdkLogsDelivery:includePartialBatch];
+}
+
+- (void)dropSdkLogLinesAwaitingConsent
+{
+    @synchronized (_sdkLogsLock) {
+        [_sdkLogsAwaitingConsent removeAllObjects];
+        _sdkLogsAwaitingConsentChars = 0;
+    }
 }
 
 - (void)countEvictedSdkLogRequest:(NSString *)queryString
@@ -1280,6 +1294,7 @@ void CountlyRunOnMainThread(dispatch_block_t block)
  */
 - (void)recordOrientationEvenIfUnchanged:(BOOL)evenIfUnchanged
 {
+    CLY_HOLD_CONSENT_CHANGES();
 #if (TARGET_OS_IOS)
     if (!self.enableOrientationTracking)
         return;
@@ -1798,47 +1813,50 @@ const CGFloat kCountlyDismissButtonStandardStatusBarHeight = 20.0;
 
 #pragma mark - Categories
 /// Whether the value is a number JSON can represent: NaN and the infinities are numbers too, but fail a whole serialization.
-static BOOL CountlyIsSupportedNumber(id value)
+BOOL CountlyIsSupportedNumber(id value)
 {
     return [value isKindOfClass:NSNumber.class] && isfinite(((NSNumber *)value).doubleValue);
 }
 
-id CountlyObjectForJSON(id object)
+id CountlyJSONRepresentable(id object)
 {
     if ([object isKindOfClass:NSString.class])
-        return [object cly_wholeCharacters];
+        return [(NSString *)object cly_withoutHalfCharacters];
 
     if (CountlyIsSupportedNumber(object) || [object isKindOfClass:NSNull.class])
         return object;
 
     if ([object isKindOfClass:NSArray.class])
     {
-        NSMutableArray* values = NSMutableArray.new;
-        for (id item in object)
+        NSMutableArray* array = NSMutableArray.new;
+        for (id element in (NSArray *)object)
         {
-            id value = CountlyObjectForJSON(item);
-            if (value)
-                [values addObject:value];
+            id representable = CountlyJSONRepresentable(element);
+            if (representable)
+                [array addObject:representable];
         }
 
-        return values;
+        return array;
     }
 
     if ([object isKindOfClass:NSDictionary.class])
     {
-        NSMutableDictionary* fields = NSMutableDictionary.new;
-        for (id key in object)
-            fields[[key description].cly_wholeCharacters] = CountlyObjectForJSON(object[key]);
+        NSMutableDictionary* dictionary = NSMutableDictionary.new;
+        [(NSDictionary *)object enumerateKeysAndObjectsUsingBlock:^(id key, id value, BOOL* stop)
+        {
+            dictionary[[key description].cly_withoutHalfCharacters] = CountlyJSONRepresentable(value);
+        }];
 
-        return fields;
+        return dictionary;
     }
 
-    CLY_LOG_W(@"%s a value JSON can not hold is left out, type: [%@]", __FUNCTION__, [object class]);
+    CLY_LOG_W(@"%s a value JSON can not represent is left out, type: [%@]", __FUNCTION__, [object class]);
     [CountlyHealthTracker.sharedInstance recordLogCode:@"w206"];
     return nil;
 }
 
-/// The object as JSON, or nil with the reason when JSON can not represent it.
+/// The object as JSON, or nil with the reason when JSON can not represent it. Half of a character in a key passes the check and
+/// fails only here.
 static NSData* CountlyJSONDataFromObject(id object, NSError** error)
 {
     return [NSJSONSerialization isValidJSONObject:object] ? [NSJSONSerialization dataWithJSONObject:object options:0 error:error] : nil;
@@ -1850,7 +1868,7 @@ NSString* CountlyJSONFromObject(id object)
         return nil;
 
     NSError *error = nil;
-    NSData *data = CountlyJSONDataFromObject(object, nil) ?: CountlyJSONDataFromObject(CountlyObjectForJSON(object), &error);
+    NSData *data = CountlyJSONDataFromObject(object, nil) ?: CountlyJSONDataFromObject(CountlyJSONRepresentable(object), &error);
     if (!data)
     {
         CLY_LOG_E(@"%s object can not be represented as JSON and will be dropped, objectType: [%@], error: [%@]", __FUNCTION__, [object class], error.localizedDescription);
@@ -1860,34 +1878,15 @@ NSString* CountlyJSONFromObject(id object)
 }
 
 @implementation NSString (Countly)
-- (NSString *)cly_wholeCharacters
-{
-    // it measures 0 bytes when UTF-8 can not hold the text
-    if (self.length == 0 || [self lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > 0)
-        return self;
-
-    NSMutableString* whole = self.mutableCopy;
-    for (NSUInteger i = 0; i < whole.length; i++)
-    {
-        unichar unit = [whole characterAtIndex:i];
-        if (CFStringIsSurrogateHighCharacter(unit) && i + 1 < whole.length && CFStringIsSurrogateLowCharacter([whole characterAtIndex:i + 1]))
-            i++;
-        else if (CFStringIsSurrogateHighCharacter(unit) || CFStringIsSurrogateLowCharacter(unit))
-            [whole replaceCharactersInRange:NSMakeRange(i, 1) withString:@"\uFFFD"];
-    }
-
-    return whole.copy;
-}
-
 - (NSString *)cly_URLEscaped
 {
     NSCharacterSet* charset = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"];
-    return [self.cly_wholeCharacters stringByAddingPercentEncodingWithAllowedCharacters:charset];
+    return [self.cly_withoutHalfCharacters stringByAddingPercentEncodingWithAllowedCharacters:charset];
 }
 
 - (NSString *)cly_SHA256
 {
-    const char* s = [self.cly_wholeCharacters UTF8String];
+    const char* s = [self.cly_withoutHalfCharacters UTF8String];
     unsigned char digest[CC_SHA256_DIGEST_LENGTH];
     CC_SHA256(s, (CC_LONG)strlen(s), digest);
 
@@ -1900,7 +1899,7 @@ NSString* CountlyJSONFromObject(id object)
 
 - (NSData *)cly_dataUTF8
 {
-    return [self.cly_wholeCharacters dataUsingEncoding:NSUTF8StringEncoding];
+    return [self.cly_withoutHalfCharacters dataUsingEncoding:NSUTF8StringEncoding];
 }
 
 - (NSString *)cly_valueForQueryStringKey:(NSString *)key
@@ -1918,12 +1917,6 @@ NSString* CountlyJSONFromObject(id object)
     return nil;
 }
 
-- (NSString *)cly_cutToLimit:(NSUInteger)limit
-{
-    BOOL isSplit = limit > 0 && CFStringIsSurrogateHighCharacter([self characterAtIndex:limit - 1]) && CFStringIsSurrogateLowCharacter([self characterAtIndex:limit]);
-    return [self substringToIndex:isSplit ? limit - 1 : limit];
-}
-
 - (NSString *)cly_truncatedKey:(NSString *)explanation
 {
     NSUInteger limit = CountlyCommon.sharedInstance.maxKeyLength;
@@ -1931,7 +1924,7 @@ NSString* CountlyJSONFromObject(id object)
     {
         CLY_LOG_W(@"%s key exceeds the SDK key length limit and will be truncated, target: [%@], key: [%@], keyLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, self, (unsigned long)self.length, (unsigned long)limit);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w201"];
-        return [self cly_cutToLimit:limit];
+        return [self cly_cutToLength:limit];
     }
 
     return self;
@@ -1945,7 +1938,7 @@ NSString* CountlyJSONFromObject(id object)
         CLY_LOG_W(@"%s value exceeds the SDK picture value limit and will be truncated, target: [%@], valueLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, (unsigned long)self.length, (unsigned long)limit);
         CLY_LOG_D(@"%s truncated picture value detail, target: [%@], fullValue: [%@]", __FUNCTION__, explanation, self);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w202"];
-        return [self cly_cutToLimit:limit];
+        return [self cly_cutToLength:limit];
     }
     return self;
 }
@@ -1958,10 +1951,48 @@ NSString* CountlyJSONFromObject(id object)
         CLY_LOG_W(@"%s value exceeds the SDK value length limit and will be truncated, target: [%@], valueLength: [%lu], truncatedTo: [%lu]", __FUNCTION__, explanation, (unsigned long)self.length, (unsigned long)limit);
         CLY_LOG_D(@"%s truncated value detail, target: [%@], fullValue: [%@]", __FUNCTION__, explanation, self);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w202"];
-        return [self cly_cutToLimit:limit];
+        return [self cly_cutToLength:limit];
     }
 
     return self;
+}
+
+/// Cuts a string to a length limit. A character of two UTF-16 units, such as an emoji, is kept whole or left out, because half
+/// of one can not be sent.
+- (NSString *)cly_cutToLength:(NSUInteger)limit
+{
+    if (self.length <= limit)
+        return self;
+
+    if (limit > 0 && CFStringIsSurrogateHighCharacter([self characterAtIndex:limit - 1]) && CFStringIsSurrogateLowCharacter([self characterAtIndex:limit]))
+        limit--;
+
+    return [self substringToIndex:limit];
+}
+
+/// Replaces every half of a character of two UTF-16 units, such as an emoji that was cut, with U+FFFD, because UTF-8 can not
+/// hold it, so neither can JSON nor a request. A string without any is returned as it is.
+- (NSString *)cly_withoutHalfCharacters
+{
+    // it measures 0 bytes when UTF-8 can not hold the string
+    if (self.length == 0 || [self lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > 0)
+        return self;
+
+    NSMutableString* text = self.mutableCopy;
+    NSUInteger i = 0;
+
+    while (i < text.length)
+    {
+        unichar unit = [text characterAtIndex:i];
+        BOOL isWhole = i + 1 < text.length && CFStringIsSurrogateHighCharacter(unit) && CFStringIsSurrogateLowCharacter([text characterAtIndex:i + 1]);
+
+        if (!isWhole && (CFStringIsSurrogateHighCharacter(unit) || CFStringIsSurrogateLowCharacter(unit)))
+            [text replaceCharactersInRange:NSMakeRange(i, 1) withString:@"\uFFFD"];
+
+        i += isWhole ? 2 : 1;
+    }
+
+    return text.copy;
 }
 
 @end

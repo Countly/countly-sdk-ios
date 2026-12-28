@@ -50,6 +50,8 @@ extern NSString* const kCountlyVTKeyName;
 - (void)applicationWillEnterForeground;
 - (void)applicationWillTerminate;
 - (void)resetFirstView;
+/// Forgets every view without recording an end, so that no later event or view names one of them.
+- (void)forgetViews;
 
 - (void)addSegmentationToViewWithID:(NSString *)viewID segmentation:(NSDictionary *)segmentation;
 /**

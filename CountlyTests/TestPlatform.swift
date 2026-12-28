@@ -84,6 +84,13 @@ enum TestPlatform {
         static let reportsCarrier = false
     #endif
 
+    /// `_has_hinge` tells a foldable by its model identifier: `TARGET_OS_IOS`, so iOS and Mac Catalyst.
+    #if os(iOS)
+        static let reportsHinge = true
+    #else
+        static let reportsHinge = false
+    #endif
+
     // MARK: - Feature surface
 
     /// Feedback widgets, the star rating dialog and the content zone are WebKit-backed:

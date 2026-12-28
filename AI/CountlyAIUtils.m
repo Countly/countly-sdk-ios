@@ -494,7 +494,7 @@ static const NSUInteger kCountlyAIJSONDigits = 100;
 + (id)frozenJSONValueOf:(id)value levels:(NSUInteger)levels
 {
     if ([value isKindOfClass:NSString.class])
-        return [[value cly_wholeCharacters] copy];
+        return [[value cly_withoutHalfCharacters] copy];
 
     if ([value isKindOfClass:NSNull.class])
         return value;
@@ -529,7 +529,7 @@ static const NSUInteger kCountlyAIJSONDigits = 100;
             if (!frozen)
                 return nil;
 
-            fields[[key cly_wholeCharacters]] = frozen;
+            fields[[key cly_withoutHalfCharacters]] = frozen;
         }
         return fields.copy;
     }

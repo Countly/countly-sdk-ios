@@ -119,7 +119,7 @@ class CountlySegmentationTests: CountlyBaseTestCase {
     }
 
     /// Only the half of a character is replaced, and a text without one stays the same object.
-    func test_wholeCharacters_replacesOnlyHalves() {
+    func test_withoutHalfCharacters_replacesOnlyHalves() {
         let cases: [([unichar], [unichar])] = [
             ([], []), ([0x61, 0x20AC], [0x61, 0x20AC]), ([0xD83D, 0xDE00], [0xD83D, 0xDE00]),
             ([0xD83D], [0xFFFD]), ([0xDE00], [0xFFFD]), ([0xDE00, 0xD83D], [0xFFFD, 0xFFFD]),
@@ -128,7 +128,7 @@ class CountlySegmentationTests: CountlyBaseTestCase {
         ]
         for (given, expected) in cases {
             let text = NSString(characters: given, length: given.count)
-            let whole = text.cly_wholeCharacters() as NSString
+            let whole = text.cly_withoutHalfCharacters() as NSString
             XCTAssertEqual(expected, (0..<whole.length).map { whole.character(at: $0) }, "\(given)")
             if given == expected {
                 XCTAssertTrue(whole === text, "\(given)")

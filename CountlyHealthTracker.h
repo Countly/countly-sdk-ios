@@ -28,7 +28,11 @@
 
 - (void)saveState;
 
+/// Sends the health check once in a run. While the user has not decided about a required consent it waits for the decision.
 - (void)sendHealthCheck;
+
+/// Sends the health check when it waited for the decision, which the user has made now.
+- (void)sendHealthCheckIfWaiting;
 
 /// Stops the health check request for the lifetime of the SDK instance, as the developer asked for in the configuration. The
 /// counters keep counting, since the other modules keep reporting to the health tracker.
@@ -61,3 +65,5 @@ void CountlyHealthTrackerStopRecordingForCrash(void);
 /// Lifts CountlyHealthTrackerStopRecordingForCrash once crash reporting starts again, since the app can outlive a reported crash
 /// through a handler of its own.
 void CountlyHealthTrackerResumeRecordingAfterCrash(void);
+/// Whether an automatically detected crash is being reported. Async signal safe.
+BOOL CountlyHealthTrackerIsRecordingStoppedForCrash(void);
