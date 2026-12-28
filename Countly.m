@@ -928,6 +928,8 @@ static dispatch_once_t onceToken;
 
         [CountlyHealthTracker.sharedInstance sendHealthCheck];
 
+        [CountlySessionReplayHooksCurrent() deviceIDChangedWithoutMerge:YES];
+
         return;
     }
 
@@ -949,6 +951,7 @@ static dispatch_once_t onceToken;
 
         [CountlyConnectionManager.sharedInstance sendOldDeviceID:oldDeviceID];
         [CountlySessionReplayHooksCurrent() deviceIDMerged:oldDeviceID into:deviceID];
+        [CountlySessionReplayHooksCurrent() deviceIDChangedWithoutMerge:NO];
     }
     else
     {
@@ -974,6 +977,7 @@ static dispatch_once_t onceToken;
 
         [CountlyConsentManager.sharedInstance cancelConsentForAllFeaturesWithoutSendingConsentsRequest];
         [CountlyServerConfig.sharedInstance fetchSessionReplayStudyOfNextUser];
+        [CountlySessionReplayHooksCurrent() deviceIDChangedWithoutMerge:YES];
 
         [self resume];
         [CountlyConsentManager.sharedInstance startAutomaticFeaturesWhileUndecided];

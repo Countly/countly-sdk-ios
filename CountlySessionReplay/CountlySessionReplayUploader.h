@@ -20,7 +20,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Queues one chunk.
 /// @param chunk the gzip compressed chunk
-/// @param deviceID the device ID of the user who was recorded, nil while it is temporary; the chunk is sent under it
+/// @param deviceID the device ID of the user who was recorded, nil or empty while it is temporary; the chunk is sent under it
 /// @param meta the fields of the recording, the same for each of its chunks
 - (void)addChunk:(NSData *)chunk deviceID:(nullable NSString *)deviceID recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta;
 

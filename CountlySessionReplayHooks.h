@@ -23,8 +23,13 @@ extern NSString* const kCountlyReservedEventRecordingStart;
 /// The session replay consent was given or withdrawn.
 - (void)consentChanged:(BOOL)given;
 
-/// The user goes on with another device ID, and the server merges the one they had into it. Can be called on any thread.
+/// The user goes on with another device ID, and the server merges the one they had into it. Called before
+/// @c deviceIDChangedWithoutMerge:. Can be called on any thread.
 - (void)deviceIDMerged:(NSString *)oldDeviceID into:(NSString *)newDeviceID;
+
+/// The device ID changed, also when the offline (temporary ID) mode ends: to another user without a merge, or to another
+/// device ID of the same user. Can be called on any thread.
+- (void)deviceIDChangedWithoutMerge:(BOOL)withoutMerge;
 
 /// An event or a view was recorded. Can be called on any thread.
 - (void)eventRecorded:(NSString *)key segmentation:(nullable NSDictionary *)segmentation;
@@ -40,7 +45,8 @@ extern NSString* const kCountlyReservedEventRecordingStart;
 /// The Session Replay package the app turned on, nil while it has not. Can be called on any thread.
 FOUNDATION_EXPORT id<CountlySessionReplayHooks> _Nullable CountlySessionReplayHooksCurrent(void);
 
-/// Lets the SDK reach the Session Replay package. The package calls it when the app turns it on.
-FOUNDATION_EXPORT void CountlySessionReplayHooksRegister(id<CountlySessionReplayHooks> hooks);
+/// Lets the SDK reach the Session Replay package. The package calls it when the app turns it on, and with nil when the SDK
+/// halts.
+FOUNDATION_EXPORT void CountlySessionReplayHooksRegister(id<CountlySessionReplayHooks> _Nullable hooks);
 
 NS_ASSUME_NONNULL_END
