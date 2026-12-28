@@ -5,6 +5,7 @@
 // Please visit www.count.ly for more information.
 
 #import "CountlyCommon.h"
+#import <stdatomic.h>
 
 CLYConsent const CLYConsentSessions             = @"sessions";
 CLYConsent const CLYConsentEvents               = @"events";
@@ -19,9 +20,51 @@ CLYConsent const CLYConsentFeedback             = @"feedback";
 CLYConsent const CLYConsentRemoteConfig         = @"remote-config";
 CLYConsent const CLYConsentContent              = @"content";
 CLYConsent const CLYConsentMetrics              = @"metrics";
-CLYConsent const CLYConsentSessionReplay        = @"session_replay";
 CLYConsent const CLYConsentClicks               = @"clicks";
+CLYConsent const CLYConsentSessionReplay        = @"session_replay";
 
+
+/// What the current user decided about the consent for all features, by the configuration or by a call.
+typedef NS_ENUM(NSInteger, CLYConsentDecision)
+{
+    CLYConsentDecisionNone = 0,
+    CLYConsentDecisionGiven,
+    CLYConsentDecisionRefused
+};
+
+static atomic_bool s_isTempConsentModeEnabled = false;
+
+/// The lock that a consent decision, a change of the user and every recording call share in temporary consent mode.
+static NSRecursiveLock* CountlyConsentChangeLock(void)
+{
+    static NSRecursiveLock* lock = nil;
+    static dispatch_once_t lockOnce;
+    dispatch_once(&lockOnce, ^{lock = NSRecursiveLock.new;});
+    return lock;
+}
+
+/// Takes the lock in temporary consent mode, and returns whether it did. The report of a crash that ends the app does not wait for it,
+/// as the thread that has it may wait for a lock of the crashed one.
+BOOL CountlyHoldConsentChanges(void)
+{
+    if (!atomic_load(&s_isTempConsentModeEnabled) || CountlyHealthTrackerIsRecordingStoppedForCrash())
+        return NO;
+
+    [CountlyConsentChangeLock() lock];
+    return YES;
+}
+
+/// Gives the lock back when CountlyHoldConsentChanges took it.
+void CountlyReleaseConsentChanges(BOOL *isHolding)
+{
+    if (*isHolding)
+        [CountlyConsentChangeLock() unlock];
+}
+
+@interface CountlyConsentManager ()
+@property (nonatomic) CLYConsentDecision decision;
+@property (atomic) NSUInteger refusalCount;
+@end
 
 @implementation CountlyConsentManager
 
@@ -38,8 +81,8 @@ CLYConsent const CLYConsentClicks               = @"clicks";
 @synthesize consentForRemoteConfig = _consentForRemoteConfig;
 @synthesize consentForContent = _consentForContent;
 @synthesize consentForMetrics = _consentForMetrics;
-@synthesize consentForSessionReplay = _consentForSessionReplay;
 @synthesize consentForClicks = _consentForClicks;
+@synthesize consentForSessionReplay = _consentForSessionReplay;
 
 #pragma mark -
 
@@ -65,10 +108,17 @@ static dispatch_once_t onceToken;
     return self;
 }
 
-/// Sets whether consent is required, and decides the gathered lines against it again.
+/// Sets whether consent is required, and decides the gathered lines against it again. What is recorded for a user who has not decided
+/// stays in memory from the moment on that the features record without a consent.
 - (void)setRequiresConsent:(BOOL)requiresConsent
 {
+    if (requiresConsent && atomic_load(&s_isTempConsentModeEnabled) && self.decision == CLYConsentDecisionNone)
+        [CountlyPersistency.sharedInstance startHolding];
+
     _requiresConsent = requiresConsent;
+
+    if (!requiresConsent)
+        [CountlyPersistency.sharedInstance stopHolding:YES];
 
     [CountlyCommon.sharedInstance redecideSdkLogLinesConsent];
 }
@@ -77,6 +127,7 @@ static dispatch_once_t onceToken;
     // the given consents are forgotten, not withdrawn: a withdrawal would tell the server the user withdrew every consent
     // and unregister the app from push notifications, while halt only resets the SDK
     CLY_LOG_I(@"%s resetting consent manager instance, the given consents are forgotten without a consent request", __FUNCTION__);
+    atomic_store(&s_isTempConsentModeEnabled, false);
     onceToken = 0;
     s_sharedInstance = nil;
 }
@@ -138,22 +189,22 @@ static dispatch_once_t onceToken;
 
     if ([features containsObject:CLYConsentMetrics] && !_consentForMetrics)
         self.consentForMetrics = consent;
+
+    if ([features containsObject:CLYConsentClicks] && !_consentForClicks)
+        self.consentForClicks = consent;
+
+    if ([features containsObject:CLYConsentSessionReplay] && !_consentForSessionReplay)
+        self.consentForSessionReplay = consent;
 }
 
 
 - (void)giveConsentForFeatures:(NSArray *)features
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s giving consent for features, feature count: [%lu], features: [%@]", __FUNCTION__, (unsigned long)features.count, features);
 
     if (!self.requiresConsent)
     {
-        // session replay records only with its consent, also when no consent is required
-        if ([features containsObject:CLYConsentSessionReplay] && !self.consentForSessionReplay)
-        {
-            self.consentForSessionReplay = YES;
-            [self sendSessionReplayConsent];
-        }
-
         CLY_LOG_V(@"%s requiresConsent is not enabled, giving consent for features will be ignored", __FUNCTION__);
         return;
     }
@@ -165,15 +216,21 @@ static dispatch_once_t onceToken;
         return;
     }
 
+    if ([self isIgnoredInTempConsentMode:features])
+        return;
+
     [self recordUnknownFeatures:features];
 
-    [self setConsent:YES forFeaturesWithoutConsent:features];
-
-    if ([features containsObject:CLYConsentSessionReplay] && !self.consentForSessionReplay)
-        self.consentForSessionReplay = YES;
-
-    if ([features containsObject:CLYConsentClicks] && !self.consentForClicks)
-        self.consentForClicks = YES;
+    if (self.isUndecided)
+    {
+        [self keepRecordingsAndRun:^{ [self setGivenForEveryRecordingFeature]; }];
+    }
+    else
+    {
+        [self forgetWhatFollowedARefusal];
+        self.decision = CLYConsentDecisionGiven;
+        [self setConsent:YES forFeaturesWithoutConsent:features];
+    }
 
     [self sendConsents];
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
@@ -193,13 +250,20 @@ static dispatch_once_t onceToken;
 
 - (void)cancelConsentForAllFeaturesWithoutSendingConsentsRequest
 {
+    if (atomic_load(&s_isTempConsentModeEnabled) && self.requiresConsent)
+    {
+        [self startUndecidedUser];
+        return;
+    }
+
+    self.decision = CLYConsentDecisionNone;
     if (!self.requiresConsent)
     {
         CLY_LOG_D(@"%s consent is not required, the given consents are forgotten while every feature keeps working", __FUNCTION__);
         _consentForSessions = _consentForEvents = _consentForUserDetails = _consentForCrashReporting = NO;
         _consentForPushNotifications = _consentForLocation = _consentForViewTracking = _consentForAttribution = NO;
-        _consentForPerformanceMonitoring = _consentForFeedback = _consentForRemoteConfig = _consentForContent = _consentForMetrics = NO;
-        _consentForClicks = NO;
+        _consentForPerformanceMonitoring = _consentForFeedback = _consentForRemoteConfig = _consentForContent = _consentForMetrics = _consentForClicks = NO;
+        _consentForSessionReplay = NO;
     }
 
     NSArray* allFeatures = [self allFeatures];
@@ -215,17 +279,11 @@ static dispatch_once_t onceToken;
 
 - (void)cancelConsentForFeatures:(NSArray *)features shouldSkipSendingConsentsRequest:(BOOL)shouldSkipSendingConsentsRequest
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s cancelling consent for features, feature count: [%lu], features: [%@], skipSendingConsentsRequest: [%@]", __FUNCTION__, (unsigned long)features.count, features, shouldSkipSendingConsentsRequest ? @"YES" : @"NO");
 
     if (!self.requiresConsent)
     {
-        if ([features containsObject:CLYConsentSessionReplay] && self.consentForSessionReplay)
-        {
-            self.consentForSessionReplay = NO;
-            if (!shouldSkipSendingConsentsRequest)
-                [self sendSessionReplayConsent];
-        }
-
         CLY_LOG_V(@"%s requiresConsent is not enabled, cancelling consent for features will be ignored", __FUNCTION__);
         return;
     }
@@ -237,10 +295,27 @@ static dispatch_once_t onceToken;
         return;
     }
 
+    if ([self isIgnoredInTempConsentMode:features])
+        return;
+
     [self recordUnknownFeatures:features];
+
+    if (self.isUndecided)
+    {
+        [self deleteRecordingsAndRefuse];
+        return;
+    }
+
+    // while every feature still has its consent, and user details first, as sending the events would send them too
+    if ([features containsObject:CLYConsentUserDetails] && self.consentForUserDetails)
+        [CountlyUserDetails.sharedInstance clearUserDetails];
+
+    if ([features containsObject:CLYConsentViewTracking] && self.consentForViewTracking)
+        [CountlyViewTrackingInternal.sharedInstance stopAllViewsInternal:nil];
 
     if ([features containsObject:CLYConsentSessions] && self.consentForSessions)
     {
+        [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
         [CountlyConnectionManager.sharedInstance endSession];
         self.consentForSessions = NO;
     }
@@ -281,11 +356,17 @@ static dispatch_once_t onceToken;
     if ([features containsObject:CLYConsentMetrics] && self.consentForMetrics)
         self.consentForMetrics = NO;
 
+    if ([features containsObject:CLYConsentClicks] && self.consentForClicks)
+        self.consentForClicks = NO;
+
     if ([features containsObject:CLYConsentSessionReplay] && self.consentForSessionReplay)
         self.consentForSessionReplay = NO;
 
-    if ([features containsObject:CLYConsentClicks] && self.consentForClicks)
-        self.consentForClicks = NO;
+    if (atomic_load(&s_isTempConsentModeEnabled))
+    {
+        [self forgetViewsAndTraces];
+        [self noteRefusal];
+    }
 
     if (!shouldSkipSendingConsentsRequest)
     {
@@ -301,10 +382,20 @@ static dispatch_once_t onceToken;
 
 - (void)applyConsentRequirement:(BOOL)requiresConsent
 {
+    CLY_HOLD_CONSENT_CHANGES();
     if (requiresConsent == self.requiresConsent)
         return;
 
     CLY_LOG_I(@"%s the consent requirement changes while the SDK runs, features without a given consent will be %@", __FUNCTION__, requiresConsent ? @"stopped" : @"started");
+
+    if (atomic_load(&s_isTempConsentModeEnabled) && self.decision == CLYConsentDecisionNone)
+    {
+        [self applyConsentRequirementWithoutDecision:requiresConsent];
+        return;
+    }
+
+    if (!requiresConsent)
+        [self forgetWhatFollowedARefusal];
 
     if (requiresConsent)
     {
@@ -334,6 +425,12 @@ static dispatch_once_t onceToken;
 
 - (void)sendConsents
 {
+    if (self.isUndecided)
+    {
+        CLY_LOG_D(@"%s the user has not decided about the consent, there is no consents state to send", __FUNCTION__);
+        return;
+    }
+
     NSDictionary * consents =
     @{
         CLYConsentSessions: @(self.consentForSessions),
@@ -349,8 +446,8 @@ static dispatch_once_t onceToken;
         CLYConsentRemoteConfig: @(self.consentForRemoteConfig),
         CLYConsentContent: @(self.consentForContent),
         CLYConsentMetrics: @(self.consentForMetrics),
-        CLYConsentSessionReplay: @(self.consentForSessionReplay),
         CLYConsentClicks: @(self.consentForClicks),
+        CLYConsentSessionReplay: @(self.consentForSessionReplay),
     };
 
     CLY_LOG_D(@"%s consents state will be sent to the server, feature count: [%lu]", __FUNCTION__, (unsigned long)consents.count);
@@ -358,14 +455,6 @@ static dispatch_once_t onceToken;
     [CountlyConnectionManager.sharedInstance sendConsents:[consents cly_JSONify]];
 }
 
-
-/// Sends the session replay consent on its own, for an app that requires no consent and so sends no other.
-- (void)sendSessionReplayConsent
-{
-    CLY_LOG_D(@"%s session replay consent state will be sent to the server, given: [%@]", __FUNCTION__, self.consentForSessionReplay ? @"YES" : @"NO");
-
-    [CountlyConnectionManager.sharedInstance sendConsents:[@{CLYConsentSessionReplay: @(self.consentForSessionReplay)} cly_JSONify]];
-}
 
 /// Logs a warning and records log code w402 for every name in a consent call that is not a feature the SDK knows. Those names
 /// are ignored, the known names in the same call still apply.
@@ -399,11 +488,238 @@ static dispatch_once_t onceToken;
         CLYConsentRemoteConfig,
         CLYConsentContent,
         CLYConsentMetrics,
-        CLYConsentSessionReplay,
         CLYConsentClicks,
+        CLYConsentSessionReplay,
     ];
 }
 
+
+#pragma mark - Temporary consent mode
+
++ (BOOL)isTempConsentModeEnabled
+{
+    return atomic_load(&s_isTempConsentModeEnabled);
+}
+
+
+- (BOOL)isUndecided
+{
+    return atomic_load(&s_isTempConsentModeEnabled) && _requiresConsent && self.decision == CLYConsentDecisionNone;
+}
+
+
+- (void)readTempConsentMode:(CountlyConfig *)config
+{
+    BOOL givesAllConsents = config.enableAllConsents || [self isEveryFeatureIn:config.consents];
+    self.decision = givesAllConsents ? CLYConsentDecisionGiven : CLYConsentDecisionNone;
+    atomic_store(&s_isTempConsentModeEnabled, config.enableTempConsentMode);
+
+    if (config.enableTempConsentMode && config.requiresConsent)
+        self.requiresConsent = YES;
+}
+
+
+/// Whether the given features leave out none that the SDK knows.
+- (BOOL)isEveryFeatureIn:(NSArray *)features
+{
+    return features.count && [[NSSet setWithArray:[self allFeatures]] isSubsetOfSet:[NSSet setWithArray:features]];
+}
+
+
+/// Whether a consent call is ignored, as in temporary consent mode consent is given and cancelled for all features at once only.
+- (BOOL)isIgnoredInTempConsentMode:(NSArray *)features
+{
+    if (!atomic_load(&s_isTempConsentModeEnabled) || [self isEveryFeatureIn:features])
+        return NO;
+
+    CLY_LOG_W(@"%s consent can only be given or cancelled for all features at once in temporary consent mode, the call will be ignored, features: [%@]", __FUNCTION__, features);
+    [CountlyHealthTracker.sharedInstance recordLogCode:@"w402"];
+    return YES;
+}
+
+
+/// Gives the consent of the features that record, which work already, without starting them again.
+- (void)setGivenForEveryRecordingFeature
+{
+    _consentForSessions = _consentForEvents = _consentForUserDetails = _consentForCrashReporting = YES;
+    _consentForLocation = _consentForViewTracking = _consentForAttribution = YES;
+    _consentForPerformanceMonitoring = _consentForMetrics = _consentForClicks = YES;
+    self.decision = CLYConsentDecisionGiven;
+}
+
+
+/// Starts or stops the features that need answers of the server, which wait until the user decides.
+- (void)setConsentForWaitingFeatures:(BOOL)consent
+{
+    self.consentForPushNotifications = consent;
+    self.consentForFeedback = consent;
+    self.consentForRemoteConfig = consent;
+    self.consentForContent = consent;
+}
+
+
+/**
+ * Stores and sends what was recorded while the user was undecided, and starts what waited for the consent.
+ * @param endUndecidedState gives the consent, or lifts the requirement
+ */
+- (void)keepRecordingsAndRun:(dispatch_block_t)endUndecidedState
+{
+    CLY_LOG_I(@"%s what was recorded while the user was undecided about the consent will be stored and sent", __FUNCTION__);
+
+    // events and unsaved user details are kept in memory only, so they are stored as the requests they become
+    [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
+    endUndecidedState();
+    [CountlyPersistency.sharedInstance stopHolding:YES];
+
+    [CountlyCrashReporter.sharedInstance startCrashReportingAfterDecision];
+    [self setConsentForWaitingFeatures:YES];
+#if (TARGET_OS_IOS || TARGET_OS_VISION)
+    [CountlyContentBuilderInternal.sharedInstance enterContentZoneOfBehaviorSettings];
+#endif
+    [self sendWaitingRequests];
+    [CountlyConnectionManager.sharedInstance proceedOnQueue];
+}
+
+
+/// Deletes what was recorded while the user was undecided, and sends what a start without consent sends.
+- (void)deleteRecordingsAndRefuse
+{
+    CLY_LOG_I(@"%s what was recorded while the user was undecided about the consent will be deleted", __FUNCTION__);
+
+    [self forgetRecordings];
+    [self noteRefusal];
+    [CountlyPersistency.sharedInstance stopHolding:NO];
+
+    [self sendWaitingRequests];
+    [self sendConsents];
+    [CountlyConnectionManager.sharedInstance sendLocationInfo];
+}
+
+
+/// Sends the behavior settings request and the health check, when they waited until the user decided.
+- (void)sendWaitingRequests
+{
+    [CountlyServerConfig.sharedInstance fetchServerConfigIfWaiting];
+    [CountlyHealthTracker.sharedInstance sendHealthCheckIfWaiting];
+}
+
+
+/// Has every feature forget what it holds of the current user. Nothing is left to report it, neither later nor for another user.
+- (void)forgetRecordings
+{
+#if (TARGET_OS_IOS || TARGET_OS_TV)
+    [CountlyViewTrackingInternal.sharedInstance stopAutoViewTracking];
+#endif
+    [CountlyConnectionManager.sharedInstance forgetSession];
+    [CountlyPersistency.sharedInstance clearAllTimedEvents];
+    [CountlyUserDetails.sharedInstance clearUserDetails];
+    [CountlyCrashReporter.sharedInstance clearCrashLogs];
+    [CountlyPerformanceMonitoring.sharedInstance stopPerformanceMonitoring];
+    [CountlyLocationManager.sharedInstance forgetLocation];
+#if (TARGET_OS_IOS || TARGET_OS_VISION)
+    [CountlyContentBuilderInternal.sharedInstance forgetEarlyTriggers];
+#endif
+    [self forgetViewsAndTraces];
+    [CountlyCommon.sharedInstance dropSdkLogLinesAwaitingConsent];
+
+    // last, as what the features queued above is not wanted either
+    [CountlyPersistency.sharedInstance flushEvents];
+    [CountlyPersistency.sharedInstance deleteHeldRequests];
+}
+
+
+/// Forgets the views and traces that run and the previous event, which a removed consent alone leaves behind.
+- (void)forgetViewsAndTraces
+{
+    [CountlyViewTrackingInternal.sharedInstance forgetViews];
+    [CountlyPerformanceMonitoring.sharedInstance clearAllCustomTraces];
+    [Countly.sharedInstance forgetPreviousEvent];
+}
+
+
+/// Remembers that the user refused the consent, also for the calls that go on right now.
+- (void)noteRefusal
+{
+    self.decision = CLYConsentDecisionRefused;
+    self.refusalCount++;
+}
+
+
+/// Drops what the SDK kept after a refusal although it had no consent, so that a later consent does not send it.
+- (void)forgetWhatFollowedARefusal
+{
+    if (!atomic_load(&s_isTempConsentModeEnabled) || self.decision != CLYConsentDecisionRefused)
+        return;
+
+    [CountlyUserDetails.sharedInstance clearUserDetails];
+    [CountlyCommon.sharedInstance dropSdkLogLinesAwaitingConsent];
+}
+
+
+- (void)forgetUserBeforeDeviceIDChange
+{
+    if (!atomic_load(&s_isTempConsentModeEnabled) || !self.requiresConsent)
+        return;
+
+    if (self.decision == CLYConsentDecisionGiven)
+    {
+        [CountlyViewTrackingInternal.sharedInstance stopAllViewsInternal:nil];
+        [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
+        [CountlyConnectionManager.sharedInstance endSession];
+        [self setConsentForWaitingFeatures:NO];
+    }
+
+    [self forgetRecordings];
+}
+
+
+/// Makes the user undecided who comes with a device ID change without merge, while consent is required.
+- (void)startUndecidedUser
+{
+    CLY_LOG_I(@"%s the next user has not decided about the consent, what is recorded stays in memory", __FUNCTION__);
+
+    [CountlyPersistency.sharedInstance startHolding];
+    _consentForSessions = _consentForEvents = _consentForUserDetails = _consentForCrashReporting = NO;
+    _consentForPushNotifications = _consentForLocation = _consentForViewTracking = _consentForAttribution = NO;
+    _consentForPerformanceMonitoring = _consentForFeedback = _consentForRemoteConfig = _consentForContent = _consentForMetrics = _consentForClicks = NO;
+    self.decision = CLYConsentDecisionNone;
+    self.refusalCount++;
+    [CountlyCrashReporter.sharedInstance removeCrashHandlers];
+}
+
+
+- (void)startAutomaticFeaturesWhileUndecided
+{
+    if (!self.isUndecided)
+        return;
+
+#if (TARGET_OS_IOS || TARGET_OS_TV)
+    if (CountlyServerConfig.sharedInstance.viewTrackingEnabled)
+        [CountlyViewTrackingInternal.sharedInstance startAutoViewTracking];
+#endif
+    [CountlyPerformanceMonitoring.sharedInstance startPerformanceMonitoring];
+}
+
+
+/// Applies a requirement that changes for a user without a decision. Turned on, the features that record go on in memory and the
+/// others stop until the decision. Lifted, it acts like the consent, but there is no consents state to send.
+- (void)applyConsentRequirementWithoutDecision:(BOOL)requiresConsent
+{
+    if (!requiresConsent)
+    {
+        [self keepRecordingsAndRun:^{ self.requiresConsent = NO; }];
+        return;
+    }
+
+    // as long as it needs no consent
+    [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
+    self.requiresConsent = YES;
+    [CountlyCrashReporter.sharedInstance removeCrashHandlers];
+    [self setConsentForWaitingFeatures:NO];
+}
+
+
+#pragma mark -
 
 - (BOOL)hasAnyConsent
 {
@@ -421,8 +737,8 @@ static dispatch_once_t onceToken;
     self.consentForRemoteConfig ||
     self.consentForContent ||
     self.consentForMetrics ||
-    self.consentForSessionReplay ||
-    self.consentForClicks;
+    self.consentForClicks ||
+    self.consentForSessionReplay;
 }
 
 
@@ -473,6 +789,11 @@ static dispatch_once_t onceToken;
     if (consentForUserDetails)
     {
         CLY_LOG_D(@"%s consent granted, feature: [%@], orientation will be recorded and user details will be saved", __FUNCTION__, CLYConsentUserDetails);
+
+        // what waits was set without the consent, unless the start is still about to send the user properties of the configuration
+        if (CountlyCommon.sharedInstance.hasFinishedInit)
+            [CountlyUserDetails.sharedInstance clearUserDetails];
+
         [CountlyCommon.sharedInstance recordOrientation];
         [CountlyUserDetails.sharedInstance save];
     }
@@ -653,10 +974,23 @@ static dispatch_once_t onceToken;
     }
 }
 
-/// Keeps the session replay consent and lets session replay start or stop recording for it.
+- (void)setConsentForClicks:(BOOL)consentForClicks
+{
+    _consentForClicks = self.requiresConsent && consentForClicks;
+
+    if (consentForClicks)
+    {
+        CLY_LOG_D(@"%s consent granted, feature: [%@], rage clicks will be recorded if they are enabled", __FUNCTION__, CLYConsentClicks);
+    }
+    else
+    {
+        CLY_LOG_D(@"%s consent cancelled, feature: [%@], rage clicks will no longer be recorded", __FUNCTION__, CLYConsentClicks);
+    }
+}
+
 - (void)setConsentForSessionReplay:(BOOL)consentForSessionReplay
 {
-    _consentForSessionReplay = consentForSessionReplay;
+    _consentForSessionReplay = self.requiresConsent && consentForSessionReplay;
 
     if (consentForSessionReplay)
     {
@@ -668,17 +1002,6 @@ static dispatch_once_t onceToken;
     }
 
     [CountlySessionReplayHooksCurrent() consentChanged:consentForSessionReplay];
-}
-
-/// Keeps the clicks consent, which the taps a Behaviour study records need on top of the session replay consent.
-- (void)setConsentForClicks:(BOOL)consentForClicks
-{
-    _consentForClicks = consentForClicks;
-
-    if (consentForClicks)
-        CLY_LOG_D(@"%s consent granted, feature: [%@], the taps of a study can be recorded", __FUNCTION__, CLYConsentClicks);
-    else
-        CLY_LOG_D(@"%s consent cancelled, feature: [%@], the taps of a study will not be recorded", __FUNCTION__, CLYConsentClicks);
 }
 
 - (void)setConsentForContent:(BOOL)consentForContent
@@ -702,7 +1025,7 @@ static dispatch_once_t onceToken;
 
 - (BOOL)consentForSessions
 {
-    if (!self.requiresConsent)
+    if (!self.requiresConsent || self.isUndecided)
       return YES;
 
     return _consentForSessions;
@@ -711,7 +1034,7 @@ static dispatch_once_t onceToken;
 
 - (BOOL)consentForEvents
 {
-    if (!self.requiresConsent)
+    if (!self.requiresConsent || self.isUndecided)
       return YES;
 
     return _consentForEvents;
@@ -720,7 +1043,7 @@ static dispatch_once_t onceToken;
 
 - (BOOL)consentForUserDetails
 {
-    if (!self.requiresConsent)
+    if (!self.requiresConsent || self.isUndecided)
       return YES;
 
     return _consentForUserDetails;
@@ -729,7 +1052,7 @@ static dispatch_once_t onceToken;
 
 - (BOOL)consentForCrashReporting
 {
-    if (!self.requiresConsent)
+    if (!self.requiresConsent || self.isUndecided)
       return YES;
 
     return _consentForCrashReporting;
@@ -747,7 +1070,7 @@ static dispatch_once_t onceToken;
 
 - (BOOL)consentForLocation
 {
-    if (!self.requiresConsent)
+    if (!self.requiresConsent || self.isUndecided)
         return YES;
 
     return _consentForLocation;
@@ -756,7 +1079,7 @@ static dispatch_once_t onceToken;
 
 - (BOOL)consentForViewTracking
 {
-    if (!self.requiresConsent)
+    if (!self.requiresConsent || self.isUndecided)
       return YES;
 
     return _consentForViewTracking;
@@ -765,7 +1088,7 @@ static dispatch_once_t onceToken;
 
 - (BOOL)consentForAttribution
 {
-    if (!self.requiresConsent)
+    if (!self.requiresConsent || self.isUndecided)
       return YES;
 
     return _consentForAttribution;
@@ -774,7 +1097,7 @@ static dispatch_once_t onceToken;
 
 - (BOOL)consentForPerformanceMonitoring
 {
-    if (!self.requiresConsent)
+    if (!self.requiresConsent || self.isUndecided)
         return YES;
 
     return _consentForPerformanceMonitoring;
@@ -806,25 +1129,26 @@ static dispatch_once_t onceToken;
 
 - (BOOL)consentForMetrics
 {
-    if (!self.requiresConsent)
+    if (!self.requiresConsent || self.isUndecided)
         return YES;
     
     return _consentForMetrics;
 }
 
-- (BOOL)consentForSessionReplay
+- (BOOL)consentForClicks
 {
-    // never implied: it is asked for also when no consent is required
-    return _consentForSessionReplay;
+    if (!self.requiresConsent || self.isUndecided)
+        return YES;
+
+    return _consentForClicks;
 }
 
-/// Whether the taps a Behaviour study records may be sent, given with the other consents when none is required.
-- (BOOL)consentForClicks
+- (BOOL)consentForSessionReplay
 {
     if (!self.requiresConsent)
         return YES;
 
-    return _consentForClicks;
+    return _consentForSessionReplay;
 }
 
 @end

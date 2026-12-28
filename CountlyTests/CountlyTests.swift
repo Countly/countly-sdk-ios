@@ -9,8 +9,8 @@
 import XCTest
 @testable import Countly
 
-
-/// A logger that, once armed, keeps the first thread other than the main thread that logs a given line waiting for a while.
+/// A logger that, once armed, keeps the first thread other than the main thread that logs a given line waiting for a
+/// while.
 private final class DelayingLogger: NSObject, CountlyLoggerDelegate {
     private let text: String
     private let delay: TimeInterval
@@ -44,35 +44,39 @@ private final class DelayingLogger: NSObject, CountlyLoggerDelegate {
 }
 
 class CountlyTests: CountlyBaseTestCase {
-    
+
     // MARK: - Configuration Tests
-    
+
     func testReInitWithDeviceId() throws {
         let config = createBaseConfig()
         // No Device ID provided during init
-        Countly.sharedInstance().start(with: config);
-        
+        Countly.sharedInstance().start(with: config)
+
         let sdkGeneratedDeviceID = Countly.sharedInstance().deviceID()
         XCTAssertTrue(CountlyCommon.sharedInstance().hasStarted, "Countly initialization failed.")
-        XCTAssertTrue(Countly.sharedInstance().deviceIDType() == TestPlatform.defaultDeviceIDType, "Countly deviced id type should be the platform default (IDFV on iOS/tvOS/visionOS, NSUUID on watchOS/macOS) when no device id is provided during init.")
+        XCTAssertTrue(Countly.sharedInstance().deviceIDType() == TestPlatform.defaultDeviceIDType,
+                      "Countly deviced id type should be the platform default (IDFV on iOS/tvOS/visionOS, NSUUID on " +
+                      "watchOS/macOS) when no device id is provided during init.")
         Countly.sharedInstance().halt(false)
         XCTAssertTrue(!CountlyCommon.sharedInstance().hasStarted, "Countly halt failed.")
-        
+
         let deviceID = String(Int.random(in: 0..<100))
-    
+
         let newConfig = createBaseConfig()
         newConfig.deviceID = deviceID
-        Countly.sharedInstance().start(with: newConfig);
-        
+        Countly.sharedInstance().start(with: newConfig)
+
         XCTAssertTrue(CountlyCommon.sharedInstance().hasStarted, "Countly initialization failed.")
-        XCTAssertTrue(Countly.sharedInstance().deviceID() == sdkGeneratedDeviceID, "Countly device id not match with provided device id.")
-        XCTAssertTrue(Countly.sharedInstance().deviceIDType() == TestPlatform.defaultDeviceIDType, "Countly deviced id type should stay the platform default when the stored id is reused.")
+        XCTAssertTrue(Countly.sharedInstance().deviceID() == sdkGeneratedDeviceID,
+                      "Countly device id not match with provided device id.")
+        XCTAssertTrue(Countly.sharedInstance().deviceIDType() == TestPlatform.defaultDeviceIDType,
+                      "Countly deviced id type should stay the platform default when the stored id is reused.")
     }
-    
+
     /**
      * <pre>
-     * Remote config values never outlive "halt": a download still in flight writes nothing into the storage halt cleared,
-     * and the next start in the same process does not serve the values the halted run held in memory.
+     * Remote config values never outlive "halt": a download still in flight writes nothing into the storage halt
+     * cleared, and the next start in the same process does not serve the values the halted run held in memory.
      *
      * 1- Download a value, then start a second download and hold its reply
      * 2- Halt with storage cleared and start again
@@ -122,11 +126,13 @@ class CountlyTests: CountlyBaseTestCase {
         Countly.sharedInstance().remoteConfig().downloadKeys { _, _, _, _ in }
         Countly.sharedInstance().halt(true)
         Countly.sharedInstance().start(with: config)
-        XCTAssertNil(Countly.sharedInstance().remoteConfig().getValue("kept_key").value, "the next start serves no value the halted run held")
+        XCTAssertNil(Countly.sharedInstance().remoteConfig().getValue("kept_key").value,
+                     "the next start serves no value the halted run held")
 
         releaseSecondDownload.signal()
         TestUtils.sleep(1) {}
-        XCTAssertNil(CountlyPersistency.sharedInstance().retrieveRemoteConfig()["held_key"], "a reply to a request made before halt stores nothing")
+        XCTAssertNil(CountlyPersistency.sharedInstance().retrieveRemoteConfig()["held_key"],
+                     "a reply to a request made before halt stores nothing")
         XCTAssertNil(Countly.sharedInstance().remoteConfig().getValue("held_key").value, "and is not served either")
     }
 
@@ -197,9 +203,11 @@ class CountlyTests: CountlyBaseTestCase {
         MockURLProtocol.requestHandler = { request in
             let url = request.url?.absoluteString ?? ""
             if url.contains("ab_fetch_variants") || url.contains("ab_fetch_experiments") {
-                return (#"{"result":"Missing parameter"}"#.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
+                return (#"{"result":"Missing parameter"}"#.data(using: .utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
             }
-            return ("{}".data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+            return ("{}".data(using: .utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
         }
         defer { MockURLProtocol.replyEmptyToEveryRequest() }
         Countly.sharedInstance().start(with: mockedConfig())
@@ -238,22 +246,97 @@ class CountlyTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
 
         Countly.sharedInstance().recordEvent("event_before_nan")
-        Countly.sharedInstance().recordEvent("nan_event", segmentation: ["ratio": NSNumber(value: Double.nan), "kept": "value"], count: 1, sum: Double.nan)
+        Countly.sharedInstance().recordEvent("nan_event",
+                                             segmentation: ["ratio": NSNumber(value: Double.nan), "kept": "value"],
+                                             count: 1, sum: Double.nan)
         Countly.sharedInstance().recordEvent("event_after_nan")
         CountlyConnectionManager.sharedInstance().sendEvents()
 
-        let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("event_before_nan") }, "the batch is queued")
+        let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("event_before_nan") },
+                                    "the batch is queued")
         let events = try XCTUnwrap(TestUtils.parseQueryString(request)["events"] as? String)
         let parsed = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(events.utf8)) as? [[String: Any]])
-        XCTAssertEqual(["event_before_nan", "nan_event", "event_after_nan"], parsed.compactMap { $0["key"] as? String }, "every event of the batch goes out")
+        XCTAssertEqual(["event_before_nan", "nan_event", "event_after_nan"], parsed.compactMap { $0["key"] as? String },
+                       "every event of the batch goes out")
         let nanEvent = try XCTUnwrap(parsed.first { $0["key"] as? String == "nan_event" })
         XCTAssertNil(nanEvent["sum"], "the NaN sum is left out")
-        XCTAssertEqual(["kept": "value"], nanEvent["segmentation"] as? [String: String], "and so is the NaN segmentation value")
+        XCTAssertEqual(["kept": "value"], nanEvent["segmentation"] as? [String: String],
+                       "and so is the NaN segmentation value")
+    }
+
+    /// The events of the queued events request.
+    private func queuedEvents() throws -> [[String: Any]] {
+        let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&events=") }, "the batch is queued")
+        let events = try XCTUnwrap(TestUtils.parseQueryString(request)["events"] as? String)
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(events.utf8)) as? [[String: Any]])
     }
 
     /**
      * <pre>
-     * The system clock moving an hour forward between "startEvent" and "endEvent" does not change the timed event's duration.
+     * An emoji counts as two characters, so a length limit can fall inside one. The emoji is left out then, because
+     * half of it can not be sent, and every event of the batch goes out.
+     *
+     * 1- Limit keys and values to 5 characters
+     * 2- Record an event with emojis across the limit and one that just fits, and another event
+     * 3- Turn them into a request
+     * 4- Verify the request carries both events, and that only the emojis across the limit are left out
+     * </pre>
+     */
+    func testEvents_aLimitInsideAnEmojiLeavesItOut() throws {
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        config.sdkInternalLimits().setMaxKeyLength(5)
+        config.sdkInternalLimits().setMaxValueSize(5)
+        Countly.sharedInstance().start(with: config)
+
+        Countly.sharedInstance().recordEvent("chat😀s", segmentation: ["mood😀s": "good😀!", "text": "abc😀def"])
+        Countly.sharedInstance().recordEvent("next")
+        CountlyConnectionManager.sharedInstance().sendEvents()
+
+        let events = try queuedEvents()
+        XCTAssertEqual(["chat", "next"], events.compactMap { $0["key"] as? String },
+                       "every event of the batch goes out")
+        XCTAssertEqual(["mood": "good", "text": "abc😀"], events.first?["segmentation"] as? [String: String])
+    }
+
+    /**
+     * <pre>
+     * A text can hold half of an emoji already, for example when the app cut it itself. Only that half is replaced, and
+     * every event of the batch goes out.
+     *
+     * 1- Record an event, one with such a text as a segmentation value and in a list, and another event
+     * 2- Turn them into a request
+     * 3- Verify the request carries all three events, with a replacement character for the half
+     * </pre>
+     */
+    func testEvents_halfAnEmojiDoesNotDropTheBatch() throws {
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
+        let units: [unichar] = [0x68, 0x69, 0xD83D]
+        let cutByTheApp = NSString(characters: units, length: units.count)
+
+        Countly.sharedInstance().recordEvent("event_before")
+        Countly.sharedInstance().recordEvent("chat",
+                                             segmentation: [
+                                                 "text": cutByTheApp,
+                                                 "texts": [cutByTheApp, "whole"] as [NSString]
+                                             ])
+        Countly.sharedInstance().recordEvent("event_after")
+        CountlyConnectionManager.sharedInstance().sendEvents()
+
+        let events = try queuedEvents()
+        XCTAssertEqual(["event_before", "chat", "event_after"], events.compactMap { $0["key"] as? String },
+                       "every event of the batch goes out")
+        let segmentation = events.first { $0["key"] as? String == "chat" }?["segmentation"] as? [String: Any]
+        XCTAssertEqual("hi\u{FFFD}", segmentation?["text"] as? String)
+        XCTAssertEqual(["hi\u{FFFD}", "whole"], segmentation?["texts"] as? [String])
+    }
+
+    /**
+     * <pre>
+     * The system clock moving an hour forward between "startEvent" and "endEvent" does not change the timed event's
+     * duration.
      *
      * 1- Start a timed event and move its stored system clock start an hour back
      * 2- End the timed event
@@ -266,7 +349,8 @@ class CountlyTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * The system clock moving an hour back between "startEvent" and "endEvent" does not change the timed event's duration.
+     * The system clock moving an hour back between "startEvent" and "endEvent" does not change the timed event's
+     * duration.
      *
      * 1- Start a timed event and move its stored system clock start an hour forward
      * 2- End the timed event
@@ -277,21 +361,23 @@ class CountlyTests: CountlyBaseTestCase {
         try endTimedEventAfterSystemClockChange(by: -3600)
     }
 
-    /// Ends a timed event right after moving its stored system clock start by `clockChange` the other way, which is how a
-    /// change of the system clock between start and end looks to the SDK, and verifies the recorded event.
+    /// Ends a timed event right after moving its stored system clock start by `clockChange` the other way, which is how
+    /// a change of the system clock between start and end looks to the SDK, and verifies the recorded event.
     private func endTimedEventAfterSystemClockChange(by clockChange: TimeInterval) throws {
         let config = createBaseConfig()
         config.manualSessionHandling = true
         Countly.sharedInstance().start(with: config)
 
         Countly.sharedInstance().startEvent("clock_change_event")
-        let startedEvents = try XCTUnwrap(CountlyPersistency.sharedInstance().value(forKey: "startedEvents") as? NSDictionary)
+        let startedEvents = try XCTUnwrap(CountlyPersistency.sharedInstance()
+            .value(forKey: "startedEvents") as? NSDictionary)
         let startedEvent = try XCTUnwrap(startedEvents["clock_change_event"] as? CountlyEvent)
         startedEvent.timestamp -= clockChange
 
         Countly.sharedInstance().endEvent("clock_change_event")
 
-        let event = try XCTUnwrap(TestUtils.getCurrentEQ()?.first { $0.key == "clock_change_event" }, "the timed event is recorded")
+        let event = try XCTUnwrap(TestUtils.getCurrentEQ()?.first { $0.key == "clock_change_event" },
+                                  "the timed event is recorded")
         XCTAssertEqual(0, event.duration, accuracy: 0.5, "the duration does not follow the system clock")
         XCTAssertEqual(Date().timeIntervalSince1970, event.timestamp, accuracy: 5, "the timestamp does")
     }
@@ -333,13 +419,15 @@ class CountlyTests: CountlyBaseTestCase {
         XCTAssertTrue(config.enableDebug, "and the developer's logging")
         XCTAssertEqual(7, config.eventSendThreshold, "and the developer's event threshold")
         XCTAssertEqual(64, config.sdkInternalLimits().getMaxKeyLength(), "and the developer's key length limit")
-        XCTAssertEqual(64, CountlyConfig().sdkInternalLimits().getMaxKeyLength(), "which every configuration in the process shares")
+        XCTAssertEqual(64, CountlyConfig().sdkInternalLimits().getMaxKeyLength(),
+                       "which every configuration in the process shares")
 
         // the property is nonnull in Swift, so the provided settings are cleared through KVC
         config.setValue(nil, forKey: "sdkBehaviorSettings")
         Countly.sharedInstance().start(with: config)
 
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent, "without behavior settings the developer's consent requirement applies")
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent,
+                       "without behavior settings the developer's consent requirement applies")
         XCTAssertEqual(7, CountlyPersistency.sharedInstance().eventSendThreshold, "and the developer's event threshold")
         XCTAssertEqual(64, CountlyCommon.sharedInstance().maxKeyLength, "and the developer's key length limit")
         Countly.sharedInstance().halt(true)
@@ -358,7 +446,8 @@ class CountlyTests: CountlyBaseTestCase {
     func testHalt_forgetsConsentsWithoutWithdrawingThemAndKeepsTheQueue() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         MockURLProtocol.requestHandler = { request in
-            (#"{"result":"fail"}"#.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
+            (#"{"result":"fail"}"#.data(using: .utf8),
+             HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
         }
         defer { MockURLProtocol.replyEmptyToEveryRequest() }
         let sessionConfig = URLSessionConfiguration.ephemeral
@@ -380,11 +469,13 @@ class CountlyTests: CountlyBaseTestCase {
         next.disableSDKBehaviorSettingsUpdates = true
         next.urlSessionConfiguration = sessionConfig
         Countly.sharedInstance().start(with: next)
-        let rq = TestUtils.getCurrentRQ() ?? []
-        XCTAssertTrue(rq.contains { $0.contains("event_before_halt") }, "the request queued before halt is kept: \(rq)")
-        let consentStates = rq.compactMap { TestUtils.parseQueryString($0)["consent"] as? [String: Any] }
-        XCTAssertFalse(consentStates.isEmpty, "the consent state of the first start is kept too: \(rq)")
-        XCTAssertFalse(consentStates.contains { $0.values.contains { ($0 as? Bool) == false } }, "halt withdraws no consent: \(consentStates)")
+        let requestQueue = TestUtils.getCurrentRQ() ?? []
+        XCTAssertTrue(requestQueue.contains { $0.contains("event_before_halt") },
+                      "the request queued before halt is kept: \(requestQueue)")
+        let consentStates = requestQueue.compactMap { TestUtils.parseQueryString($0)["consent"] as? [String: Any] }
+        XCTAssertFalse(consentStates.isEmpty, "the consent state of the first start is kept too: \(requestQueue)")
+        XCTAssertFalse(consentStates.contains { $0.values.contains { ($0 as? Bool) == false } },
+                       "halt withdraws no consent: \(consentStates)")
         Countly.sharedInstance().halt(true)
     }
 
@@ -402,7 +493,8 @@ class CountlyTests: CountlyBaseTestCase {
         config.manualSessionHandling = true
         Countly.sharedInstance().start(with: config)
         Countly.sharedInstance().disableLocationInfo()
-        XCTAssertEqual(true, CountlyLocationManager.sharedInstance()?.isLocationInfoDisabled, "location info is disabled before halt")
+        XCTAssertEqual(true, CountlyLocationManager.sharedInstance()?.isLocationInfoDisabled,
+                       "location info is disabled before halt")
 
         Countly.sharedInstance().halt(true)
         let restart = createBaseConfig()
@@ -410,22 +502,27 @@ class CountlyTests: CountlyBaseTestCase {
         restart.enableAllConsents = true
         Countly.sharedInstance().start(with: restart)
 
-        XCTAssertEqual(false, CountlyLocationManager.sharedInstance()?.isLocationInfoDisabled, "halt must reset the location state")
-        let rq = TestUtils.getCurrentRQ() ?? []
-        XCTAssertTrue(rq.first?.contains("begin_session=1") == true, "the session begin must be the first request, got: \(rq)")
-        for request in rq {
+        XCTAssertEqual(false, CountlyLocationManager.sharedInstance()?.isLocationInfoDisabled,
+                       "halt must reset the location state")
+        let requestQueue = TestUtils.getCurrentRQ() ?? []
+        XCTAssertTrue(requestQueue.first?.contains("begin_session=1") == true,
+                      "the session begin must be the first request, got: \(requestQueue)")
+        for request in requestQueue {
             let location = TestUtils.parseQueryString(request)["location"] as? String
-            XCTAssertNotEqual("", location, "no request may carry the empty location of disabled location info: \(request)")
+            XCTAssertNotEqual("", location,
+                              "no request may carry the empty location of disabled location info: \(request)")
         }
     }
 
     /**
      * <pre>
-     * "halt" gives back only what behavior settings wrote into the configuration. A value the app set itself before halt
-     * stays, on the configuration given at start and on a newer one, which shares its internal limits and content parts.
+     * "halt" gives back only what behavior settings wrote into the configuration. A value the app set itself before
+     * halt stays, on the configuration given at start and on a newer one, which shares its internal limits and content
+     * parts.
      *
      * 1- Start without the consent requirement and with behavior settings that lower the key length limit
-     * 2- Require consent on that configuration, and prepare a newer one with its own key length limit and content zone interval
+     * 2- Require consent on that configuration, and prepare a newer one with its own key length limit and content zone
+     * interval
      * 3- Halt and verify the app's values stayed, then start with each configuration and verify the app's values apply
      * </pre>
      */
@@ -440,7 +537,8 @@ class CountlyTests: CountlyBaseTestCase {
         config.requiresConsent = false
         config.sdkBehaviorSettings = ServerConfigBuilder().limitKeyLength(20).build()
         Countly.sharedInstance().start(with: config)
-        XCTAssertEqual(20, CountlyCommon.sharedInstance().maxKeyLength, "the behavior settings lower the key length limit")
+        XCTAssertEqual(20, CountlyCommon.sharedInstance().maxKeyLength,
+                       "the behavior settings lower the key length limit")
 
         config.requiresConsent = true
         let next = createBaseConfig()
@@ -452,7 +550,8 @@ class CountlyTests: CountlyBaseTestCase {
         Countly.sharedInstance().halt(true)
 
         XCTAssertTrue(config.requiresConsent, "the consent requirement the app set before halt stays")
-        XCTAssertEqual(50, CountlyConfig().sdkInternalLimits().getMaxKeyLength(), "and so does the key length limit of the newer configuration")
+        XCTAssertEqual(50, CountlyConfig().sdkInternalLimits().getMaxKeyLength(),
+                       "and so does the key length limit of the newer configuration")
 #if os(iOS)
         XCTAssertEqual(60, next.content().getZoneTimerInterval(), "and its content zone interval")
 #endif
@@ -460,13 +559,16 @@ class CountlyTests: CountlyBaseTestCase {
         // the property is nonnull in Swift, so the provided settings are cleared through KVC
         config.setValue(nil, forKey: "sdkBehaviorSettings")
         Countly.sharedInstance().start(with: config)
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "the next start requires consent, as the app asked")
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
+                      "the next start requires consent, as the app asked")
         Countly.sharedInstance().halt(true)
 
         Countly.sharedInstance().start(with: next)
-        XCTAssertEqual(50, CountlyCommon.sharedInstance().maxKeyLength, "a start with the newer configuration applies its key length limit")
+        XCTAssertEqual(50, CountlyCommon.sharedInstance().maxKeyLength,
+                       "a start with the newer configuration applies its key length limit")
 #if os(iOS)
-        XCTAssertEqual(60, CountlyContentBuilderInternal.sharedInstance().zoneTimerInterval, accuracy: 0.001, "and its content zone interval")
+        XCTAssertEqual(60, CountlyContentBuilderInternal.sharedInstance().zoneTimerInterval, accuracy: 0.001,
+                       "and its content zone interval")
 #endif
         Countly.sharedInstance().halt(true)
     }
@@ -483,13 +585,15 @@ class CountlyTests: CountlyBaseTestCase {
      * </pre>
      */
     func testHalt_contentZoneIntervalOfBehaviorSettingsDoesNotOutliveHalt() throws {
-        // the content parts are shared by every configuration in the process, so an interval an earlier test set is cleared
+        // the content parts are shared by every configuration in the process, so an interval an earlier test set is
+        // cleared
         CountlyConfig().content().restoreZoneTimerInterval(0)
         let config = createBaseConfig()
         config.manualSessionHandling = true
         config.sdkBehaviorSettings = ServerConfigBuilder().contentZoneInterval(60).build()
         Countly.sharedInstance().start(with: config)
-        XCTAssertEqual(60, CountlyContentBuilderInternal.sharedInstance().zoneTimerInterval, accuracy: 0.001, "the behavior settings set the interval")
+        XCTAssertEqual(60, CountlyContentBuilderInternal.sharedInstance().zoneTimerInterval, accuracy: 0.001,
+                       "the behavior settings set the interval")
 
         Countly.sharedInstance().halt(true)
         let restart = createBaseConfig()
@@ -497,7 +601,8 @@ class CountlyTests: CountlyBaseTestCase {
         restart.disableSDKBehaviorSettingsUpdates = true
         Countly.sharedInstance().start(with: restart)
 
-        XCTAssertEqual(30, CountlyContentBuilderInternal.sharedInstance().zoneTimerInterval, accuracy: 0.001, "without behavior settings the default interval applies")
+        XCTAssertEqual(30, CountlyContentBuilderInternal.sharedInstance().zoneTimerInterval, accuracy: 0.001,
+                       "without behavior settings the default interval applies")
     }
 #endif
 
@@ -508,7 +613,8 @@ class CountlyTests: CountlyBaseTestCase {
      *
      * 1- Start with a URL session configuration and add an authorization header at runtime
      * 2- Verify the URL session configuration the start configuration holds was left as the app set it
-     * 3- Halt with storage cleared, start again with the same configuration, and verify an immediate request goes without the header
+     * 3- Halt with storage cleared, start again with the same configuration, and verify an immediate request goes
+     * without the header
      * </pre>
      */
     func testHalt_headersAddedAtRuntimeAreNotSentByTheNextStart() throws {
@@ -522,8 +628,12 @@ class CountlyTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
 
         Countly.sharedInstance().addCustomNetworkRequestHeaders(["Authorization": "Bearer user-a"])
-        XCTAssertEqual("Bearer user-a", CountlyConnectionManager.sharedInstance().urlSessionConfiguration?.httpAdditionalHeaders?["Authorization"] as? String, "the header applies to this run")
-        XCTAssertNil(config.urlSessionConfiguration.httpAdditionalHeaders?["Authorization"], "the URL session configuration of the start configuration is left as the app set it")
+        XCTAssertEqual("Bearer user-a",
+                       CountlyConnectionManager.sharedInstance().urlSessionConfiguration?
+                       .httpAdditionalHeaders?["Authorization"] as? String,
+                       "the header applies to this run")
+        XCTAssertNil(config.urlSessionConfiguration.httpAdditionalHeaders?["Authorization"],
+                     "the URL session configuration of the start configuration is left as the app set it")
 
         Countly.sharedInstance().halt(true)
         TestURLProtocol.reset()
@@ -532,21 +642,27 @@ class CountlyTests: CountlyBaseTestCase {
         Countly.sharedInstance().remoteConfig().downloadKeys { _, _, _, _ in downloaded.fulfill() }
         wait(for: [downloaded], timeout: TestUtils.asyncTimeout)
 
-        let headers = try XCTUnwrap(TestURLProtocol.capturedHeaders(forRequestContaining: "method=rc"), "the download must be intercepted")
+        let headers = try XCTUnwrap(TestURLProtocol.capturedHeaders(forRequestContaining: "method=rc"),
+                                    "the download must be intercepted")
         XCTAssertNil(headers["Authorization"], "the next start must not send the previous run's header")
     }
 
     /**
      * <pre>
-     * "halt" with storage cleared removes only the SDK's own values from the standard user defaults: the current ones and
-     * those older SDK versions kept, which an app updated from such a version still has. The app's own values stay, and
-     * so does the PLCrashReporter suppression marker, so a crash between halt and the next start is still discarded.
+     * "halt" with storage cleared removes only the SDK's own values from the standard user defaults: the current ones
+     * and those older SDK versions kept, which an app updated from such a version still has. The app's own values stay,
+     * and so does the PLCrashReporter suppression marker, so a crash between halt and the next start is still
+     * discarded.
      * </pre>
      */
     func testHalt_clearingStorageRemovesOnlyTheSDKsOwnUserDefaults() throws {
         let appKey = "ly.count.tests.appOwnValue"
         let markerKey = "kCountlyPLCrashCaptureSuppressedSinceKey"
-        let olderVersionKeys = ["kCountlyRemoteConfigPersistencyKey", "kCountlyRemoteConfigPersistencyKeyMeta", "kCountlyTVOSNSUDKey"]
+        let olderVersionKeys = [
+            "kCountlyRemoteConfigPersistencyKey",
+            "kCountlyRemoteConfigPersistencyKeyMeta",
+            "kCountlyTVOSNSUDKey"
+        ]
         UserDefaults.standard.set("app value", forKey: appKey)
         UserDefaults.standard.set(Date(), forKey: markerKey)
         olderVersionKeys.forEach { UserDefaults.standard.set(Data("stored by an older version".utf8), forKey: $0) }
@@ -555,22 +671,27 @@ class CountlyTests: CountlyBaseTestCase {
         let config = createBaseConfig()
         config.manualSessionHandling = true
         Countly.sharedInstance().start(with: config)
-        XCTAssertNotNil(UserDefaults.standard.object(forKey: "kCountlyStoredDeviceIDKey"), "the SDK stores its device ID in the standard user defaults")
+        XCTAssertNotNil(UserDefaults.standard.object(forKey: "kCountlyStoredDeviceIDKey"),
+                        "the SDK stores its device ID in the standard user defaults")
 
         Countly.sharedInstance().halt(true)
 
-        XCTAssertEqual("app value", UserDefaults.standard.string(forKey: appKey), "the app's own value must survive halt")
-        XCTAssertNotNil(UserDefaults.standard.object(forKey: markerKey), "the PLCrashReporter suppression marker must survive halt")
-        XCTAssertNil(UserDefaults.standard.object(forKey: "kCountlyStoredDeviceIDKey"), "the SDK's own values must be removed")
+        XCTAssertEqual("app value", UserDefaults.standard.string(forKey: appKey),
+                       "the app's own value must survive halt")
+        XCTAssertNotNil(UserDefaults.standard.object(forKey: markerKey),
+                        "the PLCrashReporter suppression marker must survive halt")
+        XCTAssertNil(UserDefaults.standard.object(forKey: "kCountlyStoredDeviceIDKey"),
+                     "the SDK's own values must be removed")
         for key in olderVersionKeys {
-            XCTAssertNil(UserDefaults.standard.object(forKey: key), "[\(key)] was stored by an older SDK version, so halt must remove it too")
+            XCTAssertNil(UserDefaults.standard.object(forKey: key),
+                         "[\(key)] was stored by an older SDK version, so halt must remove it too")
         }
     }
 
     /**
      * <pre>
-     * "halt" finishes resetting the health tracker before it returns. The reset runs on the tracker's own queue, and one
-     * still running while halt drops the shared state uses objects halt has already freed.
+     * "halt" finishes resetting the health tracker before it returns. The reset runs on the tracker's own queue, and
+     * one still running while halt drops the shared state uses objects halt has already freed.
      *
      * 1- Start and count a warning in the health tracker
      * 2- Halt while a logger holds the tracker's reset for a moment
@@ -590,7 +711,8 @@ class CountlyTests: CountlyBaseTestCase {
         logger.arm()
         Countly.sharedInstance().halt(true)
 
-        XCTAssertEqual(0, tracker.value(forKey: "countLogWarning") as? Int, "the health tracker is reset by the time halt returns")
+        XCTAssertEqual(0, tracker.value(forKey: "countLogWarning") as? Int,
+                       "the health tracker is reset by the time halt returns")
     }
 
 #if os(iOS)
@@ -607,7 +729,8 @@ class CountlyTests: CountlyBaseTestCase {
      * </pre>
      */
     func testOrientation_everySessionBeginRecordsTheCurrentOrientation() throws {
-        let orientationRead = try XCTUnwrap(class_getInstanceMethod(CountlyCommon.self, NSSelectorFromString("currentInterfaceOrientation")))
+        let orientationSelector = NSSelectorFromString("currentInterfaceOrientation")
+        let orientationRead = try XCTUnwrap(class_getInstanceMethod(CountlyCommon.self, orientationSelector))
         let portrait: @convention(block) (AnyObject) -> Int = { _ in UIInterfaceOrientation.portrait.rawValue }
         let originalOrientationRead = method_setImplementation(orientationRead, imp_implementationWithBlock(portrait))
         defer { method_setImplementation(orientationRead, originalOrientationRead) }
@@ -615,7 +738,8 @@ class CountlyTests: CountlyBaseTestCase {
         let automatic = createBaseConfig()
         automatic.enableOrientationTracking = true
         Countly.sharedInstance().start(with: automatic)
-        XCTAssertEqual(["portrait"], recordedOrientationModes(), "the automatic session that begins at start records the orientation")
+        XCTAssertEqual(["portrait"], recordedOrientationModes(),
+                       "the automatic session that begins at start records the orientation")
         Countly.sharedInstance().halt(true)
 
         let manual = createBaseConfig()
@@ -627,7 +751,8 @@ class CountlyTests: CountlyBaseTestCase {
         XCTAssertEqual(["portrait"], recordedOrientationModes(), "beginSession records the orientation")
         Countly.sharedInstance().endSession()
         Countly.sharedInstance().beginSession()
-        XCTAssertEqual(["portrait", "portrait"], recordedOrientationModes(), "every session begin records it, also when it did not change")
+        XCTAssertEqual(["portrait", "portrait"], recordedOrientationModes(),
+                       "every session begin records it, also when it did not change")
         Countly.sharedInstance().halt(true)
 
         let trackingOff = createBaseConfig()
@@ -639,7 +764,8 @@ class CountlyTests: CountlyBaseTestCase {
     }
 
     /**
-     * The modes of the orientation events in the events requests of the request queue and in the event queue, oldest first.
+     * The modes of the orientation events in the events requests of the request queue and in the event queue, oldest
+     * first.
      * @return the "mode" segmentation of each "[CLY]_orientation" event
      */
     private func recordedOrientationModes() -> [String] {
@@ -650,9 +776,11 @@ class CountlyTests: CountlyBaseTestCase {
                   let array = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else {
                 continue
             }
-            modes += array.filter { $0["key"] as? String == "[CLY]_orientation" }.compactMap { ($0["segmentation"] as? [String: Any])?["mode"] as? String }
+            modes += array.filter { $0["key"] as? String == "[CLY]_orientation" }
+                .compactMap { ($0["segmentation"] as? [String: Any])?["mode"] as? String }
         }
-        modes += (TestUtils.getCurrentEQ() ?? []).filter { $0.key == "[CLY]_orientation" }.compactMap { $0.segmentation?["mode"] as? String }
+        modes += (TestUtils.getCurrentEQ() ?? []).filter { $0.key == "[CLY]_orientation" }
+            .compactMap { $0.segmentation?["mode"] as? String }
         return modes
     }
 #endif
@@ -663,29 +791,28 @@ class CountlyTests: CountlyBaseTestCase {
             // Put the code you want to measure the time of here.
         }
     }
-    
-    
+
     func checkPersistentValues() {
         let countlyPersistency =  CountlyPersistency.sharedInstance()
-        if(countlyPersistency != nil) {
-            if let queuedRequests = CountlyPersistency.sharedInstance().value(forKey: "queuedRequests") as? NSMutableArray,
-               let recordedEvents =  CountlyPersistency.sharedInstance().value(forKey: "recordedEvents") as? NSMutableArray,
-               let startedEvents =  CountlyPersistency.sharedInstance().value(forKey: "startedEvents") as? NSMutableDictionary,
-               let isQueueBeingModified =  CountlyPersistency.sharedInstance().value(forKey: "isQueueBeingModified") as? Bool {
+        if countlyPersistency != nil {
+            if let queuedRequests = CountlyPersistency.sharedInstance()
+                .value(forKey: "queuedRequests") as? NSMutableArray,
+               let recordedEvents =  CountlyPersistency.sharedInstance()
+               .value(forKey: "recordedEvents") as? NSMutableArray,
+               let startedEvents =  CountlyPersistency.sharedInstance()
+               .value(forKey: "startedEvents") as? NSMutableDictionary,
+               let isQueueBeingModified =  CountlyPersistency.sharedInstance()
+               .value(forKey: "isQueueBeingModified") as? Bool {
                 print("Successfully access private properties.")
-                
-                
+
             }
             else {
                 print("Failed to access private properties.")
             }
         }
-        
+
     }
 }
-
-
-
 
 #if os(iOS) || os(visionOS)
 /// Which widget presentNPS, presentSurvey and presentRating show for a given name, ID or tag.
@@ -707,7 +834,8 @@ class CountlyFeedbackWidgetChoiceTests: XCTestCase {
         let untagged = MockFeedbackWidget(id: "w1", type: .NPS, name: "Home NPS")
         let tagged = MockFeedbackWidget(id: "w2", type: .NPS, name: "Checkout NPS", tags: ["checkout"])
         let alsoTagged = MockFeedbackWidget(id: "w3", type: .NPS, name: "Cart NPS", tags: ["checkout"])
-        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [untagged, tagged, alsoTagged], matching: "checkout")?.id, "w2")
+        XCTAssertEqual(CountlyFeedbacksInternal.widget(in: [untagged, tagged, alsoTagged], matching: "checkout")?.id,
+                       "w2")
     }
 
     func test_widgetChoice_givesNoWidget_whenNoWidgetMatches() {

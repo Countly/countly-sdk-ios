@@ -528,6 +528,7 @@ static dispatch_once_t onceToken;
 
 - (void)recordMetrics:(nullable NSDictionary *)metricsOverride
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s recording metrics, override metric count: [%lu]", __FUNCTION__, (unsigned long)metricsOverride.count);
     if (!CountlyConsentManager.sharedInstance.consentForMetrics)
     return;
@@ -653,6 +654,7 @@ static dispatch_once_t onceToken;
 
 - (void)beginSession
 {
+    CLY_HOLD_CONSENT_CHANGES();
     if (!CountlyConsentManager.sharedInstance.consentForSessions)
         return;
     
@@ -698,11 +700,9 @@ static dispatch_once_t onceToken;
                              kCountlyQSKeySessionBegin, @"1",
                              kCountlyQSKeyMetrics, [CountlyDeviceInfo metrics]];
 
-    if(CountlyServerConfig.sharedInstance.locationTrackingEnabled) {
-        NSString* locationRelatedInfoQueryString = [self locationRelatedInfoQueryString];
-        if (locationRelatedInfoQueryString)
-            queryString = [queryString stringByAppendingString:locationRelatedInfoQueryString];
-    }
+    NSString* locationRelatedInfoQueryString = [self locationRelatedInfoQueryString];
+    if (locationRelatedInfoQueryString)
+        queryString = [queryString stringByAppendingString:locationRelatedInfoQueryString];
 
     [CountlyPersistency.sharedInstance addToQueue:queryString];
     
@@ -717,6 +717,7 @@ static dispatch_once_t onceToken;
 
 - (void)updateSession
 {
+    CLY_HOLD_CONSENT_CHANGES();
     if (!CountlyConsentManager.sharedInstance.consentForSessions)
         return;
     
@@ -743,6 +744,7 @@ static dispatch_once_t onceToken;
 
 - (void)endSession
 {
+    CLY_HOLD_CONSENT_CHANGES();
     if (!CountlyConsentManager.sharedInstance.consentForSessions)
         return;
     
@@ -767,6 +769,15 @@ static dispatch_once_t onceToken;
     [self proceedOnQueue];
     
     [CountlyViewTrackingInternal.sharedInstance resetFirstView];
+}
+
+- (void)forgetSession
+{
+    CLY_LOG_D(@"%s the session is forgotten without an end request, isSessionStarted: [%@]", __FUNCTION__, isSessionStarted ? @"YES" : @"NO");
+
+    isSessionStarted = NO;
+    isSessionStartedAutomatically = NO;
+    unsentSessionLength = 0.0;
 }
 
 #pragma mark ---
@@ -807,6 +818,7 @@ static dispatch_once_t onceToken;
 
 - (void)addEventsToQueue:(CLYRequestCallback)callback
 {
+    CLY_HOLD_CONSENT_CHANGES();
     NSString* events = [CountlyPersistency.sharedInstance serializedRecordedEvents];
 
     if (!events)
@@ -1146,6 +1158,7 @@ static dispatch_once_t onceToken;
 
 - (void)addDirectRequest:(NSDictionary<NSString *, NSString *> *)requestParameters
 {
+    CLY_HOLD_CONSENT_CHANGES();
     if (!CountlyConsentManager.sharedInstance.hasAnyConsent)
         return;
 
@@ -1229,7 +1242,8 @@ static dispatch_once_t onceToken;
 
 - (NSString *)locationRelatedInfoQueryString
 {
-    if (!CountlyConsentManager.sharedInstance.consentForLocation || CountlyLocationManager.sharedInstance.isLocationInfoDisabled)
+    BOOL isLocationOff = CountlyLocationManager.sharedInstance.isLocationInfoDisabled || !CountlyServerConfig.sharedInstance.locationTrackingEnabled;
+    if (!CountlyConsentManager.sharedInstance.consentForLocation || isLocationOff)
     {
         //NOTE: Return empty string for location. This is a server requirement to disable IP based location inferring.
         return [NSString stringWithFormat:@"&%@=%@", kCountlyQSKeyLocation, @""];

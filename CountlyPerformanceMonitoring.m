@@ -180,6 +180,7 @@ BOOL enableForegroundBackgroundTracking;
 
 - (void)recordAppStartDurationTraceWithStartTime:(long long)startTime endTime:(long long)endTime
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s app start duration trace recording requested, startTime: [%lld], endTime: [%lld]", __FUNCTION__, startTime, endTime);
 
     if (!CountlyConsentManager.sharedInstance.consentForPerformanceMonitoring)
@@ -233,6 +234,7 @@ BOOL enableForegroundBackgroundTracking;
                  startTime:(long long)startTime
                    endTime:(long long)endTime
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s network trace recording requested, traceName: [%@], requestPayloadSize: [%ld], responsePayloadSize: [%ld], responseStatusCode: [%ld]", __FUNCTION__, traceName, (long)requestPayloadSize, (long)responsePayloadSize, (long)responseStatusCode);
 
     if (!CountlyConsentManager.sharedInstance.consentForPerformanceMonitoring)
@@ -277,6 +279,7 @@ BOOL enableForegroundBackgroundTracking;
 
 - (void)startCustomTrace:(NSString *)traceName
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s custom trace start requested, traceName: [%@]", __FUNCTION__, traceName);
 
     if (!CountlyConsentManager.sharedInstance.consentForPerformanceMonitoring)
@@ -311,6 +314,7 @@ BOOL enableForegroundBackgroundTracking;
 
 - (void)endCustomTrace:(NSString *)traceName metrics:(NSDictionary *)metrics
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s custom trace end requested, traceName: [%@], metricCount: [%lu]", __FUNCTION__, traceName, (unsigned long)metrics.count);
 
     if (!CountlyConsentManager.sharedInstance.consentForPerformanceMonitoring)

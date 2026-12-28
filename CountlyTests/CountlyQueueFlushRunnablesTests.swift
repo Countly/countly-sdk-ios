@@ -325,6 +325,7 @@ class CountlyQueueFlushRunnablesTests: CountlyCallbackBaseTestCase {
         wait(for: [sent], timeout: TestUtils.asyncTimeout)
         XCTAssertEqual(true, sentSuccessfully, "the request the runnable queued must be sent and answered")
         TestUtils.waitUntil("the queue to empty") { CountlyPersistency.sharedInstance().remainingRequestCount() == 0 }
-        XCTAssertEqual(0, CountlyPersistency.sharedInstance().remainingRequestCount(), "nothing may be left waiting in the queue")
+        XCTAssertEqual(0, CountlyPersistency.sharedInstance().remainingRequestCount(),
+                       "nothing may be left waiting in the queue")
     }
 }

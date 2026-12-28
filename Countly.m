@@ -54,6 +54,15 @@ static dispatch_once_t onceToken;
     [NSNotificationCenter.defaultCenter removeObserver:self];
     // Break the previous-event chain, otherwise the first event recorded after a restart
     // carries the `peid` / `pen` of an event from the previous SDK lifetime.
+    [self forgetPreviousEvent];
+    isSuspended = NO;
+    onceToken = 0;
+    s_sharedCountly = nil;
+ }
+
+/// Ends the chain of events that name the one before them, so the next event names none.
+- (void)forgetPreviousEvent
+{
 #if __has_include(<os/lock.h>)
     os_unfair_lock_lock(&previousEventLock);
 #endif
@@ -62,10 +71,7 @@ static dispatch_once_t onceToken;
 #if __has_include(<os/lock.h>)
     os_unfair_lock_unlock(&previousEventLock);
 #endif
-    isSuspended = NO;
-    onceToken = 0;
-    s_sharedCountly = nil;
- }
+}
 
 - (instancetype)init
 {
@@ -125,6 +131,7 @@ static dispatch_once_t onceToken;
     }
     
     CountlyCommon.sharedInstance.hasStarted = YES;
+    [CountlyConsentManager.sharedInstance readTempConsentMode:config];
     [CountlyCommon.sharedInstance resumeSdkLogCaptureForStart];
     CountlyCommon.sharedInstance.enableDebug = config.enableDebug;
     CountlyCommon.sharedInstance.shouldIgnoreTrustCheck = config.shouldIgnoreTrustCheck;
@@ -266,7 +273,8 @@ static dispatch_once_t onceToken;
         [CountlyViewTrackingInternal.sharedInstance addAutoViewTrackingExclutionList:config.automaticViewTrackingExclusionList];
     }
     // Automatic view tracking is resolved through the SBS precedence chain, so the server can enable it even when the developer did not
-    if (CountlyServerConfig.sharedInstance.viewTrackingEnabled && CountlyServerConfig.sharedInstance.automaticViewTrackingEnabled)
+    BOOL startsAutoViewTracking = CountlyServerConfig.sharedInstance.viewTrackingEnabled && CountlyServerConfig.sharedInstance.automaticViewTrackingEnabled;
+    if (startsAutoViewTracking && !CountlyConsentManager.sharedInstance.isUndecided)
     {
         [CountlyViewTrackingInternal.sharedInstance startAutoViewTracking];
     }
@@ -285,6 +293,17 @@ static dispatch_once_t onceToken;
     if (config.globalViewSegmentation) {
         [CountlyViewTrackingInternal.sharedInstance setGlobalViewSegmentation:config.globalViewSegmentation];
     }
+#if (TARGET_OS_IOS || TARGET_OS_TV )
+    // before a decision about the consent the screen on top is recorded here, as its view carries the values above
+    if (startsAutoViewTracking && CountlyConsentManager.sharedInstance.isUndecided)
+    {
+        [CountlyViewTrackingInternal.sharedInstance startAutoViewTracking];
+    }
+#endif
+#if (TARGET_OS_IOS)
+    if (config.enableRageClickTracking)
+        [CountlyRageClickTracker.sharedInstance startRageClickTracking];
+#endif
     timer = [NSTimer timerWithTimeInterval:config.updateSessionPeriod target:self selector:@selector(onTimer:) userInfo:nil repeats:YES];
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
     
@@ -368,8 +387,7 @@ static dispatch_once_t onceToken;
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
     // "ecz" decides only the entry at start; a later behavior settings answer neither enters nor exits the content zone
-    if (CountlyServerConfig.sharedInstance.enterContentZone)
-        [CountlyContentBuilderInternal.sharedInstance enterContentZone:@[]];
+    [CountlyContentBuilderInternal.sharedInstance enterContentZoneOfBehaviorSettings];
 #endif
 
     [CountlySessionReplayHooksCurrent() ensureCapture];
@@ -862,6 +880,7 @@ static dispatch_once_t onceToken;
 
 - (void)setIDInternal:(NSString *)deviceID onServer:(BOOL)onServer
 {
+    CLY_HOLD_CONSENT_CHANGES();
     // the value itself is logged only once a gather of the current user is closed, so it never reaches that user's logs
     CLY_LOG_D(@"%s applying the device ID change, valueProvided: [%@], onServer: [%@]", __FUNCTION__, deviceID.length ? @"YES" : @"NO", onServer ? @"YES" : @"NO");
     if (!CountlyCommon.sharedInstance.hasStarted)
@@ -933,12 +952,21 @@ static dispatch_once_t onceToken;
     }
     else
     {
+        // before the SDK suspends, which would start manual views again for the next user
+        [CountlyViewTrackingInternal.sharedInstance stopAllViewsInternal:nil];
         [self suspend];
 
         // in the background the SDK is suspended already, so what was recorded since then is still waiting
         [CountlyConnectionManager.sharedInstance sendEventsWithSaveIfNeeded];
 
+        // the consents are removed below, which ends a session the app handles itself, and its end belongs to this user. In temporary
+        // consent mode forgetUserBeforeDeviceIDChange ends it, behind the views
+        if (CountlyConsentManager.sharedInstance.requiresConsent && !CountlyConsentManager.isTempConsentModeEnabled)
+            [CountlyConnectionManager.sharedInstance endSession];
+
         [CountlyCommon.sharedInstance stopSdkLogGatheringForDeviceIDChange];
+        [CountlyConsentManager.sharedInstance forgetUserBeforeDeviceIDChange];
+        [CountlyCrashReporter.sharedInstance clearCrashLogs];
         CLY_LOG_D(@"%s device ID change detail, deviceID: [%@], onServer: [NO]", __FUNCTION__, deviceID);
 
         CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount++;
@@ -948,6 +976,7 @@ static dispatch_once_t onceToken;
         [CountlyServerConfig.sharedInstance fetchSessionReplayStudyOfNextUser];
 
         [self resume];
+        [CountlyConsentManager.sharedInstance startAutomaticFeaturesWhileUndecided];
 
         [CountlyPersistency.sharedInstance clearAllTimedEvents];
     }
@@ -1071,6 +1100,7 @@ static dispatch_once_t onceToken;
 /// counts an ended timed event as an endEvent call only.
 - (void)recordEventInternal:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s recording an event, key: [%@], segmentation keys: [%@], segmentation key count: [%lu], count: [%lu], sum: [%f], duration: [%f]", __FUNCTION__, key, segmentation.allKeys, (unsigned long)segmentation.count, (unsigned long)count, sum, duration);
     CLY_LOG_D(@"%s event segmentation detail, key: [%@], segmentation: [%@]", __FUNCTION__, key, [self loggableSegmentation:segmentation eventKey:key]);
 
@@ -1106,7 +1136,7 @@ static dispatch_once_t onceToken;
     filtered = [filtered cly_truncated:@"Event segmentation"];
     segmentation = [filtered cly_limited:@"Event segmentation"];
 
-    [self recordEvent:key segmentation:segmentation count:count sum:sum duration:duration ID:nil timestamp:CountlyCommon.sharedInstance.uniqueTimestamp reserved:isReservedEvent != nil];
+    [self recordEvent:key segmentation:segmentation count:count sum:sum duration:duration ID:nil timestamp:CountlyCommon.sharedInstance.uniqueTimestamp];
 }
 
 /// The segmentation the behavior settings let through, empty for an event they drop, for log lines that log gathering may upload.
@@ -1138,25 +1168,24 @@ static dispatch_once_t onceToken;
 
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation
 {
-    [self recordEvent:key segmentation:segmentation count:1 sum:0 duration:0 ID:nil timestamp:CountlyCommon.sharedInstance.uniqueTimestamp reserved:YES];
+    [self recordEvent:key segmentation:segmentation count:1 sum:0 duration:0 ID:nil timestamp:CountlyCommon.sharedInstance.uniqueTimestamp];
 }
 
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation ID:(NSString *)ID
 {
-    [self recordEvent:key segmentation:segmentation count:1 sum:0 duration:0 ID:ID timestamp:CountlyCommon.sharedInstance.uniqueTimestamp reserved:YES];
+    [self recordEvent:key segmentation:segmentation count:1 sum:0 duration:0 ID:ID timestamp:CountlyCommon.sharedInstance.uniqueTimestamp];
 }
 
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp
 {
-    [self recordEvent:key segmentation:segmentation count:count sum:sum duration:duration ID:ID timestamp:timestamp reserved:YES];
+    [self recordEvent:key segmentation:segmentation count:count sum:sum duration:duration ID:ID timestamp:timestamp];
 }
 
 #pragma mark -
 
-/// Records an event. A reserved one, which an SDK feature records through recordReservedEvent or the app records under a reserved key,
-/// is kept out of the chain of the app's own events.
-- (void)recordEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp reserved:(BOOL)isReservedEvent
+- (void)recordEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp
 {
+    CLY_HOLD_CONSENT_CHANGES();
     if (key.length == 0) {
         CLY_LOG_W(@"%s omitting the call, the event key is nil or empty", __FUNCTION__);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w701" forUsageArea:@"events"];
@@ -1193,6 +1222,9 @@ static dispatch_once_t onceToken;
     {
         event.CVID = CountlyViewTrackingInternal.sharedInstance.currentViewID ?: @"";
     }
+
+    // Check if the event is a reserved event
+    BOOL isReservedEvent = [self isReservedEvent:key] != nil;
 
     NSMutableDictionary *filteredSegmentations = segmentation.cly_filterSupportedDataTypes;
     if(filteredSegmentations == nil)
@@ -1314,6 +1346,7 @@ static dispatch_once_t onceToken;
         kCountlyReservedEventNPS: @(CountlyConsentManager.sharedInstance.consentForFeedback),
         kCountlyReservedEventPushAction: @(CountlyConsentManager.sharedInstance.consentForPushNotifications),
         kCountlyReservedEventView: @(CountlyConsentManager.sharedInstance.consentForViewTracking),
+        kCountlyReservedEventAction: @(CountlyConsentManager.sharedInstance.consentForClicks),
         kCountlyReservedEventRecordingStart: @(CountlyConsentManager.sharedInstance.consentForSessionReplay),
     };
 
@@ -1325,6 +1358,7 @@ static dispatch_once_t onceToken;
 
 - (void)startEvent:(NSString *)key
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s starting a timed event, key: [%@]", __FUNCTION__, key);
     [CountlyHealthTracker.sharedInstance recordUsage:@"events" method:@"start"];
 
@@ -1349,6 +1383,7 @@ static dispatch_once_t onceToken;
 
 - (void)endEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s ending a timed event, key: [%@], segmentation keys: [%@], segmentation key count: [%lu], count: [%lu], sum: [%f]", __FUNCTION__, key, segmentation.allKeys, (unsigned long)segmentation.count, (unsigned long)count, sum);
     CLY_LOG_D(@"%s timed event end segmentation detail, key: [%@], segmentation: [%@]", __FUNCTION__, key, [self loggableSegmentation:segmentation eventKey:key]);
     [CountlyHealthTracker.sharedInstance recordUsage:@"events" method:@"end"];
@@ -1534,6 +1569,7 @@ static dispatch_once_t onceToken;
 
 - (void)recordDirectAttributionWithCampaignType:(NSString *)campaignType andCampaignData:(NSString *)campaignData
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s recording direct attribution, campaignType: [%@], campaignDataLength: [%lu]", __FUNCTION__, campaignType, (unsigned long)campaignData.length);
     CLY_LOG_D(@"%s direct attribution campaign data detail, campaignType: [%@], campaignData: [%@]", __FUNCTION__, campaignType, campaignData);
 
@@ -1598,6 +1634,7 @@ static dispatch_once_t onceToken;
 
 - (void)recordIndirectAttribution:(NSDictionary<NSString *, NSString *> *)attribution
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s recording indirect attribution, keys: [%@], count: [%lu]", __FUNCTION__, attribution.allKeys, (unsigned long)attribution.count);
     CLY_LOG_D(@"%s indirect attribution parameter detail, attribution: [%@]", __FUNCTION__, attribution);
 
@@ -1675,6 +1712,9 @@ static dispatch_once_t onceToken;
     // Dropping its singleton clears the recorded views and the one-way configuration flags,
     // which stopAllViews cannot do because it is gated on view tracking consent.
     [CountlyViewTrackingInternal.sharedInstance resetInstance];
+#if (TARGET_OS_IOS)
+    [CountlyRageClickTracker.sharedInstance resetInstance];
+#endif
 
     // Reset health tracker state
     [CountlyHealthTracker.sharedInstance resetInstance];

@@ -1,6 +1,11 @@
 ## XX.XX.XX
-* ! Minor breaking change ! SDK behavior settings can now lift a consent requirement set with "requiresConsent", also while the SDK is running. Previously they could only turn the requirement on. The value given at start applies whenever the settings do not say whether consent is required, so leave the consent setting out of them when the app's own requirement has to hold.
-* ! Minor breaking change ! User properties saved while consent is required and not given for "users" are now discarded. Previously they were kept until the consent was given. The SDK also saves them on its own, such as before it records an event and when the app goes to the background, so set them after the consent is given. Properties given in the configuration are still sent when the configuration also gives the consent.
+* ! Minor breaking change ! SDK behavior settings can now also lift a consent requirement set with "requiresConsent". Leave the consent setting out of them to keep the app's own requirement.
+* ! Minor breaking change ! User properties set without the required consent for "users" are now discarded instead of kept until the consent is given.
+* ! Minor breaking change ! Views the app started now end when the device ID changes without merge, instead of starting again for the next user. Start the views the next user needs.
+
+* Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
+* Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
+* Added a new configuration option "enableRageClickTracking" on iOS to record 4 quick taps on one spot of the screen as a rage click. It needs the "CLYConsentClicks" consent when consent is required. Update the Countly server first.
 * Added Session Replay as a separate library, "CountlySessionReplay" in the Swift package and the "Countly/SessionReplay" subspec, released with the SDK under the same tags. An app that does not add it carries none of its code. (Experimental!)
   * It records what the app's screens show as boxes, colors and text, never as pictures of the screen, together with touches, and sends a recording for a Behaviour study or when a trigger set in the SDK behavior settings fires.
   * Typed text is never recorded, and a secure text field, a password or a code, is recorded with the same number of placeholders whatever its length.
@@ -19,21 +24,30 @@
 * Added the "CLYConsentClicks" consent. The taps a Behaviour study records need it on top of "CLYConsentSessionReplay", and the consent state sent to the server includes it.
 * Added the "rsid" parameter to the requests created while the screen is recorded.
 
-* Mitigated an issue where events sent by content were recorded without their duration, which left the average visible time of in-app messages and the average completion time of surveys empty.
-* Mitigated an issue where the orientation was recorded once, when the SDK started, instead of at every session begin. With manual sessions or after a device ID change, later sessions had no orientation event.
-* Mitigated an issue where content and feedback widgets were drawn with an extra shadow under them, which also darkened the backdrop of legacy modal content.
-* Mitigated an issue where, on an iPhone held sideways, content and feedback widgets kept clear of the camera side of the screen only, so a close button at their top right could sit in the rounded corner of the screen, where it could not be tapped. They now keep clear of both sides.
-* Mitigated an issue where, on devices with a camera cutout or a home indicator, content could be drawn lower or higher than designed, such as a centered modal sitting half the cutout's height lower, because the content page also kept clear of screen edges the SDK had already left out. Content still keeps clear of a status bar the app leaves visible, such as on an iPad or an iPhone without a camera cutout.
-* Mitigated an issue where, on an iPhone with a camera cutout, the screen size sent with the content request for the orientation the device was not in was one cutout too wide or too short, so content placed for that orientation, such as after turning the device, could be laid out for the wrong size.
-* Mitigated an issue where a content zone interval of 15 seconds, set with "setZoneTimerInterval:" or in SDK behavior settings, was ignored. 15 seconds is the smallest valid interval.
-* Mitigated an issue where "presentNPS", "presentSurvey" and "presentRating" with a name, ID or tag showed the first widget of the type when no widget matched, and could take a name or tag match before the ID match. They now show the widget with that ID, else that name, else the first one with that tag, and no widget when nothing matches.
-* Mitigated an issue where a consent requirement turned on or off in SDK behavior settings took effect only in part while the SDK was running. Turning it on now also ends the running session and views and drops running timed events that have no consent. Lifting it now also sends the location and downloads remote config values.
-* Mitigated an issue where a running session did not end after session tracking was turned off in SDK behavior settings, so its last duration was not sent.
-* Mitigated an issue where a view could end twice, with its time counted again, when all views were stopped while the app was in the background, such as when the app was terminated there.
-* Mitigated an issue where a device ID change without merge kept the consents of the previous user while consent was not required. They applied to the new user once SDK behavior settings required consent again.
-* Mitigated an issue where user properties set without the consent for "users" were sent for the next user after a device ID change without merge, once that user gave the consent.
-* Mitigated an issue where user properties set without the consent for "users" held back the recorded events, which were then sent for the next user after a device ID change without merge.
-* Mitigated an issue where events and user properties recorded while the app was in the background were sent for the next user when the device ID changed without merge before the app came back to the foreground.
+* Mitigated an issue where events sent by content had no duration, so the average visible time of in-app messages and the average completion time of surveys were empty.
+* Mitigated an issue where, with manual sessions or after a device ID change, later sessions had no orientation event.
+* Mitigated an issue where content and feedback widgets were drawn with an extra shadow under them.
+* Mitigated an issue where, on an iPhone held sideways, a close button at the top right of content or a feedback widget could not be tapped.
+* Mitigated an issue where content was placed or sized wrong on devices with a camera cutout or a home indicator.
+* Mitigated an issue where a content zone interval of 15 seconds, the smallest valid one, was ignored.
+* Mitigated an issue where "presentNPS", "presentSurvey" and "presentRating" could show another widget than the one named.
+* Mitigated an issue where "getWidgetData" asked the server for the data of a feedback widget without the "feedback" consent.
+* Mitigated an issue where a consent requirement turned on or off in SDK behavior settings took effect only in part while the SDK was running.
+* Mitigated an issue where a running session did not end when SDK behavior settings turned session tracking off.
+* Mitigated an issue where users still got a location from their IP address after SDK behavior settings turned location tracking off.
+* Mitigated an issue where the location stayed off after SDK behavior settings turned location tracking on again.
+* Mitigated an issue where disabling the location before its consent was given had no effect once the consent was given.
+* Mitigated an issue where a view could end twice, for example when the app was terminated in the background.
+* Mitigated an issue where the consents of the previous user could apply to the next one after a device ID change without merge.
+* Mitigated an issue where events and user properties of one user could be sent for the next one after a device ID change without merge.
+* Mitigated an issue where, with consent required, the end of a manually handled session was sent for the next user after a device ID change without merge.
+* Mitigated an issue where user property values were wrong when the same modifier, such as "incrementBy", was called more than once before a save.
+* Mitigated an issue where one user property value that cannot be sent, such as infinity, dropped all user properties waiting for the save.
+* Mitigated an issue where an event, a crash report or user properties were lost when a length limit cut a text in the middle of an emoji.
+* Mitigated an issue where the health check request did not carry the app version.
+* Mitigated an issue where the breadcrumbs of a recorded error were sent again with every later crash report.
+* Mitigated an issue where a crash report could carry the breadcrumbs of the previous user after a device ID change without merge.
+* Mitigated an issue where running views recorded no end, and so no duration, when the consent for "views" was removed.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.
@@ -285,11 +299,11 @@
 ## 24.7.4
 * Added visionOS build support
 * Added `CountlyFeedbacks:` interface with new view methods (Access with `Countly.sharedInstance.feedback`):
-    * Method to present feedback widget (wih an optional widget selector(name, ID or tag) string and a Callback):
-        * `presentNPS`
-        * `presentSurvey`
-        * `presentRating`
-    * `getAvailableFeedbackWidgets` method to retrieve available feedback widgets with a completion handler.
+  * Method to present feedback widget (wih an optional widget selector(name, ID or tag) string and a Callback):
+    * `presentNPS`
+    * `presentSurvey`
+    * `presentRating`
+  * `getAvailableFeedbackWidgets` method to retrieve available feedback widgets with a completion handler.
 
 * Mitigated an issue with the feedback widget URL encoding on iOS 16 and earlier, which prevented the widget from displaying
 * Mitigated an issue with content fetch URL encoding on iOS 16 and earlier, which caused the request to fail
@@ -306,8 +320,8 @@
 * Added a flag (enablePreviousNameRecording) to add previous event and view names as segmentation. (Experimental!)
 * Added a flag (enableVisibilityTracking) to add app visibility info to views 
 * Added Content feature methods:
-	- enterContentZone, to start Content checks(Experimental!)
-	- exitContentZone, to stop content checks (Experimental!)
+ 	* enterContentZone, to start Content checks(Experimental!)
+ 	* exitContentZone, to stop content checks (Experimental!)
 
 ## 24.7.1
 * Added `enableTemporaryDeviceIDMode` config and post-initialization methods to enable temporary device ID mode
@@ -344,12 +358,12 @@
 * Added `attemptToSendStoredRequests` method to combine all events in event queue into a request and attempt to process stored requests
 * Added the iOS privacy manifest to the Countly SDK
 * Added a separate SDK Limits Config with the following options:
-    * `setMaxKeyLength`
-    * `setMaxValueSize`
-    * `setMaxBreadcrumbCount`
-    * `setMaxSegmentationValues`
-    * `setMaxStackTraceLineLength`
-    * `setMaxStackTraceLinesPerThread`
+  * `setMaxKeyLength`
+  * `setMaxValueSize`
+  * `setMaxBreadcrumbCount`
+  * `setMaxSegmentationValues`
+  * `setMaxStackTraceLineLength`
+  * `setMaxStackTraceLinesPerThread`
     
 * Fixed session duration inconsistency by incorporating checks for whether the session has started or not.
 
@@ -360,10 +374,10 @@
 
 ## 24.1.0
 * Added a separate APM Configs with following options:
-    * `enableForegroundBackgroundTracking`
-    * `enableAppStartTimeTracking`
-    * `enableManualAppLoadedTrigger`
-    * `setAppStartTimestampOverride:`
+  * `enableForegroundBackgroundTracking`
+  * `enableAppStartTimeTracking`
+  * `enableManualAppLoadedTrigger`
+  * `setAppStartTimestampOverride:`
       
 * Mitigated an issue in the symbol file uploading script where some dSYM files were archived without content
   
@@ -401,19 +415,19 @@
 
 ## 23.8.0
 * Added `CountlyViewTracking:` interface with new view methods:
-    * `setGlobalViewSegmentation:`
-    * `updateGlobalViewSegmentation:`
-    * `startView:`
-    * `startView:segmentation`
-    * `startAutoStoppedView:`
-    * `startAutoStoppedView:segmentation`
-    * `stopViewWithName:`
-    * `stopViewWithName:segmentation`
-    * `stopViewWithID:`
-    * `stopViewWithID:segmentation`
-    * `pauseViewWithID:`
-    * `pauseViewWithID:`
-    * `stopAllViews:`
+  * `setGlobalViewSegmentation:`
+  * `updateGlobalViewSegmentation:`
+  * `startView:`
+  * `startView:segmentation`
+  * `startAutoStoppedView:`
+  * `startAutoStoppedView:segmentation`
+  * `stopViewWithName:`
+  * `stopViewWithName:segmentation`
+  * `stopViewWithID:`
+  * `stopViewWithID:segmentation`
+  * `pauseViewWithID:`
+  * `pauseViewWithID:`
+  * `stopAllViews:`
 * Added `enableAllConsents` initial config property to give all consents at init time
 * Added `giveAllConsents` method to give all consents
 * Added `enableAutomaticViewTracking` config for automatic track views
@@ -424,13 +438,12 @@
 * Deprecated `giveConsentForAllFeatures` method
 * Deprecated `CLYAutoViewTracking` in config
 * Deprecated existing view tracking methods and variables:  
-    * `recordView:`
-    * `recordView:segmentation`
-    * `addExceptionForAutoViewTracking:`
-    * `removeExceptionForAutoViewTracking:`
-    * `isAutoViewTrackingActive`
+  * `recordView:`
+  * `recordView:segmentation`
+  * `addExceptionForAutoViewTracking:`
+  * `removeExceptionForAutoViewTracking:`
+  * `isAutoViewTrackingActive`
     
-
 ## 23.6.2
 * Fixed bug where init time provided global Remote config download callbacks were ignored
 * Remote config values are now not erased anymore when removing remote config consent
@@ -442,20 +455,20 @@
 ## 23.6.0
 * !! Major breaking change !! Automatically downloaded remote config values will no longer be automatically enrolled in their AB tests.
 * Added `CountlyRemoteConfig:` interface with new remote config methods:
-    * `getValue:`
-    * `getAllValues:`
-    * `registerDownloadCallback:`
-    * `removeDownloadCallback:`
-    * `downloadKeys:`
-    * `downloadSpecificKeys:completionHandler`
-    * `downloadOmittingKeys:completionHandler`
-    * `enrollIntoABTestsForKeys:`
-    * `exitABTestsForKeys:`
-    * `testingGetAllVariants:`
-    * `testingGetVariantsForKey:`
-    * `testingDownloadVariantInformation:variantName:completionHandler`
-    * `testingEnrollIntoVariant:`
-    * `clearAll:`
+  * `getValue:`
+  * `getAllValues:`
+  * `registerDownloadCallback:`
+  * `removeDownloadCallback:`
+  * `downloadKeys:`
+  * `downloadSpecificKeys:completionHandler`
+  * `downloadOmittingKeys:completionHandler`
+  * `enrollIntoABTestsForKeys:`
+  * `exitABTestsForKeys:`
+  * `testingGetAllVariants:`
+  * `testingGetVariantsForKey:`
+  * `testingDownloadVariantInformation:variantName:completionHandler`
+  * `testingEnrollIntoVariant:`
+  * `clearAll:`
 * Added `enableRemoteConfigAutomaticTriggers` config for automatic remote config download
 * Added `enableRemoteConfigValueCaching` config for caching of remote config
 * Added `remoteConfigRegisterGlobalCallback` config to register remote config global callbacks during init.
@@ -463,10 +476,10 @@
 * Deprecated `enableRemoteConfig` initial config flag
 * Deprecated `remoteConfigCompletionHandler` in config
 * Deprecated existing remote config methods: 
-    * `remoteConfigValueForKey:`
-    * `updateRemoteConfigWithCompletionHandler:`
-    * `updateRemoteConfigOnlyForKeys:completionHandler`
-    * `updateRemoteConfigExceptForKeys:completionHandler`
+  * `remoteConfigValueForKey:`
+  * `updateRemoteConfigWithCompletionHandler:`
+  * `updateRemoteConfigOnlyForKeys:completionHandler`
+  * `updateRemoteConfigExceptForKeys:completionHandler`
 
 ## 23.02.3
 * Added back battery level reporting to crash reporting. Battery level is only reported if battery was enabled before.

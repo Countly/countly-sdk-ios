@@ -31,6 +31,7 @@ CLYMetricKey const CLYMetricKeyCarrier            = @"_carrier";
 CLYMetricKey const CLYMetricKeyResolution         = @"_resolution";
 CLYMetricKey const CLYMetricKeyDensity            = @"_density";
 CLYMetricKey const CLYMetricKeyLocale             = @"_locale";
+CLYMetricKey const CLYMetricKeyHasHinge           = @"_has_hinge";
 CLYMetricKey const CLYMetricKeyHasWatch           = @"_has_watch";
 CLYMetricKey const CLYMetricKeyInstalledWatchApp  = @"_installed_watch_app";
 
@@ -379,6 +380,32 @@ static dispatch_once_t onceToken;
     return NSLocale.currentLocale.localeIdentifier;
 }
 
++ (NSString *)hasHinge
+{
+#if (TARGET_OS_IOS)
+#if (TARGET_OS_SIMULATOR)
+    // hw.machine names the Mac's processor on a simulator, so the simulated model comes from its environment
+    return [self hasHingeForModel:NSProcessInfo.processInfo.environment[@"SIMULATOR_MODEL_IDENTIFIER"]];
+#else
+    return [self hasHingeForModel:CountlyDeviceInfo.device];
+#endif
+#endif
+
+    return nil;
+}
+
++ (NSString *)hasHingeForModel:(NSString *)modelIdentifier
+{
+    NSArray<NSString *> *foldableModels = @[
+        @"iPhone19,4", // iPhone Duo
+    ];
+
+    if (modelIdentifier && [foldableModels containsObject:modelIdentifier])
+        return @"true";
+
+    return @"false";
+}
+
 + (NSString *)appVersion
 {
     return [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
@@ -405,6 +432,7 @@ static dispatch_once_t onceToken;
     metricsDictionary[CLYMetricKeyResolution] = CountlyDeviceInfo.resolution;
     metricsDictionary[CLYMetricKeyDensity] = CountlyDeviceInfo.density;
     metricsDictionary[CLYMetricKeyLocale] = CountlyDeviceInfo.locale;
+    metricsDictionary[CLYMetricKeyHasHinge] = CountlyDeviceInfo.hasHinge;
 
     [metricsDictionary addEntriesFromDictionary:CountlyDeviceInfo.sharedInstance.customMetrics];
 

@@ -10,8 +10,6 @@
 #import "CountlySessionReplaySensitiveTexts.h"
 #import "CountlySessionReplayUploader.h"
 
-NSString* const kCountlyReservedEventAction = @"[CLY]_action";
-
 NSString* const kCountlySRSettingEnabled = @"enabled";
 NSString* const kCountlySRSettingSampleRate = @"sampleRate";
 NSString* const kCountlySRSettingWindow = @"window";

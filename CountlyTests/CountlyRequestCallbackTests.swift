@@ -86,7 +86,7 @@ class CountlyRequestCallbackTests: CountlyCallbackBaseTestCase {
         let expectation = XCTestExpectation(description: "Callback executed")
         var receivedSuccess: Bool?
 
-        connectionManager.addToQueue(withCallback: "test=invalid_json", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=invalid_json", callback: { _, success in
             receivedSuccess = success
             expectation.fulfill()
         })
@@ -113,7 +113,7 @@ class CountlyRequestCallbackTests: CountlyCallbackBaseTestCase {
         let expectation = XCTestExpectation(description: "Callback executed")
         var receivedSuccess: Bool?
 
-        connectionManager.addToQueue(withCallback: "test=missing_result", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=missing_result", callback: { _, success in
             receivedSuccess = success
             expectation.fulfill()
         })
@@ -140,7 +140,7 @@ class CountlyRequestCallbackTests: CountlyCallbackBaseTestCase {
         var callbackCount = 0
         let expectation = XCTestExpectation(description: "Callback executed")
 
-        connectionManager.addToQueue(withCallback: "test=once_request", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=once_request", callback: { _, _ in
             callbackCount += 1
             expectation.fulfill()
         })
@@ -169,7 +169,7 @@ class CountlyRequestCallbackTests: CountlyCallbackBaseTestCase {
         let expectation1 = XCTestExpectation(description: "First callback executed")
         let expectation2 = XCTestExpectation(description: "Second callback executed")
 
-        connectionManager.addToQueue(withCallback: "test=first_request", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=first_request", callback: { _, _ in
             firstCallbackCount += 1
             expectation1.fulfill()
         })
@@ -178,7 +178,7 @@ class CountlyRequestCallbackTests: CountlyCallbackBaseTestCase {
 
         wait(for: [expectation1], timeout: TestUtils.asyncTimeout)
 
-        connectionManager.addToQueue(withCallback: "test=second_request", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=second_request", callback: { _, _ in
             secondCallbackCount += 1
             expectation2.fulfill()
         })
@@ -205,7 +205,7 @@ class CountlyRequestCallbackTests: CountlyCallbackBaseTestCase {
         var callbackCount = 0
         let expectation = XCTestExpectation(description: "Callback executed")
 
-        connectionManager.addToQueue(withCallback: "test=failure_request", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=failure_request", callback: { _, _ in
             callbackCount += 1
             expectation.fulfill()
         })
@@ -236,17 +236,17 @@ class CountlyRequestCallbackTests: CountlyCallbackBaseTestCase {
         let expectation = XCTestExpectation(description: "All callbacks")
         expectation.expectedFulfillmentCount = 3
 
-        connectionManager.addToQueue(withCallback: "test=request1", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=request1", callback: { _, _ in
             callback1Executed = true
             expectation.fulfill()
         })
 
-        connectionManager.addToQueue(withCallback: "test=request2", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=request2", callback: { _, _ in
             callback2Executed = true
             expectation.fulfill()
         })
 
-        connectionManager.addToQueue(withCallback: "test=request3", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=request3", callback: { _, _ in
             callback3Executed = true
             expectation.fulfill()
         })
@@ -274,21 +274,21 @@ class CountlyRequestCallbackTests: CountlyCallbackBaseTestCase {
         let expectation = XCTestExpectation(description: "All callbacks executed")
         expectation.expectedFulfillmentCount = 3
 
-        connectionManager.addToQueue(withCallback: "test=order1", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=order1", callback: { _, _ in
             lock.lock()
             executionOrder.append(1)
             lock.unlock()
             expectation.fulfill()
         })
 
-        connectionManager.addToQueue(withCallback: "test=order2", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=order2", callback: { _, _ in
             lock.lock()
             executionOrder.append(2)
             lock.unlock()
             expectation.fulfill()
         })
 
-        connectionManager.addToQueue(withCallback: "test=order3", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=order3", callback: { _, _ in
             lock.lock()
             executionOrder.append(3)
             lock.unlock()
@@ -318,7 +318,7 @@ class CountlyRequestCallbackTests: CountlyCallbackBaseTestCase {
         let expectation = XCTestExpectation(description: "Callback executed")
         var receivedSuccess: Bool?
 
-        connectionManager.addToQueue(withCallback: "test=create", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=create", callback: { _, success in
             receivedSuccess = success
             expectation.fulfill()
         })
@@ -349,7 +349,7 @@ class CountlyRequestCallbackTests: CountlyCallbackBaseTestCase {
             runnableExecuted = true
         }
 
-        connectionManager.addToQueue(withCallback: "test=combined", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=combined", callback: { _, _ in
             callbackExecuted = true
             callbackExpectation.fulfill()
         })
@@ -383,7 +383,7 @@ class CountlyRequestCallbackTests: CountlyCallbackBaseTestCase {
             runnableExecuted = true
         }
 
-        connectionManager.addToQueue(withCallback: "test=failing", callback: { response, success in
+        connectionManager.addToQueue(withCallback: "test=failing", callback: { _, _ in
             callbackExecuted = true
             callbackExpectation.fulfill()
         })

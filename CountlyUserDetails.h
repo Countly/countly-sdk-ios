@@ -130,7 +130,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for setting a key-value pair where the value is a string.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  * @param value String value for custom property key-value pair
  */
@@ -138,7 +138,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for setting a key-value pair where the value is a number.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  * @param value Number value for custom property key-value pair
  */
@@ -146,7 +146,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for setting a key-value pair where the value is a boolean.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  * @param value Boolean value for custom property key-value pair
  */
@@ -154,7 +154,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for setting a key-value pair if not set before.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  * @param value String value for custom property key-value pair
  */
@@ -162,7 +162,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for setting a key-value pair if not set before.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  * @param value Number value for custom property key-value pair
  */
@@ -170,7 +170,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for setting a key-value pair if not set before.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  * @param value Boolean value for custom property key-value pair
  */
@@ -178,21 +178,21 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for unsetting a key-value pair.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  */
 - (void)unSet:(NSString *)key DEPRECATED_MSG_ATTRIBUTE("Use -setProperty:value: with an empty string @\"\" to clear a property on the server.");
 
 /**
  * Custom user details property modifier for incrementing a key-value pair's value by 1.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  */
 - (void)increment:(NSString *)key;
 
 /**
  * Custom user details property modifier for incrementing a key-value pair's value by specified amount.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  * @param value Amount of increment
  */
@@ -200,7 +200,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for multiplying a key-value pair's value by specified multiplier.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  * @param value Multiplier
  */
@@ -208,7 +208,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for setting a key-value pair's value if it is less than specified value.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  * @param value Value to be compared against current value
  */
@@ -216,7 +216,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for setting a key-value pair's value if it is more than specified value.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property key-value pair
  * @param value Value to be compared against current value
  */
@@ -224,7 +224,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for adding specified string value to the array for specified key.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value String value to be added to the array
  */
@@ -232,7 +232,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for adding specified number value to the array for specified key.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value Number value to be added to the array
  */
@@ -240,7 +240,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for adding specified boolean value to the array for specified key.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value Boolean value to be added to the array
  */
@@ -248,7 +248,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for adding specified values to the array for specified key.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value An array of values to be added to the array
  */
@@ -256,7 +256,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for adding specified string value to the array for specified key, if it does not exist.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value String value to be added to the array
  */
@@ -264,7 +264,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for adding specified number value to the array for specified key, if it does not exist.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value Number value to be added to the array
  */
@@ -272,7 +272,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for adding specified boolean value to the array for specified key, if it does not exist.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value Boolean value to be added to the array
  */
@@ -280,7 +280,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for adding specified values to the array for specified key, if they do not exist.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value An array of values to be added to the array
  */
@@ -288,7 +288,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for removing specified string value from the array for specified key.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value String value to be removed from the array
  */
@@ -296,7 +296,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for removing specified number value from the array for specified key.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value Number value to be removed from the array
  */
@@ -304,7 +304,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for removing specified boolean value from the array for specified key.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value Boolean value to be removed from the array
  */
@@ -312,7 +312,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Custom user details property modifier for removing specified values from the array for specified key.
- * @discussion When called, this modifier is added to a non-persistent queue and sent to server only when @c save method is called.
+ * @discussion When called, this modifier is added to a non-persistent queue and sent to server with the next save: a @c save call, or one the SDK makes itself, such as before a different change of the same key.
  * @param key Key for custom property of array type
  * @param value An array of values to be removed from the array
  */
@@ -348,7 +348,7 @@ extern NSString* const kCountlyLocalPicturePath;
 
 /**
  * Clears all queued user property changes without sending them to the server.
- * @discussion Drops all named-field updates and pending custom property modifications accumulated since the last successful @c save call. No request is made.
+ * @discussion Drops all named-field updates and pending custom property modifications accumulated since the last save. That is a @c save call, or a save the SDK made itself, such as before a different change of a key with a pending one. No request is made.
  * @discussion Use this to discard a batch of pending changes before they are sent — for example, if user input is cancelled before submission.
  */
 - (void)clear;

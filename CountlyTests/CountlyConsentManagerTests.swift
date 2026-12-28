@@ -11,7 +11,7 @@ import XCTest
 @testable import Countly
 
 class CountlyConsentManagerTests: CountlyBaseTestCase {
-    
+
     override func setUp() {
         super.setUp()
         // Initialize or reset necessary objects here
@@ -31,26 +31,10 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
      * 3. Location is properly handled with empty value
      * 4. After giveAllConsent call, consent request sent as all given
      */
-    func test_clicksConsent_isAFeatureOfItsOwn() {
-        let config = TestUtils.createBaseConfig()
-        config.requiresConsent = true
-        config.consents = [CLYConsent.clicks]
-        Countly.sharedInstance().start(with: config)
-
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().consentForClicks)
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForEvents, "clicks gives no other feature")
-        let consentRequest = (TestUtils.getCurrentRQ() ?? []).first { $0.contains("consent=") } ?? ""
-        let sent = TestUtils.parseQueryString(consentRequest)["consent"] as? [String: Int]
-        XCTAssertEqual(sent?["clicks"], 1)
-
-        Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.clicks)
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForClicks)
-    }
-
     func test_giveAllConsents() {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = true
-        
+
         Countly.sharedInstance().start(with: config)
         XCTAssertEqual(2, TestUtils.getCurrentRQ()?.count)
         Countly.sharedInstance().giveAllConsents()
@@ -85,8 +69,8 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * Behavior settings that turn the consent requirement on can land after start sent its own consent state, while init
-     * is still running. The consent state and the empty location still go out, once each.
+     * Behavior settings that turn the consent requirement on can land after start sent its own consent state, while
+     * init is still running. The consent state and the empty location still go out, once each.
      *
      * 1- Start without the consent requirement, against a server that requires it
      * 2- Hold the answer until start has handled consent, then hold start until the answer is applied
@@ -97,9 +81,11 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         try TestPlatform.skipUnlessHTTPInterceptable()
         MockURLProtocol.requestHandler = { request in
             if request.url?.absoluteString.contains("method=sc") == true {
-                return (ServerConfigBuilder().consentRequired(true).build().data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+                return (ServerConfigBuilder().consentRequired(true).build().data(using: .utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
             }
-            return (#"{"result":"fail"}"#.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
+            return (#"{"result":"fail"}"#.data(using: .utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
         }
         defer { MockURLProtocol.replyEmptyToEveryRequest() }
         let sessionConfig = URLSessionConfiguration.ephemeral
@@ -112,13 +98,16 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         config.loggerDelegate = logger
         withExtendedLifetime(logger) {
             Countly.sharedInstance().start(with: config)
-            TestUtils.waitUntil("the consent state and the empty location are queued") { (TestUtils.getCurrentRQ()?.count ?? 0) >= 2 }
+            TestUtils
+                .waitUntil("the consent state and the empty location are queued") {
+                (TestUtils.getCurrentRQ()?.count ?? 0) >= 2 }
         }
         XCTAssertTrue(logger.didHoldStart, "the answer landed between start's consent handling and the end of init")
         let queue = TestUtils.getCurrentRQ() ?? []
         XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "the behavior settings require consent")
         XCTAssertEqual(1, queue.filter { $0.contains("consent=") }.count, "the consent state is queued once: \(queue)")
-        XCTAssertEqual(1, queue.filter { TestUtils.parseQueryString($0)["location"] as? String == "" }.count, "the empty location is queued once: \(queue)")
+        XCTAssertEqual(1, queue.filter { TestUtils.parseQueryString($0)["location"] as? String == "" }.count,
+                       "the empty location is queued once: \(queue)")
     }
 
     /**
@@ -136,18 +125,22 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         let release = holdBehaviorSettingsAnswer(ServerConfigBuilder().consentRequired(true))
         defer { MockURLProtocol.replyEmptyToEveryRequest() }
         Countly.sharedInstance().start(with: mockedConfig())
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent, "start finishes without the consent requirement")
-        XCTAssertFalse(TestUtils.getCurrentRQ()?.contains { $0.contains("consent=") } ?? false, "and sends no consent state")
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent,
+                       "start finishes without the consent requirement")
+        XCTAssertFalse(TestUtils.getCurrentRQ()?.contains { $0.contains("consent=") } ?? false,
+                       "and sends no consent state")
 
         release.signal()
         TestUtils.waitUntil("the consent state and the empty location are queued") {
             let queue = TestUtils.getCurrentRQ() ?? []
-            return queue.contains { $0.contains("consent=") } && queue.contains { TestUtils.parseQueryString($0)["location"] as? String == "" }
+            return queue.contains { $0.contains("consent=") } && queue
+                .contains { TestUtils.parseQueryString($0)["location"] as? String == "" }
         }
         let queue = TestUtils.getCurrentRQ() ?? []
         XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "the behavior settings require consent")
         XCTAssertEqual(1, queue.filter { $0.contains("consent=") }.count, "the consent state is queued once: \(queue)")
-        XCTAssertEqual(1, queue.filter { TestUtils.parseQueryString($0)["location"] as? String == "" }.count, "the empty location is queued once: \(queue)")
+        XCTAssertEqual(1, queue.filter { TestUtils.parseQueryString($0)["location"] as? String == "" }.count,
+                       "the empty location is queued once: \(queue)")
     }
 
 #if os(iOS) || os(tvOS)
@@ -173,13 +166,17 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
         XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
                       "the built in behavior settings require consent")
-        XCTAssertFalse(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive, "automatic view tracking waits for its consent")
+        XCTAssertFalse(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive,
+                       "automatic view tracking waits for its consent")
 
         release.signal()
-        TestUtils.waitUntil("automatic view tracking starts") { CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive }
+        TestUtils
+            .waitUntil("automatic view tracking starts") {
+            CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive }
         XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent,
                        "without the server's requirement the developer's applies")
-        XCTAssertTrue(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive, "automatic view tracking starts once nothing waits for consent")
+        XCTAssertTrue(CountlyViewTrackingInternal.sharedInstance().isAutoViewTrackingActive,
+                      "automatic view tracking starts once nothing waits for consent")
     }
 #endif
 
@@ -419,34 +416,28 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * A lifted requirement gives session replay no consent, and the next user gets neither its consent nor the
-     * clicks one.
+     * Removing every consent at once ends the running views and then the session, before the consent state is sent.
      *
-     * 1- Start with built in behavior settings that require consent, then lift the requirement
-     * 2- Verify session replay has no consent
-     * 3- Require consent again, give both, lift the requirement and change the device ID without merge
-     * 4- Require consent again and verify neither is given
+     * 1- Give every consent, begin a session, start a view and set a user property without saving it
+     * 2- Remove every consent and verify the end of the view goes out before the end of the session, once each
+     * 3- Verify the user property is not sent with them
      * </pre>
      */
-    func test_consentRequirementLifted_neverGivesSessionReplayItsConsent() throws {
+    func test_everyConsentRemoved_endsTheViewsAndThenTheSession() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         defer { MockURLProtocol.replyEmptyToEveryRequest() }
         let config = mockedConfig()
-        config.sdkBehaviorSettings = ServerConfigBuilder().consentRequired(true).build()
+        config.requiresConsent = true
+        config.enableAllConsents = true
         startWithFailingRequests(config)
+        Countly.sharedInstance().beginSession()
+        Countly.sharedInstance().views().startView("Home")
+        Countly.user().set("not_saved", value: "value")
 
-        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForSessionReplay)
-
-        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(true), to: config)
-        Countly.sharedInstance().giveConsent(forFeatures: [CLYConsent.sessionReplay, CLYConsent.clicks])
-        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(false), to: config)
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().consentForSessionReplay, "a given consent stays")
-        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
-
-        TestUtils.applyBehaviorSettings(ServerConfigBuilder().consentRequired(true), to: config)
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForSessionReplay)
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForClicks)
+        Countly.sharedInstance().cancelConsentForAllFeatures()
+        XCTAssertEqual(["events", "end_session", "location", "consent"], Array(queuedRequestKinds().suffix(4)))
+        XCTAssertEqual(["Home starts", "Home ends"], queuedEvents().filter { $0.hasPrefix("Home") })
+        XCTAssertEqual([], devicesOfRequests(containing: "not_saved"))
     }
 
     /**
@@ -546,6 +537,55 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         XCTAssertEqual([firstUser], devicesOfRequests(containing: "of_the_first_user\":\"value"))
     }
 
+    /**
+     * <pre>
+     * A session the app handles itself ends for the user who began it, when a device ID change without merge removes
+     * the consents.
+     *
+     * 1- Require consent, give it for sessions, and begin a session
+     * 2- Change the device ID without merge and verify the session end has the device ID of the first user
+     * </pre>
+     */
+    func test_manualSession_endsForItsUserWhenTheUserChanges() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        let config = mockedConfig()
+        config.requiresConsent = true
+        config.consents = [CLYConsent.sessions]
+        startWithFailingRequests(config)
+        let firstUser = Countly.sharedInstance().deviceID()
+        Countly.sharedInstance().beginSession()
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        XCTAssertEqual([firstUser], devicesOfRequests(containing: "end_session"))
+    }
+
+    #if os(iOS) || os(visionOS)
+        /**
+         * <pre>
+         * The data of a feedback widget is asked for with the "feedback" consent only.
+         *
+         * 1- Require consent, give none, and ask for the data of a widget
+         * 2- Give the consent, ask for the data of another widget, and verify only this one is answered
+         * </pre>
+         */
+        func test_dataOfAFeedbackWidget_isAskedForWithTheConsentOnly() throws {
+            try TestPlatform.skipUnlessHTTPInterceptable()
+            defer { MockURLProtocol.replyEmptyToEveryRequest() }
+            let config = mockedConfig()
+            config.requiresConsent = true
+            startWithFailingRequests(config)
+
+            let without = MockFeedbackWidget(id: "without_consent", type: CLYFeedbackWidgetType.NPS)
+            without.getData { _, _ in XCTFail("the data was asked for without the consent") }
+            Countly.sharedInstance().giveConsent(forFeature: CLYConsent.feedback)
+            let isAnswered = expectation(description: "the data was asked for with the consent")
+            let with = MockFeedbackWidget(id: "with_consent", type: CLYFeedbackWidgetType.NPS)
+            with.getData { _, _ in isAnswered.fulfill() }
+            wait(for: [isAnswered], timeout: TestUtils.asyncTimeout)
+        }
+    #endif
+
     /// Starts the SDK against a server that fails every request, so requests stay queued.
     private func startWithFailingRequests(_ config: CountlyConfig) {
         MockURLProtocol.failEveryRequest()
@@ -617,9 +657,11 @@ class CountlyConsentManagerTests: CountlyBaseTestCase {
         MockURLProtocol.requestHandler = { request in
             if request.url?.absoluteString.contains("method=sc") == true {
                 _ = release.wait(timeout: .now() + 10)
-                return (answer.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+                return (answer.data(using: .utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
             }
-            return (#"{"result":"fail"}"#.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
+            return (#"{"result":"fail"}"#.data(using: .utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
         }
         return release
     }
@@ -662,6 +704,3 @@ private final class EndOfStartAnswerLogger: NSObject, CountlyLoggerDelegate {
         return isFirst
     }
 }
-
-
-

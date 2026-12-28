@@ -15,7 +15,7 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
     override func setUp() {
         super.setUp()
         Countly.sharedInstance().halt(true)
-        MockURLProtocol.requestHandler = nil
+        MockURLProtocol.replyEmptyToEveryRequest()
     }
 
     override func tearDown() {
@@ -26,7 +26,7 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
         CountlyContentBuilderInternal.sharedInstance().disableZoom = false
         CountlyContentBuilderInternal.sharedInstance().contentURLHandler = nil
         Countly.sharedInstance().halt(true)
-        MockURLProtocol.requestHandler = nil
+        MockURLProtocol.replyEmptyToEveryRequest()
         super.tearDown()
     }
 
@@ -80,7 +80,8 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
                 capturedRequest = request
                 contentExpectation.fulfill()
             }
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: nil)!
             return ("{}".data(using: .utf8)!, response, nil)
         }
 
@@ -91,7 +92,8 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
         XCTAssertNotNil(capturedRequest, "Content fetch request should have been made")
         XCTAssertEqual(capturedRequest?.httpMethod, "GET", "Content fetch should use GET for short query strings")
         XCTAssertNil(capturedRequest?.httpBody, "GET request should not have HTTP body")
-        XCTAssertTrue(capturedRequest?.url?.absoluteString.contains("/o/sdk/content") ?? false, "Request URL should contain content endpoint")
+        XCTAssertTrue(capturedRequest?.url?.absoluteString.contains("/o/sdk/content") ?? false,
+                      "Request URL should contain content endpoint")
     }
 
     /**
@@ -136,7 +138,8 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
                 }
                 contentExpectation.fulfill()
             }
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: nil)!
             return ("{}".data(using: .utf8)!, response, nil)
         }
 
@@ -145,17 +148,20 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
         waitForExpectations(timeout: 15)
 
         XCTAssertNotNil(capturedRequest, "Content fetch request should have been made")
-        XCTAssertEqual(capturedRequest?.httpMethod, "POST", "Content fetch should use POST when alwaysUsePOST is enabled")
+        XCTAssertEqual(capturedRequest?.httpMethod, "POST",
+                       "Content fetch should use POST when alwaysUsePOST is enabled")
 
         if let bodyData = capturedBody, let bodyString = String(data: bodyData, encoding: .utf8) {
-            XCTAssertTrue(bodyString.contains("method=queue"), "POST body should contain content fetch method parameter")
+            XCTAssertTrue(bodyString.contains("method=queue"),
+                          "POST body should contain content fetch method parameter")
             XCTAssertTrue(bodyString.contains("app_key="), "POST body should contain app_key")
         } else {
             XCTFail("POST request should have HTTP body")
         }
 
         // URL should not contain query string for POST
-        XCTAssertFalse(capturedRequest?.url?.absoluteString.contains("?") ?? true, "POST request URL should not contain query string")
+        XCTAssertFalse(capturedRequest?.url?.absoluteString.contains("?") ?? true,
+                       "POST request URL should not contain query string")
     }
 
     /**
@@ -180,7 +186,8 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
                 capturedRequest = request
                 contentExpectation.fulfill()
             }
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: nil)!
             return ("{}".data(using: .utf8)!, response, nil)
         }
 
@@ -221,7 +228,8 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
                     firstFetch.fulfill()
                 }
             }
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: nil)!
             return ("{}".data(using: .utf8)!, response, nil)
         }
 
@@ -235,7 +243,8 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
         // Wait a bit and verify no more requests
         TestUtils.sleep(3) {}
 
-        XCTAssertEqual(fetchCount, countAfterFirstFetch, "No additional content fetches should occur after exitContentZone")
+        XCTAssertEqual(fetchCount, countAfterFirstFetch,
+                       "No additional content fetches should occur after exitContentZone")
     }
 
     /**
@@ -268,7 +277,8 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
                     fetchAfterExit.fulfill()
                 }
             }
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: nil)!
             return ("{}".data(using: .utf8)!, response, nil)
         }
 
@@ -318,12 +328,14 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
 
         // 3- Plumbed to the internal builder on start, converted ms -> seconds.
         MockURLProtocol.requestHandler = { request in
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: nil)!
             return ("{}".data(using: .utf8)!, response, nil)
         }
         Countly.sharedInstance().start(with: config)
         XCTAssertTrue(CountlyContentBuilderInternal.sharedInstance().enableContentReloadOnStall)
-        XCTAssertEqual(CountlyContentBuilderInternal.sharedInstance().contentReloadOnStallTimeout, 2.5, accuracy: 0.0001)
+        XCTAssertEqual(CountlyContentBuilderInternal.sharedInstance().contentReloadOnStallTimeout, 2.5,
+                       accuracy: 0.0001)
     }
 
     /**
@@ -346,7 +358,8 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
 
         // 3- Plumbed to the internal builder on start.
         MockURLProtocol.requestHandler = { request in
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: nil)!
             return ("{}".data(using: .utf8)!, response, nil)
         }
         Countly.sharedInstance().start(with: config)
@@ -371,7 +384,8 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
         XCTAssertNotNil(config.content().getContentURLHandler())
 
         MockURLProtocol.requestHandler = { request in
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: nil)!
             return ("{}".data(using: .utf8)!, response, nil)
         }
         Countly.sharedInstance().start(with: config)
@@ -393,21 +407,21 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
      * </pre>
      */
     func test_contentPresentationLatch_rejectsSecondConcurrentPresentation() {
-        let cb = CountlyContentBuilderInternal.sharedInstance()
-        cb.resetInstance()  // known "not shown" state
+        let contentBuilder = CountlyContentBuilderInternal.sharedInstance()
+        contentBuilder.resetInstance()  // known "not shown" state
 
-        XCTAssertTrue(cb.tryBeginContentPresentation(), "first presentation should acquire the slot")
-        XCTAssertFalse(cb.tryBeginContentPresentation(), "second concurrent presentation must be rejected")
-        XCTAssertTrue(cb.isContentShownThreadSafe())
+        XCTAssertTrue(contentBuilder.tryBeginContentPresentation(), "first presentation should acquire the slot")
+        XCTAssertFalse(contentBuilder.tryBeginContentPresentation(), "second concurrent presentation must be rejected")
+        XCTAssertTrue(contentBuilder.isContentShownThreadSafe())
 
-        cb.endContentPresentation()
+        contentBuilder.endContentPresentation()
         // endContentPresentation is async on the serial content queue; the subsequent sync
         // read drains the queue (FIFO), so the slot reads free.
-        XCTAssertFalse(cb.isContentShownThreadSafe())
-        XCTAssertTrue(cb.tryBeginContentPresentation(), "slot should be free again after dismissal")
+        XCTAssertFalse(contentBuilder.isContentShownThreadSafe())
+        XCTAssertTrue(contentBuilder.tryBeginContentPresentation(), "slot should be free again after dismissal")
 
-        cb.endContentPresentation()
-        XCTAssertFalse(cb.isContentShownThreadSafe())
+        contentBuilder.endContentPresentation()
+        XCTAssertFalse(contentBuilder.isContentShownThreadSafe())
     }
 
     /**
@@ -424,17 +438,17 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
      * </pre>
      */
     func test_resetInstance_releasesContentSlot() {
-        let cb = CountlyContentBuilderInternal.sharedInstance()
-        cb.resetInstance()
+        let contentBuilder = CountlyContentBuilderInternal.sharedInstance()
+        contentBuilder.resetInstance()
 
-        XCTAssertTrue(cb.tryBeginContentPresentation())
-        XCTAssertTrue(cb.isContentShownThreadSafe())
+        XCTAssertTrue(contentBuilder.tryBeginContentPresentation())
+        XCTAssertTrue(contentBuilder.isContentShownThreadSafe())
 
-        cb.resetInstance()
-        XCTAssertFalse(cb.isContentShownThreadSafe())
-        XCTAssertTrue(cb.tryBeginContentPresentation(), "slot should be claimable again after reset")
+        contentBuilder.resetInstance()
+        XCTAssertFalse(contentBuilder.isContentShownThreadSafe())
+        XCTAssertTrue(contentBuilder.tryBeginContentPresentation(), "slot should be claimable again after reset")
 
-        cb.endContentPresentation()
+        contentBuilder.endContentPresentation()
     }
 
     // MARK: - Rotation
@@ -448,7 +462,8 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
         XCTAssertTrue(config.content().getDisableRotation())
 
         MockURLProtocol.requestHandler = { request in
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                                           headerFields: nil)!
             return ("{}".data(using: .utf8)!, response, nil)
         }
         Countly.sharedInstance().start(with: config)
@@ -468,60 +483,62 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
 
     /// exitContentZone must release the shown slot, or every later enter silently no-ops.
     func test_exitContentZone_releasesShownSlot_soTheZoneIsNotDeadEnded() {
-        let cb = CountlyContentBuilderInternal.sharedInstance()
-        cb.resetInstance()
+        let contentBuilder = CountlyContentBuilderInternal.sharedInstance()
+        contentBuilder.resetInstance()
 
-        XCTAssertTrue(cb.tryBeginContentPresentation(), "content is now 'shown'")
-        XCTAssertTrue(cb.isContentShownThreadSafe())
+        XCTAssertTrue(contentBuilder.tryBeginContentPresentation(), "content is now 'shown'")
+        XCTAssertTrue(contentBuilder.isContentShownThreadSafe())
 
-        cb.exitContentZone()
+        contentBuilder.exitContentZone()
         // Deliberately NO queue drain. The slot must be free by the time exitContentZone returns,
         // otherwise an enterContentZone in the same turn hits the "already shown" guard, silently
         // no-ops, and dead-ends the zone until the process restarts.
-        XCTAssertFalse(cb.isContentShownThreadSafe(), "the slot must be released synchronously on main")
-        XCTAssertTrue(cb.tryBeginContentPresentation(), "a later presentation must be possible again")
+        XCTAssertFalse(contentBuilder.isContentShownThreadSafe(), "the slot must be released synchronously on main")
+        XCTAssertTrue(contentBuilder.tryBeginContentPresentation(), "a later presentation must be possible again")
 
-        cb.endContentPresentation()
+        contentBuilder.endContentPresentation()
     }
 
     /// Closing content fires the dismiss block, which schedules the ~30s zone re-entry. An
     /// SDK-initiated close must suppress it, or the zone the app exited comes back.
     func test_exitContentZone_doesNotReArmTheZone_afterClosingDisplayedContent() {
-        let cb = CountlyContentBuilderInternal.sharedInstance()
-        cb.resetInstance()
+        let contentBuilder = CountlyContentBuilderInternal.sharedInstance()
+        contentBuilder.resetInstance()
 
         // A port nobody listens on: fails instantly, but a real web view is still created.
         let placement: [String: Any] = ["x": 0, "y": 0, "w": 200, "h": 200]
-        cb.showContent(withHtmlPath: "https://localhost:1/content", placementCoordinates: ["p": placement, "l": placement])
+        contentBuilder.showContent(withHtmlPath: "https://localhost:1/content",
+                                   placementCoordinates: ["p": placement, "l": placement])
         drainMainQueue("content presented")
 
-        XCTAssertTrue(cb.isContentShownThreadSafe(), "content should be presented")
+        XCTAssertTrue(contentBuilder.isContentShownThreadSafe(), "content should be presented")
 
-        cb.exitContentZone()
+        contentBuilder.exitContentZone()
         drainMainQueue("content closed")
         // closeWebView defers one more turn; the dismiss block runs there.
         drainMainQueue("dismiss block ran")
 
-        XCTAssertFalse(cb.isContentShownThreadSafe(), "the content must be gone")
-        XCTAssertFalse(cb.isZoneReentryTimerArmed(), "an SDK-initiated close must not schedule a zone re-entry")
+        XCTAssertFalse(contentBuilder.isContentShownThreadSafe(), "the content must be gone")
+        XCTAssertFalse(contentBuilder.isZoneReentryTimerArmed(),
+                       "an SDK-initiated close must not schedule a zone re-entry")
 
         // The only test presenting a real overlay window; a lingering one leaks into other suites.
-        cb.resetInstance()
+        contentBuilder.resetInstance()
         drainMainQueue("reset settled")
     }
 
     /// Internal zone cycles use clearContentState so a routine config apply cannot dismiss content.
     func test_clearContentState_leavesDisplayedContentAlone() {
-        let cb = CountlyContentBuilderInternal.sharedInstance()
-        cb.resetInstance()
+        let contentBuilder = CountlyContentBuilderInternal.sharedInstance()
+        contentBuilder.resetInstance()
 
-        XCTAssertTrue(cb.tryBeginContentPresentation())
+        XCTAssertTrue(contentBuilder.tryBeginContentPresentation())
 
-        cb.clearContentState()
+        contentBuilder.clearContentState()
 
-        XCTAssertTrue(cb.isContentShownThreadSafe(), "clearContentState must not dismiss displayed content")
+        XCTAssertTrue(contentBuilder.isContentShownThreadSafe(), "clearContentState must not dismiss displayed content")
 
-        cb.endContentPresentation()
+        contentBuilder.endContentPresentation()
     }
 
     // MARK: - Global content segmentation
@@ -583,7 +600,7 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
         Countly.sharedInstance().content().setGlobalContentSegmentation([
             "screen": "checkout",
             "step": 3,
-            "rating": "should lose to the answer",
+            "rating": "should lose to the answer"
         ])
         widget.recordResult(["rating": 4])
 
@@ -625,7 +642,7 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
             "state": "logged_in",
             "widget_id": "hijacked",
             "platform": "hijacked",
-            "closed": "hijacked",
+            "closed": "hijacked"
         ])
 
         Countly.sharedInstance().endSession()
@@ -676,7 +693,8 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
         XCTAssertEqual("1234", widgetSegmentation["widget_id"] as? String)
         XCTAssertEqual(CountlyDeviceInfo.osName(), widgetSegmentation["platform"] as? String)
         XCTAssertNotNil(widgetSegmentation["app_version"])
-        XCTAssertEqual(4, globalSegmentation.keys.filter { widgetSegmentation[$0] != nil }.count, "the global segmentation is limited once, when it is set")
+        XCTAssertEqual(4, globalSegmentation.keys.filter { widgetSegmentation[$0] != nil }.count,
+                       "the global segmentation is limited once, when it is set")
     }
 
     /**
@@ -692,15 +710,18 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
      * 5- Record a content event with two keys of its own and verify both survive the limit
      * </pre>
      */
-    func test_globalContentSegmentation_reachesWidgetPagesWithoutReservedKeys_andContentEventsKeepTheirOwnKeys() throws {
+    func test_globalContentSegmentation_reachesWidgetPagesWithoutReservedKeys_contentEventsKeepTheirOwnKeys() throws {
         startSDKWithFailingNetwork(maxSegmentationValues: 3)
         Countly.sharedInstance().content().setGlobalContentSegmentation(["plan": "pro", "closed": 1, "rating": 5])
 
         let widget = MockFeedbackWidget(id: "1234", type: CLYFeedbackWidgetType.NPS)
-        let url = try XCTUnwrap(widget.perform(NSSelectorFromString("generateWidgetURL"))?.takeUnretainedValue() as? URL)
-        let customValue = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "custom" }?.value)
+        let url = try XCTUnwrap(widget.perform(NSSelectorFromString("generateWidgetURL"))?
+            .takeUnretainedValue() as? URL)
+        let customValue = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "custom" }?.value)
         let custom = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(customValue.utf8)) as? [String: Any])
-        XCTAssertEqual(["plan": "pro"] as NSDictionary, custom["sg"] as? NSDictionary, "the widget page gets the global segmentation without the keys the server reads as answers")
+        XCTAssertEqual(["plan": "pro"] as NSDictionary, custom["sg"] as? NSDictionary,
+                       "the widget page gets the global segmentation without the keys the server reads as answers")
         XCTAssertEqual("1", custom["tc"] as? String)
 
         widget.recordResult(nil)
@@ -714,20 +735,31 @@ class CountlyContentBuilderTests: CountlyBaseTestCase {
         let content = lastEventSegmentation("[CLY]_action")
         XCTAssertEqual("cta", content["type"] as? String)
         XCTAssertEqual("c1", content["content_id"] as? String, "the event's own keys survive the segmentation limit")
-        XCTAssertEqual(1, ["plan", "closed", "rating"].filter { content[$0] != nil }.count, "global keys fill only the room the event leaves")
+        XCTAssertEqual(1, ["plan", "closed", "rating"].filter { content[$0] != nil }.count,
+                       "global keys fill only the room the event leaves")
     }
 
-    /// The rating feedback widget gets the global segmentation on its page and its events, without the keys it records as answers.
+    /// The rating feedback widget gets the global segmentation on its page and its events, without the keys it records
+    /// as answers.
     func test_globalContentSegmentation_reachesTheRatingFeedbackWidget_withoutItsAnswerKeys() throws {
         startSDKWithFailingNetwork()
-        Countly.sharedInstance().content().setGlobalContentSegmentation(["plan": "pro", "rating": 5, "comment": "global", "email": "global@example.com", "contactMe": true])
+        Countly.sharedInstance().content().setGlobalContentSegmentation([
+            "plan": "pro",
+            "rating": 5,
+            "comment": "global",
+            "email": "global@example.com",
+            "contactMe": true
+        ])
 
         let widget = MockFeedbackWidget(id: "5678", type: CLYFeedbackWidgetType.rating)
-        let url = try XCTUnwrap(widget.perform(NSSelectorFromString("generateWidgetURL"))?.takeUnretainedValue() as? URL)
+        let url = try XCTUnwrap(widget.perform(NSSelectorFromString("generateWidgetURL"))?
+            .takeUnretainedValue() as? URL)
         XCTAssertTrue(url.path.hasSuffix("/feedback/rating"), "the rating feedback widget page, got: \(url.path)")
-        let customValue = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "custom" }?.value)
+        let customValue = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "custom" }?.value)
         let custom = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(customValue.utf8)) as? [String: Any])
-        XCTAssertEqual(["plan": "pro"] as NSDictionary, custom["sg"] as? NSDictionary, "the rating page gets the global segmentation without its answer keys")
+        XCTAssertEqual(["plan": "pro"] as NSDictionary, custom["sg"] as? NSDictionary,
+                       "the rating page gets the global segmentation without its answer keys")
 
         widget.recordResult(["rating": 3, "comment": "user comment"])
         let answer = lastEventSegmentation("[CLY]_star_rating")

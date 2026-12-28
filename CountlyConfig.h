@@ -86,8 +86,8 @@ extern CLYConsent const CLYConsentFeedback;
 extern CLYConsent const CLYConsentRemoteConfig;
 extern CLYConsent const CLYConsentContent;
 extern CLYConsent const CLYConsentMetrics;
-extern CLYConsent const CLYConsentSessionReplay;
 extern CLYConsent const CLYConsentClicks;
+extern CLYConsent const CLYConsentSessionReplay;
 
 //NOTE: Push Notification Test Modes
 typedef NSString* CLYPushTestMode NS_EXTENSIBLE_STRING_ENUM;
@@ -105,6 +105,7 @@ extern CLYMetricKey const CLYMetricKeyCarrier;
 extern CLYMetricKey const CLYMetricKeyResolution;
 extern CLYMetricKey const CLYMetricKeyDensity;
 extern CLYMetricKey const CLYMetricKeyLocale;
+extern CLYMetricKey const CLYMetricKeyHasHinge;
 extern CLYMetricKey const CLYMetricKeyHasWatch;
 extern CLYMetricKey const CLYMetricKeyInstalledWatchApp;
 
@@ -268,6 +269,15 @@ typedef enum : NSUInteger
  * @discussion If set, it will give all feature consents.
  */
 @property (nonatomic) BOOL enableAllConsents;
+
+/**
+ * For recording in memory until the user gives or removes the consent for all features.
+ * @discussion If set, the SDK records as with consent, but keeps everything in memory and sends nothing. @c giveAllConsents stores and sends what was recorded, @c cancelConsentForAllFeatures deletes it.
+ * @discussion Remote config, content, feedback, star rating and push notifications wait for the consent.
+ * @discussion The decision is not stored, so give or remove the consent right after every start, before you change the device ID. After a device ID change without merge, the next user has not decided yet.
+ * @discussion Has an effect only while consent is required. With this option consent is given and removed for all features at once only.
+ */
+@property (nonatomic) BOOL enableTempConsentMode;
 
 #pragma mark -
 
@@ -647,6 +657,16 @@ typedef enum : NSUInteger
 @property(nonatomic) BOOL disableViewRestartForManualRecording;
 
 #if (TARGET_OS_IOS)
+/**
+ * For recording rage clicks: 4 taps on one spot of the screen within a second, a sign that nothing seemed to happen.
+ * @discussion If set, each rage click is recorded with the current view, the place of its first tap and the class and accessibility identifier of the tapped view, never its text, at most 10 times each time the user is on a view.
+ * @discussion To leave out a view that is tapped fast on purpose, such as a quantity button, and the views inside it, put @c cly_frustration_ignore in its accessibility identifier. A @c UIStepper is always left out.
+ * @discussion A SwiftUI screen is mostly one view, so its elements have the same name, and the accessibility identifier of a SwiftUI element does not leave it out.
+ * @discussion Update the Countly server first: a server from 26.01 on that does not show frustration clicks yet lists a view named "[CLY]_action" for them.
+ * @discussion Rage clicks will not be recorded if consent for @c CLYConsentClicks is not given, while @c requiresConsent flag is set on initial configuration.
+ */
+@property (nonatomic) BOOL enableRageClickTracking;
+
 /**
  * Variable to access content configurations.
  * @discussion Content configurations for developer to interact with SDK.

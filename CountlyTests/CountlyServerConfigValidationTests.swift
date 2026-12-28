@@ -217,7 +217,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         MockURLProtocol.requestHandler = { request in
             let url = request.url?.absoluteString ?? ""
             if url.contains("method=sc") {
-                return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+                return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil),
+                        nil)
             }
             return ("{\"result\":\"fail\"}".data(using: .utf8),
                     HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
@@ -230,7 +231,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
     /// Like `mockURLSessionConfig(returning:)`, but the settings request is
     /// answered only once the returned semaphore is signalled, so the test can
     /// check the state the stored settings set at start first.
-    private func heldMockURLSessionConfig(returning configDict: [String: Any]) -> (URLSessionConfiguration, DispatchSemaphore) {
+    private func heldMockURLSessionConfig(returning configDict: [String: Any])
+        -> (URLSessionConfiguration, DispatchSemaphore) {
         let release = DispatchSemaphore(value: 0)
         let response = makeServerConfig(configDict)
         let data = try! JSONSerialization.data(withJSONObject: response)
@@ -238,7 +240,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
             let url = request.url?.absoluteString ?? ""
             if url.contains("method=sc") {
                 _ = release.wait(timeout: .now() + 5)
-                return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+                return (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil),
+                        nil)
             }
             return ("{\"result\":\"fail\"}".data(using: .utf8),
                     HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
@@ -252,7 +255,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
     /// network error as they are, so a test can send an answer the SDK must
     /// not accept. The returned closure tells how many settings requests were
     /// answered.
-    private func rawMockURLSessionConfig(body: [String: Any]?, statusCode: Int = 200, error: Error? = nil) -> (URLSessionConfiguration, () -> Int) {
+    private func rawMockURLSessionConfig(body: [String: Any]?, statusCode: Int = 200,
+                                         error: Error? = nil) -> (URLSessionConfiguration, () -> Int) {
         let lock = NSLock()
         var answeredCount = 0
         let data = body.map { try! JSONSerialization.data(withJSONObject: $0) }
@@ -265,7 +269,9 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
                 if let error = error {
                     return (nil, nil, error)
                 }
-                return (data, HTTPURLResponse(url: request.url!, statusCode: statusCode, httpVersion: nil, headerFields: nil), nil)
+                return (data,
+                        HTTPURLResponse(url: request.url!, statusCode: statusCode, httpVersion: nil, headerFields: nil),
+                        nil)
             }
             return ("{\"result\":\"fail\"}".data(using: .utf8),
                     HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
@@ -282,7 +288,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
     /// Starts the SDK with stored settings that turn tracking off and set the
     /// event queue size to 3, lets the given settings answer arrive, and checks
     /// that the stored settings and the values they set are unchanged.
-    private func assertStoredSettingsKept(after answer: (URLSessionConfiguration, () -> Int), file: StaticString = #filePath, line: UInt = #line) {
+    private func assertStoredSettingsKept(after answer: (URLSessionConfiguration, () -> Int),
+                                          file: StaticString = #filePath, line: UInt = #line) {
         setStoredServerConfig(makeServerConfig([
             "tracking": false,
             "eqs": 3
@@ -298,8 +305,10 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
 
         TestUtils.sleep(2) {
             XCTAssertGreaterThan(answer.1(), 0, "the settings request was answered", file: file, line: line)
-            XCTAssertFalse(CountlyServerConfig.sharedInstance().trackingEnabled(), "the stored tracking setting still applies", file: file, line: line)
-            XCTAssertEqual(3, CountlyPersistency.sharedInstance().eventSendThreshold, "the stored event queue size still applies", file: file, line: line)
+            XCTAssertFalse(CountlyServerConfig.sharedInstance().trackingEnabled(),
+                           "the stored tracking setting still applies", file: file, line: line)
+            XCTAssertEqual(3, CountlyPersistency.sharedInstance().eventSendThreshold,
+                           "the stored event queue size still applies", file: file, line: line)
             let persisted = self.storedConfigDictionary()
             XCTAssertEqual(2, persisted.count, "the stored settings are not replaced", file: file, line: line)
             XCTAssertEqual(persisted["tracking"] as? Bool, false, file: file, line: line)
@@ -389,8 +398,10 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         release.signal()
 
         TestUtils.waitUntil("the answer to be stored") { self.storedConfigDictionary()["networking"] != nil }
-        XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled(), "tracking was removed and goes back to the default")
-        XCTAssertEqual(7, CountlyPersistency.sharedInstance().eventSendThreshold, "the event queue size was removed and goes back to the developer's value")
+        XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled(),
+                      "tracking was removed and goes back to the default")
+        XCTAssertEqual(7, CountlyPersistency.sharedInstance().eventSendThreshold,
+                       "the event queue size was removed and goes back to the developer's value")
         XCTAssertEqual(["networking"], Array(self.storedConfigDictionary().keys))
     }
 
@@ -414,7 +425,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
 
         let countly = createLocalCountly()
         countly.start(with: cfg)
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent, "the stored settings require consent at start")
+        XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
+                      "the stored settings require consent at start")
         XCTAssertEqual(50, CountlyPersistency.sharedInstance().storedRequestsLimit)
         release.signal()
 
@@ -423,7 +435,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         TestUtils.drainMainQueue()
         XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled())
         XCTAssertEqual(500, CountlyPersistency.sharedInstance().storedRequestsLimit)
-        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent, "without 'cr' the developer's choice applies again")
+        XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent,
+                       "without 'cr' the developer's choice applies again")
         XCTAssertEqual(0, self.storedConfigDictionary().count)
     }
 
@@ -566,11 +579,16 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
 
         TestUtils.waitUntil("the answer to be stored") { self.storedConfigDictionary()["cet"] != nil }
         XCTAssertGreaterThan(answered(), 0, "the settings request was answered")
-        XCTAssertEqual(["cet"], Array(self.storedConfigDictionary().keys), "only the value in an acceptable format is stored")
-        XCTAssertFalse(CountlyServerConfig.sharedInstance().customEventTrackingEnabled(), "the value in an acceptable format is applied")
-        XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled(), "a tracking value that is not a boolean is left out, the SDK default applies")
-        XCTAssertEqual(7, CountlyPersistency.sharedInstance().eventSendThreshold, "an event queue size that is not a number is left out, the developer's value applies")
-        XCTAssertTrue(CountlyServerConfig.sharedInstance().shouldRecordEvent("blocked_event"), "an event blacklist that is not a list is left out, the stored one is gone")
+        XCTAssertEqual(["cet"], Array(self.storedConfigDictionary().keys),
+                       "only the value in an acceptable format is stored")
+        XCTAssertFalse(CountlyServerConfig.sharedInstance().customEventTrackingEnabled(),
+                       "the value in an acceptable format is applied")
+        XCTAssertTrue(CountlyServerConfig.sharedInstance().trackingEnabled(),
+                      "a tracking value that is not a boolean is left out, the SDK default applies")
+        XCTAssertEqual(7, CountlyPersistency.sharedInstance().eventSendThreshold,
+                       "an event queue size that is not a number is left out, the developer's value applies")
+        XCTAssertTrue(CountlyServerConfig.sharedInstance().shouldRecordEvent("blocked_event"),
+                      "an event blacklist that is not a list is left out, the stored one is gone")
     }
 
     /// A blacklist in an unacceptable format is left out of the replacement also when
@@ -596,9 +614,12 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
 
         TestUtils.waitUntil("the answer to be stored") { self.storedConfigDictionary()["upw"] != nil }
         XCTAssertGreaterThan(answered(), 0, "the settings request was answered")
-        XCTAssertEqual(["esw", "ew", "sw", "upw"], self.storedConfigDictionary().keys.sorted(), "only the whitelists are stored")
-        XCTAssertTrue(CountlyServerConfig.sharedInstance().shouldRecordEvent("allowed_event"), "the event whitelist applies")
-        XCTAssertFalse(CountlyServerConfig.sharedInstance().shouldRecordEvent("other_event"), "an event the whitelist does not name is dropped")
+        XCTAssertEqual(["esw", "ew", "sw", "upw"], self.storedConfigDictionary().keys.sorted(),
+                       "only the whitelists are stored")
+        XCTAssertTrue(CountlyServerConfig.sharedInstance().shouldRecordEvent("allowed_event"),
+                      "the event whitelist applies")
+        XCTAssertFalse(CountlyServerConfig.sharedInstance().shouldRecordEvent("other_event"),
+                       "an event the whitelist does not name is dropped")
     }
 
     /// A consent requirement the server sends wins over the developer's: a stored 'cr' false lifts the
@@ -622,9 +643,7 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         countly.start(with: cfg)
         XCTAssertFalse(CountlyConsentManager.sharedInstance().requiresConsent,
                        "a stored 'cr' false lifts the developer's requirement")
-        let consents = TestUtils.getCurrentRQ()?.filter { $0.contains("consent=") } ?? []
-        XCTAssertEqual(consents.count, 1, "only session replay needs its consent while none is required")
-        XCTAssertTrue(consents.first?.contains("&consent=%7B%22session_replay%22%3Atrue%7D&") == true)
+        XCTAssertEqual([], TestUtils.getCurrentRQ()?.filter { $0.contains("consent=") }, "no consent state is sent")
         release.signal()
 
         TestUtils.waitUntil("the developer's requirement to return") {
@@ -632,11 +651,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         }
         XCTAssertTrue(CountlyConsentManager.sharedInstance().requiresConsent,
                       "without 'cr' the developer's requirement applies again")
-        XCTAssertTrue(CountlyConsentManager.sharedInstance().consentForSessionReplay,
-                      "session replay keeps its consent, which it needs also while none is required")
-        Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.sessionReplay)
         XCTAssertFalse(CountlyConsentManager.sharedInstance().hasAnyConsent(),
-                       "other consents given in the configuration while none was required are not remembered")
+                       "consents given in the configuration while none was required are not remembered")
 
         countly.halt(true)
         setStoredServerConfig(makeServerConfig([
@@ -667,8 +683,10 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         let countly = createLocalCountly()
         countly.start(with: cfg)
 
-        XCTAssertFalse(CountlyCommon.sharedInstance().enableDebug, "the server's log=false turns the developer's logging off")
-        XCTAssertEqual(0, CountlyPersistency.sharedInstance().requestDropAgeHours, "the server's dort=0 turns the developer's drop age off")
+        XCTAssertFalse(CountlyCommon.sharedInstance().enableDebug,
+                       "the server's log=false turns the developer's logging off")
+        XCTAssertEqual(0, CountlyPersistency.sharedInstance().requestDropAgeHours,
+                       "the server's dort=0 turns the developer's drop age off")
     }
 
     // MARK: - Consent during init
@@ -687,10 +705,10 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         countly.start(with: cfg)
 
         TestUtils.sleep(1) {
-            let rq = TestUtils.getCurrentRQ() ?? []
-            let consentRequests = rq.filter { $0.contains("consent=") }
+            let requestQueue = TestUtils.getCurrentRQ() ?? []
+            let consentRequests = requestQueue.filter { $0.contains("consent=") }
             XCTAssertEqual(1, consentRequests.count,
-                           "Consent should be queued exactly once during init, got requests: \(rq)")
+                           "Consent should be queued exactly once during init, got requests: \(requestQueue)")
         }
     }
 
@@ -720,11 +738,9 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         // Provide a noop handler so background traffic during SDK init does
         // not trigger MockURLProtocol's "handler not set" XCTFail.
         MockURLProtocol.requestHandler = { request in
-            return (
-                "{\"result\":\"ok\"}".data(using: .utf8),
-                HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil),
-                nil
-            )
+            return ("{\"result\":\"ok\"}".data(using: .utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil),
+                    nil)
         }
 
         let cfg = TestUtils.createBaseConfig()
@@ -754,10 +770,12 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
 
         let immediate = CountlyCommon.sharedInstance().immediateURLSession()
         XCTAssertEqual(60.0, immediate.configuration.timeoutIntervalForRequest, accuracy: 0.001,
-                       "ImmediateURLSession should not adopt the SDK's request timeout — that's the bug being mitigated")
+                       "ImmediateURLSession should not adopt the SDK's request timeout — that's the bug being " +
+                       "mitigated")
     }
 
-    /// With pinned certificates the immediate session checks them like the request queue, without pins it keeps the system trust.
+    /// With pinned certificates the immediate session checks them like the request queue, without pins it keeps the
+    /// system trust.
     func test_immediateURLSession_checksPinnedCertificatesLikeTheRequestQueue() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         // answered in process, so no TLS challenge ever looks up the pinned certificate file, which does not exist
@@ -816,19 +834,24 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         Countly.sharedInstance().remoteConfig().downloadKeys { _, _, _, _ in downloaded.fulfill() }
         wait(for: [downloaded], timeout: TestUtils.asyncTimeout)
 
-        let headers = try XCTUnwrap(TestURLProtocol.capturedHeaders(forRequestContaining: "method=rc"), "the download must be intercepted")
-        XCTAssertEqual("Bearer 123", headers["Authorization"], "a header added after start must reach an immediate request")
+        let headers = try XCTUnwrap(TestURLProtocol.capturedHeaders(forRequestContaining: "method=rc"),
+                                    "the download must be intercepted")
+        XCTAssertEqual("Bearer 123", headers["Authorization"],
+                       "a header added after start must reach an immediate request")
         XCTAssertEqual("start_value", headers["X-At-Start"], "the header given at start must still be sent")
 
         let sessionAfterHeaders = CountlyCommon.sharedInstance().immediateURLSession()
-        XCTAssertFalse(sessionAfterHeaders === sessionBeforeHeaders, "the session kept before the header change must not be reused")
-        XCTAssertTrue(sessionAfterHeaders.delegate === connectionManager, "the rebuilt session must still answer the trust challenge")
-        XCTAssertTrue(CountlyCommon.sharedInstance().immediateURLSession() === sessionAfterHeaders, "the rebuilt session is kept until the next change")
+        XCTAssertFalse(sessionAfterHeaders === sessionBeforeHeaders,
+                       "the session kept before the header change must not be reused")
+        XCTAssertTrue(sessionAfterHeaders.delegate === connectionManager,
+                      "the rebuilt session must still answer the trust challenge")
+        XCTAssertTrue(CountlyCommon.sharedInstance().immediateURLSession() === sessionAfterHeaders,
+                      "the rebuilt session is kept until the next change")
     }
 
-    /// Starts with pinned certificates and an in-process mock, so the immediate session is the kept delegate session and
-    /// no TLS challenge ever looks up the pinned certificate file, which does not exist. Logging is off, since formatting
-    /// log lines would space out the calls a race needs to overlap.
+    /// Starts with pinned certificates and an in-process mock, so the immediate session is the kept delegate session
+    /// and no TLS challenge ever looks up the pinned certificate file, which does not exist. Logging is off, since
+    /// formatting log lines would space out the calls a race needs to overlap.
     private func startWithPinnedCertificatesAndNoLogging() {
         MockURLProtocol.replyEmptyToEveryRequest()
         let cfg = TestUtils.createBaseConfig()
@@ -845,9 +868,9 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
 #if os(iOS)
     /**
      * <pre>
-     * With pinned certificates a header change drops the kept immediate session, possibly while a request is being built
-     * for it. A task created on a dropped session raises and ends the app, so the session is taken once the request is
-     * built.
+     * With pinned certificates a header change drops the kept immediate session, possibly while a request is being
+     * built for it. A task created on a dropped session raises and ends the app, so the session is taken once the
+     * request is built.
      *
      * 1- Start with pinned certificates and hold the feedback widget list fetch while it builds its request
      * 2- Change a header meanwhile, which drops the kept session, then let the fetch go on
@@ -859,7 +882,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
         startWithPinnedCertificatesAndNoLogging()
         _ = CountlyCommon.sharedInstance().immediateURLSession()
 
-        let builder = try XCTUnwrap(class_getInstanceMethod(CountlyFeedbacksInternal.self, NSSelectorFromString("feedbacksRequest")))
+        let builder = try XCTUnwrap(class_getInstanceMethod(CountlyFeedbacksInternal.self,
+                                                            NSSelectorFromString("feedbacksRequest")))
         typealias BuildRequest = @convention(c) (AnyObject, Selector) -> AnyObject
         let originalIMP = method_getImplementation(builder)
         let buildRequest = unsafeBitCast(originalIMP, to: BuildRequest.self)
@@ -889,8 +913,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * With pinned certificates a header change that lands while the kept immediate session is being created is not lost:
-     * the session kept afterwards carries the new header.
+     * With pinned certificates a header change that lands while the kept immediate session is being created is not
+     * lost: the session kept afterwards carries the new header.
      *
      * 1- Start with pinned certificates
      * 2- In each round drop the kept session, then create it on one thread while another changes a header
@@ -911,7 +935,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
                     Countly.sharedInstance().addCustomNetworkRequestHeaders(["X-Round": "\(round)"])
                 }
             }
-            let keptHeader = CountlyCommon.sharedInstance().immediateURLSession().configuration.httpAdditionalHeaders?["X-Round"] as? String
+            let keptHeader = CountlyCommon.sharedInstance().immediateURLSession().configuration
+                .httpAdditionalHeaders?["X-Round"] as? String
             if keptHeader != "\(round)" {
                 staleRounds.append(round)
             }
@@ -985,11 +1010,9 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
                 markerHits += 1
                 lock.unlock()
             }
-            return (
-                "{\"result\":\"ok\"}".data(using: .utf8),
-                HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil),
-                nil
-            )
+            return ("{\"result\":\"ok\"}".data(using: .utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil),
+                    nil)
         }
 
         let cfg = TestUtils.createBaseConfig()
@@ -1017,7 +1040,8 @@ class CountlyServerConfigValidationTests: CountlyBaseTestCase {
             let hits = markerHits
             lock.unlock()
             XCTAssertEqual(1, hits,
-                           "The marker request must be sent exactly once even with 32 concurrent proceedOnQueue calls; got \(hits)")
+                           "The marker request must be sent exactly once even with 32 concurrent proceedOnQueue " +
+                           "calls; got \(hits)")
         }
     }
 }
