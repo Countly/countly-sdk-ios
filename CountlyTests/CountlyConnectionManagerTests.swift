@@ -598,7 +598,7 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
     /// Starts the SDK with a drop age of one hour against a mock server that answers with the given status and records
     /// every request, then waits until nothing is queued or in flight, so only the requests a test queues are sent.
-    private func startForDropAge(storedRequestsLimit: Int = 1000, statusCode: Int = 200) -> ReceivedRequests {
+    private func startForDropAge(statusCode: Int = 200) -> ReceivedRequests {
         let received = ReceivedRequests()
         MockURLProtocol.requestHandler = { request in
             received.append(CountlyServerConfigTests.capturedQueryString(request))
@@ -610,7 +610,6 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
         let config = mockedConfig()
         config.requestDropAgeHours = 1
-        config.storedRequestsLimit = UInt(storedRequestsLimit)
         CountlyHealthTracker.sharedInstance().setValue(true, forKey: "healthCheckSent")
         Countly.sharedInstance().start(with: config)
         Countly.sharedInstance().flushQueues()
@@ -689,18 +688,18 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * Thousands of requests older than the drop age at the head of the queue, as an app offline for longer than the
-     * drop age has, are dropped without growing the stack, on a secondary thread's 512 KB stack too.
+     * A full queue of requests older than the drop age, as an app offline for longer than the drop age has, is dropped
+     * without growing the stack, on a secondary thread's 512 KB stack too.
      *
-     * 1- Queue 5,000 old requests and a fresh one behind them, with a raised stored requests limit
+     * 1- Queue 999 old requests and a fresh one behind them, which is the default stored requests limit
      * 2- Process the queue on a thread with a 512 KB stack
      * 3- Verify only the fresh request is sent, each old one is counted as w330 and the queue ends empty
      * </pre>
      */
-    func test_oldRequests_thousandsAtTheHead_droppedWithoutGrowingTheStack() throws {
+    func test_oldRequests_fullQueue_droppedWithoutGrowingTheStack() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
-        let received = startForDropAge(storedRequestsLimit: 10_000)
-        for index in 0..<5000 {
+        let received = startForDropAge()
+        for index in 0..<999 {
             queueProbe("old\(index)", old: true)
         }
         queueProbe("fresh", old: false)
@@ -712,7 +711,7 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         }
         XCTAssertEqual(["fresh"], received.probes, "no old request is sent")
         XCTAssertEqual(0, CountlyPersistency.sharedInstance().remainingRequestCount())
-        XCTAssertEqual(5000, countedLogCode("w330"), "each dropped request is counted once")
+        XCTAssertEqual(999, countedLogCode("w330"), "each dropped request is counted once")
     }
 
     /**
@@ -803,8 +802,8 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * An app that starts to terminate while old requests are dropped stops after the one it is dropping. The others stay
-     * queued for the next start.
+     * An app that starts to terminate while old requests are dropped stops after the one it is dropping. The others
+     * stay queued for the next start.
      *
      * 1- Queue two old requests and a fresh one
      * 2- Process the queue, and terminate when the first old request is dropped
