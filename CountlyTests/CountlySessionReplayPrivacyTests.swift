@@ -39,7 +39,7 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
             defer { lock.unlock() }
             return uploads
         }
-        CountlySessionReplay.sharedInstance().enable(with: nil)
+        CountlySessionReplay.sharedInstance().enable()
         startWithStubbedServer(consents: []) { request in
             guard self.isChunkUpload(request) else { return }
             lock.lock()
@@ -57,13 +57,13 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
 
     func test_waitingChunkThatHidesLess_isDroppedWithoutTheConsentToo() throws {
         let directory = try leaveAChunkOfAnEarlierRun()
-        let masked = CountlySessionReplayConfig()
-        masked.enableTextMasking()
-        CountlySessionReplay.sharedInstance().enable(with: masked)
+        CountlySessionReplay.sharedInstance().enable()
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = true
         Countly.sharedInstance().start(with: config)
         XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForSessionReplay)
+        // these name no masking level, so every text is hidden from now on
+        applyBehaviorSettings(["rec": true], config: config)
         XCTAssertTrue(TestUtils.waitUntil("the chunk is dropped") { chunkFiles(directory).isEmpty })
     }
 
@@ -72,7 +72,8 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
         config.requiresConsent = true
         config.consents = [CLYConsent.sessionReplay, CLYConsent.viewTracking]
         config.enableAutomaticViewTracking = true
-        CountlySessionReplay.sharedInstance().enable(with: nil)
+        config.sdkBehaviorSettings = serverAnswer(["rec_mask": "none"])
+        CountlySessionReplay.sharedInstance().enable()
         Countly.sharedInstance().start(with: config)
         let replay = CountlySessionReplayInternal.sharedInstance()
         let views = try XCTUnwrap(CountlyViewTrackingInternal.sharedInstance())

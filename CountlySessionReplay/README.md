@@ -49,9 +49,7 @@ let config = CountlyConfig()
 // ...
 config.consents = [CLYConsent.sessionReplay /* and the others the app asks for */]
 
-let replayConfig = CountlySessionReplayConfig()
-replayConfig.enableTextMasking() // optional: every text becomes placeholders
-CountlySessionReplay.sharedInstance().enable(with: replayConfig)
+CountlySessionReplay.sharedInstance().enable()
 
 Countly.sharedInstance().start(with: config)
 ```
@@ -59,12 +57,15 @@ Countly.sharedInstance().start(with: config)
 What is recorded and when is decided by the SDK behavior settings on the server: the share of devices that record, the
 seconds kept before and after a trigger, the triggers, the daily limit and the masking level.
 
+Every text is hidden until the masking level shows it: it becomes one `*` per character, and only its place, its look and
+its length are recorded.
+
 The settings can also name screens to hide more of: all their texts, or the whole screen, which is then recorded as one
 empty box without touches. A screen goes by the name of its view, or of its view controller's class, so name the views that show something private.
 
-They can also ask to hide sensitive texts, for the whole app or for a screen: an email, a card number, an IBAN or a phone
-number is then recorded only as what it is, such as `[email]`. Names, addresses, balances and other personal data are not
-found, so hide the views or name the screens that show them.
+They can also ask to hide only sensitive texts, for the whole app or for a screen: an email, a card number, an IBAN or a
+phone number is then recorded only as what it is, such as `[email]`. Names, addresses, balances and other personal data
+are not found, so hide the views or name the screens that show them.
 
 Or they can show only the start or the end of each text: at most a third of it and ten characters, no digits, and nothing
 of a text under six characters. The first letters of a name on its own show, so it hides less than masking every text.
@@ -77,7 +78,7 @@ replay.maskView(cardNumberLabel)   // its text becomes placeholders
 replay.blockView(avatarImageView)  // the view and everything in it becomes an empty box
 ```
 
-Where every text is masked, by `enableTextMasking()` or by the settings, show the parts that say nothing private:
+Where every text is hidden, show the parts that say nothing private:
 
 ```swift
 replay.showView(priceListView)     // its texts, and those of the views in it, are recorded
@@ -91,14 +92,15 @@ For content that is not one view, lay a `CountlySessionReplayMarkerView` over it
 `mode = .block` blocks, the part of the screen it covers, takes no touches and is hidden from accessibility.
 
 A touch that starts on something masked or blocked is not recorded. Where a finger goes on a keypad can
-tell what is entered, so mask or block a keypad of your own as a whole, also when text masking is on. What is masked keeps
+tell what is entered, so mask or block a keypad of your own as a whole, also where every text is hidden. What is masked keeps
 the look it was first recorded with, so a key does not tell that it is pressed; its texts and its place still change.
 
 ### SwiftUI
 
-SwiftUI texts are never recorded as what they say, only as boxes where they are; shapes, backgrounds, pictures and
-fields are recorded as in UIKit. To hide more, add the `CountlySessionReplaySwiftUI` library (Swift Package Manager
-only) and mark the views:
+The texts SwiftUI draws are never recorded as what they say, only as boxes where they are; shapes, backgrounds, pictures
+and fields are recorded as in UIKit. The titles, tabs, menus and alerts of a SwiftUI screen are UIKit views, and their
+texts are recorded like those of any other view. To hide more, add the `CountlySessionReplaySwiftUI` library (Swift
+Package Manager only) and mark the views:
 
 ```swift
 import CountlySessionReplaySwiftUI
@@ -114,9 +116,9 @@ A recording can not read what a SwiftUI text says. To show one in recordings any
 is drawn in place of the placeholder, and masking still applies to it. Give only text that may leave the device:
 
 ```swift
-Text(product.name).countlyText(product.name)   // recorded as this text
+Text(product.name).countlyText(product.name)   // recorded as this text, where texts are shown
 Text(price).countlyText(nil)                   // nil or empty keeps the placeholder
-Text("Plans").countlyText("Plans", alwaysShown: true)   // also where every text is masked
+Text("Plans").countlyText("Plans", alwaysShown: true)   // also where every text is hidden
 ```
 
 Send the last seconds of the screen when your own code decides it:
@@ -125,14 +127,16 @@ Send the last seconds of the screen when your own code decides it:
 let recordingID = CountlySessionReplay.sharedInstance().sendRecording(withReason: "payment_declined")
 ```
 
+Those seconds are kept in memory only. An error the app records itself can start a recording, but a crash that ends the
+app gives none.
+
 `stop` stops recording until `start` is called.
 
 ## Privacy
 
-- What is typed in a text field or text view is never read: it is recorded as one `*` per character, and a password or
-  a one-time code always as the same number of `*`.
-- Masking happens on the device. Text hidden by `enableTextMasking`, `maskView:` or the server's strict masking never
-  leaves it.
+- What is typed in a text field or text view is never recorded: one `*` stands for each character, and a password or a
+  one-time code is always the same number of `*`.
+- Masking happens on the device. Text hidden by the masking level or by `maskView:` never leaves it.
 - Touches on the keyboard are never recorded.
 - Taps outside of what is hidden are sent while a Behaviour study that collects interactions or a triggered recording
   records: the place, the name of the tapped view and the words on it as the recording shows them. Taps in a window above

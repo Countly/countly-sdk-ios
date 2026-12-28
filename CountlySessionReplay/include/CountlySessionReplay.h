@@ -5,7 +5,6 @@
 // Please visit www.count.ly for more information.
 
 #import <Foundation/Foundation.h>
-#import "CountlySessionReplayConfig.h"
 #import "CountlySessionReplayMarkerView.h"
 #if (TARGET_OS_IOS)
 #import <UIKit/UIKit.h>
@@ -25,12 +24,12 @@ NS_ASSUME_NONNULL_BEGIN
  * This is an experimental feature and it can have breaking changes.
  * Turns Session Replay on. The SDK then records what the app's screens show as boxes, colors and text, never as
  * pictures of the screen, together with touches, and sends a recording when the server asks for one: for a Behaviour
- * study, or when a trigger set in the SDK behavior settings fires. Typed text is never recorded.
+ * study, or when a trigger set in the SDK behavior settings fires. Every text is recorded as placeholders until those
+ * settings show it, and typed text always is.
  * Call it once, before or after the SDK starts. It records once the SDK behavior settings of the server turn it on.
  * When consent is required, recording needs the consent for @c CLYConsentSessionReplay. This is a one-way switch.
- * @param config The recording options, or nil for the defaults
  */
-- (void)enableWithConfig:(nullable CountlySessionReplayConfig *)config;
+- (void)enable;
 
 /**
  * This is an experimental feature and it can have breaking changes.

@@ -149,6 +149,24 @@ final class CountlySessionReplaySensitiveTextTests: CountlySessionReplayTestCase
         XCTAssertTrue(kept.contains("[email]"))
     }
 
+    /// Settings that name no masking level hide every text, but not that of a view the app shows.
+    func test_settingsWithoutAMaskingLevel_hideEveryTextButWhatTheAppShows() throws {
+        let screen = try record([:])
+        applyBehaviorSettings(["rec_st": studyAnswer(collectsInteractions: true)], config: screen.config)
+        let recorder = try XCTUnwrap(replay.value(forKey: "recorder") as? CountlySessionReplayRecorder)
+        let read = { "\(recorder.captureFrame(true, timestamp: 1) ?? [])" }
+        let hidden = read()
+        XCTAssertTrue(hidden.contains("***** ***** *** **** **"), hidden)
+        for text in ["Order", "Call", "4111", "you@example"] {
+            XCTAssertFalse(hidden.contains(text), "\(text): \(hidden)")
+        }
+
+        CountlySessionReplay.sharedInstance().showView(try XCTUnwrap(window.subviews.first))
+        let shown = read()
+        XCTAssertTrue(shown.contains("Order 12500 was sent to [email]"), shown)
+        XCTAssertFalse(shown.contains("Call"), shown)
+    }
+
     private func label(_ text: String, _ top: CGFloat) -> UILabel {
         let label = UILabel(frame: CGRect(x: 0, y: top, width: 350, height: 30))
         label.text = text
@@ -262,16 +280,12 @@ final class CountlySessionReplaySensitiveTextTests: CountlySessionReplayTestCase
     }
 
     func test_whatTheSettingsAskFor() {
-        let partial = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "partial"], maskAllText: false, now: 0)
+        let partial = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "partial"], now: 0)
         XCTAssertEqual(partial[kCountlySRSettingMaskTextPart] as? Bool, true)
         XCTAssertEqual(partial[kCountlySRSettingMaskAllText] as? Bool, false)
-        let settings: [String: Any] = ["rec_mask": "sensitive"]
-        let sensitive = CountlySessionReplayInternal.resolvedSettings(settings, maskAllText: false, now: 0)
+        let sensitive = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "sensitive"], now: 0)
         XCTAssertEqual(sensitive[kCountlySRSettingMaskSensitiveText] as? Bool, true)
         XCTAssertEqual(sensitive[kCountlySRSettingMaskAllText] as? Bool, false)
-        let byDeveloper = CountlySessionReplayInternal.resolvedSettings(settings, maskAllText: true, now: 0)
-        XCTAssertEqual(byDeveloper[kCountlySRSettingMaskAllText] as? Bool, true,
-                       "a developer who masks every text keeps it")
         let rules = CountlySessionReplayInternal.hiddenScreens(of: [["v": "Help", "m": "sensitive"]])
         XCTAssertEqual(CountlySessionReplayInternal.rules(rules, hideOnScreenNamed: ["Help"]), .sensitive)
         XCTAssertEqual(CountlySessionReplayInternal.rules(rules, hideOnScreenNamed: []), .sensitive,

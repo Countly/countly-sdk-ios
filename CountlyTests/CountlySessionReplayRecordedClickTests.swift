@@ -362,10 +362,9 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         return view.subviews.compactMap { marker(in: $0) }.first
     }
 
-    /// A tap on a SwiftUI button has the words the app gives for its text, as nothing else tells them.
-    func test_aSwiftUIButton_hasTheWordsTheAppGives() throws {
-        try record(["rec_st": study])
-        let host = UIHostingController(rootView: SwiftUIButtonFixture())
+    /// Shows a SwiftUI button whose text the app gives for recordings, and taps it once the text was read.
+    private func tapSwiftUIButton(recordedAs text: String, alwaysShown: Bool = false) throws {
+        let host = UIHostingController(rootView: SwiftUIButtonFixture(alwaysShown: alwaysShown))
         window.rootViewController = host
         host.view.frame = window.bounds
         let isRead = TestUtils.waitUntil("SwiftUI has laid out its button", timeout: 5) {
@@ -373,19 +372,45 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
             host.view.layoutIfNeeded()
             CATransaction.flush()
             readScreen()
-            return "\(replay.value(forKey: "currentChunk") ?? "")".contains("Pay now")
+            return "\(recorder?.value(forKey: "lastScene") ?? "")".contains(text)
         }
         XCTAssertTrue(isRead)
         tap(try XCTUnwrap(marker(in: host.view)))
+    }
+
+    /// A tap on a SwiftUI button has the words the app gives for its text, as nothing else tells them.
+    func test_aSwiftUIButton_hasTheWordsTheAppGives() throws {
+        try record(["rec_st": study])
+        try tapSwiftUIButton(recordedAs: "Pay now")
         XCTAssertEqual(["Pay now"], words())
+    }
+
+    /// Settings that name no masking level hide every text, so a tap has only the words the app shows: those of a view
+    /// it marks, and of a SwiftUI text it gives as always shown.
+    func test_withoutAMaskingLevel_aTapHasOnlyTheWordsTheAppShows() throws {
+        let config = try record(["rec_st": study])
+        applyBehaviorSettings(["rec_st": study], config: config)
+        let button = showButton("Sign out")
+        tap(button)
+        CountlySessionReplay.sharedInstance().showView(button)
+        readScreen()
+        tap(button)
+        button.removeFromSuperview()
+        XCTAssertEqual([nil, "Sign out"], words())
+
+        try tapSwiftUIButton(recordedAs: "*** ***")
+        try tapSwiftUIButton(recordedAs: "Pay now", alwaysShown: true)
+        XCTAssertEqual([nil, "Sign out", nil, "Pay now"], words())
     }
 }
 
 /// A SwiftUI screen with a button, whose text the app gives for recordings.
 private struct SwiftUIButtonFixture: View {
+    let alwaysShown: Bool
+
     /// The screen.
     var body: some View {
-        Button(action: {}, label: { Text("Pay now").countlyText("Pay now") })
+        Button(action: {}, label: { Text("Pay now").countlyText("Pay now", alwaysShown: alwaysShown) })
     }
 }
 #endif

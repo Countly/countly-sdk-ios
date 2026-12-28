@@ -83,7 +83,6 @@ static NSString* CountlySRToday(void)
 @implementation CountlySessionReplayInternal
 {
     BOOL _isEnabledByDeveloper;
-    BOOL _maskAllTextByDeveloper;
     BOOL _isStopped;
     BOOL _isCapturing;
     BOOL _isBufferWanted;
@@ -380,8 +379,10 @@ static NSString* CountlySRToday(void)
     return YES;
 }
 
-+ (NSDictionary *)resolvedSettings:(NSDictionary *)behaviorSettings maskAllText:(BOOL)maskAllText now:(long long)now
++ (NSDictionary *)resolvedSettings:(NSDictionary *)behaviorSettings now:(long long)now
 {
+    // without a masking level, or with one this version does not know, every text is hidden, as "strict" asks for
+    BOOL masksAllText = ![@[@"inputs", @"none", @"sensitive", @"partial"] containsObject:behaviorSettings[@"rec_mask"] ?: @""];
     NSMutableDictionary* settings = @{
         kCountlySRSettingEnabled: @NO,
         kCountlySRSettingSampleRate: @1,
@@ -394,7 +395,7 @@ static NSString* CountlySRToday(void)
         kCountlySRSettingCrashNonfatal: @YES,
         kCountlySRSettingEvents: @[],
         kCountlySRSettingViews: @[],
-        kCountlySRSettingMaskAllText: @(maskAllText),
+        kCountlySRSettingMaskAllText: @(masksAllText),
         kCountlySRSettingMaskSensitiveText: @([behaviorSettings[@"rec_mask"] isEqual:@"sensitive"]),
         kCountlySRSettingMaskTextPart: @([behaviorSettings[@"rec_mask"] isEqual:@"partial"]),
         kCountlySRSettingShowsEnd: @([behaviorSettings[@"rec_part"] isEqual:@"end"]),
@@ -424,11 +425,6 @@ static NSString* CountlySRToday(void)
     if ([behaviorSettings[@"rec_tv"] isKindOfClass:NSArray.class])
         settings[kCountlySRSettingViews] = behaviorSettings[@"rec_tv"];
 
-    // a masking level this version does not know may ask to mask every text, as "strict" does
-    NSString* maskLevel = behaviorSettings[@"rec_mask"];
-    if ([maskLevel isKindOfClass:NSString.class] && ![@[@"inputs", @"none", @"sensitive", @"partial"] containsObject:maskLevel])
-        settings[kCountlySRSettingMaskAllText] = @YES;
-
     NSDictionary* study = behaviorSettings[@"rec_st"];
     if ([study isKindOfClass:NSDictionary.class] && [study[@"id"] isKindOfClass:NSString.class] && [study[@"until"] isKindOfClass:NSNumber.class] && [study[@"until"] longLongValue] > now)
         settings[kCountlySRSettingStudy] = study;
@@ -438,9 +434,8 @@ static NSString* CountlySRToday(void)
 
 #pragma mark - Start and stop
 
-- (void)enableWithConfig:(CountlySessionReplayConfig *)config
+- (void)enable
 {
-    BOOL maskAllText = config.getEnableTextMasking;
     CountlyRunOnMainThread(^
     {
         [self resetIfPending];
@@ -451,9 +446,8 @@ static NSString* CountlySRToday(void)
         }
 
         self->_isEnabledByDeveloper = YES;
-        self->_maskAllTextByDeveloper = maskAllText;
         self->_isStopped = NO;
-        CLY_LOG_D(@"%s session replay is enabled, maskAllText: [%@]", __FUNCTION__, maskAllText ? @"YES" : @"NO");
+        CLY_LOG_D(@"%s session replay is enabled", __FUNCTION__);
         CountlySessionReplayHooksRegister(self);
 
         // the SDK started before: prepare now what its start would have prepared
@@ -524,7 +518,6 @@ static NSString* CountlySRToday(void)
 
     [self stopCapture];
     _isEnabledByDeveloper = NO;
-    _maskAllTextByDeveloper = NO;
     _isStopped = NO;
     _studyEndedIdle = NO;
     _settings = nil;
@@ -929,7 +922,7 @@ static NSString* CountlySRToday(void)
     if (!_isEnabledByDeveloper || !CountlyCommon.sharedInstance.hasStarted)
         return;
 
-    _settings = [CountlySessionReplayInternal resolvedSettings:CountlyServerConfig.sharedInstance.sessionReplaySettings maskAllText:_maskAllTextByDeveloper now:CountlySRNow()];
+    _settings = [CountlySessionReplayInternal resolvedSettings:CountlyServerConfig.sharedInstance.sessionReplaySettings now:CountlySRNow()];
     _maxPerDay = [_settings[kCountlySRSettingMaxPerDay] integerValue];
 
     NSString* deviceID = CountlyDeviceInfo.sharedInstance.deviceID;

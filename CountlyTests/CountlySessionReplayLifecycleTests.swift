@@ -29,7 +29,7 @@ final class CountlySessionReplayLifecycleTests: CountlySessionReplayTestCase {
         config.consents = [CLYConsent.sessionReplay]
         config.sdkBehaviorSettings = serverAnswer(["rec": true])
         Countly.sharedInstance().start(with: config)
-        CountlySessionReplay.sharedInstance().enable(with: nil)
+        CountlySessionReplay.sharedInstance().enable()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         let stream = CountlyConnectionManager.sharedInstance().recordingStreamID
         XCTAssertNotNil(stream, "enabled after the halt, it records")

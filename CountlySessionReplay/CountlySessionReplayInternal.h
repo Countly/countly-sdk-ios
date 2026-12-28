@@ -5,7 +5,6 @@
 // Please visit www.count.ly for more information.
 
 #import <Foundation/Foundation.h>
-#import "CountlySessionReplayConfig.h"
 #import "CountlySessionReplayHooks.h"
 
 NS_ASSUME_NONNULL_BEGIN
@@ -35,9 +34,9 @@ extern NSString* const kCountlySRSettingStudy;
 /// The session replay state of the app, there also before the SDK starts.
 + (instancetype)sharedInstance;
 
-/// Turns Session Replay on with the developer's choices and registers it with the SDK, before or after the SDK starts.
-/// Recording waits for the consent and the behavior settings.
-- (void)enableWithConfig:(nullable CountlySessionReplayConfig *)config;
+/// Turns Session Replay on and registers it with the SDK, before or after the SDK starts. Recording waits for the consent
+/// and the behavior settings.
+- (void)enable;
 
 /// Lets recording start again after @c stop.
 - (void)start;
@@ -47,8 +46,9 @@ extern NSString* const kCountlySRSettingStudy;
 /// thread the ID is returned at once and the recording is made on the main thread.
 - (nullable NSString *)sendRecordingWithReason:(nullable NSString *)reason;
 
-/// The settings in use: what the behavior settings carry, over the defaults. Recording is off until they turn it on.
-+ (NSDictionary *)resolvedSettings:(nullable NSDictionary *)behaviorSettings maskAllText:(BOOL)maskAllText now:(long long)now;
+/// The settings in use: what the behavior settings carry, over the defaults. Recording is off until they turn it on, and
+/// every text is hidden until they show it.
++ (NSDictionary *)resolvedSettings:(nullable NSDictionary *)behaviorSettings now:(long long)now;
 /// A stable share between 0 and 1 for a device, the same one the other SDKs and the server compute for it.
 + (double)sampleUnitForDeviceID:(NSString *)deviceID;
 /// Whether an event matches a trigger: an event key, or a key with segmentation conditions.

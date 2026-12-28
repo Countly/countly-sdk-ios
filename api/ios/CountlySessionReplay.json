@@ -56,7 +56,7 @@
           {
             "kind": "Function",
             "name": "enable",
-            "printedName": "enable(with:)",
+            "printedName": "enable()",
             "children": [
               {
                 "kind": "TypeNameAlias",
@@ -69,27 +69,13 @@
                     "printedName": "()"
                   }
                 ]
-              },
-              {
-                "kind": "TypeNominal",
-                "name": "Optional",
-                "printedName": "CountlySessionReplay.CountlySessionReplayConfig?",
-                "children": [
-                  {
-                    "kind": "TypeNominal",
-                    "name": "CountlySessionReplayConfig",
-                    "printedName": "CountlySessionReplay.CountlySessionReplayConfig",
-                    "usr": "c:objc(cs)CountlySessionReplayConfig"
-                  }
-                ],
-                "usr": "s:Sq"
               }
             ],
             "declKind": "Func",
-            "usr": "c:objc(cs)CountlySessionReplay(im)enableWithConfig:",
+            "usr": "c:objc(cs)CountlySessionReplay(im)enable",
             "moduleName": "CountlySessionReplay",
             "isOpen": true,
-            "objc_name": "enableWithConfig:",
+            "objc_name": "enable",
             "declAttributes": [
               "ObjC",
               "Dynamic"
@@ -441,162 +427,6 @@
         "moduleName": "CountlySessionReplay",
         "isOpen": true,
         "objc_name": "CountlySessionReplay",
-        "declAttributes": [
-          "ObjC",
-          "Dynamic"
-        ],
-        "superclassUsr": "c:objc(cs)NSObject",
-        "inheritsConvenienceInitializers": true,
-        "superclassNames": [
-          "ObjectiveC.NSObject"
-        ],
-        "conformances": [
-          {
-            "kind": "Conformance",
-            "name": "NSObjectProtocol",
-            "printedName": "NSObjectProtocol",
-            "usr": "c:objc(pl)NSObject"
-          },
-          {
-            "kind": "Conformance",
-            "name": "CVarArg",
-            "printedName": "CVarArg",
-            "usr": "s:s7CVarArgP",
-            "mangledName": "$ss7CVarArgP"
-          },
-          {
-            "kind": "Conformance",
-            "name": "Copyable",
-            "printedName": "Copyable",
-            "usr": "s:s8CopyableP",
-            "mangledName": "$ss8CopyableP"
-          },
-          {
-            "kind": "Conformance",
-            "name": "CustomDebugStringConvertible",
-            "printedName": "CustomDebugStringConvertible",
-            "usr": "s:s28CustomDebugStringConvertibleP",
-            "mangledName": "$ss28CustomDebugStringConvertibleP"
-          },
-          {
-            "kind": "Conformance",
-            "name": "CustomStringConvertible",
-            "printedName": "CustomStringConvertible",
-            "usr": "s:s23CustomStringConvertibleP",
-            "mangledName": "$ss23CustomStringConvertibleP"
-          },
-          {
-            "kind": "Conformance",
-            "name": "Equatable",
-            "printedName": "Equatable",
-            "usr": "s:SQ",
-            "mangledName": "$sSQ"
-          },
-          {
-            "kind": "Conformance",
-            "name": "Escapable",
-            "printedName": "Escapable",
-            "usr": "s:s9EscapableP",
-            "mangledName": "$ss9EscapableP"
-          },
-          {
-            "kind": "Conformance",
-            "name": "Hashable",
-            "printedName": "Hashable",
-            "usr": "s:SH",
-            "mangledName": "$sSH"
-          }
-        ]
-      },
-      {
-        "kind": "TypeDecl",
-        "name": "CountlySessionReplayConfig",
-        "printedName": "CountlySessionReplayConfig",
-        "children": [
-          {
-            "kind": "Function",
-            "name": "enableTextMasking",
-            "printedName": "enableTextMasking()",
-            "children": [
-              {
-                "kind": "TypeNameAlias",
-                "name": "Void",
-                "printedName": "Swift.Void",
-                "children": [
-                  {
-                    "kind": "TypeNominal",
-                    "name": "Void",
-                    "printedName": "()"
-                  }
-                ]
-              }
-            ],
-            "declKind": "Func",
-            "usr": "c:objc(cs)CountlySessionReplayConfig(im)enableTextMasking",
-            "moduleName": "CountlySessionReplay",
-            "isOpen": true,
-            "objc_name": "enableTextMasking",
-            "declAttributes": [
-              "ObjC",
-              "Dynamic"
-            ],
-            "funcSelfKind": "NonMutating"
-          },
-          {
-            "kind": "Function",
-            "name": "getEnableTextMasking",
-            "printedName": "getEnableTextMasking()",
-            "children": [
-              {
-                "kind": "TypeNominal",
-                "name": "Bool",
-                "printedName": "Swift.Bool",
-                "usr": "s:Sb"
-              }
-            ],
-            "declKind": "Func",
-            "usr": "c:objc(cs)CountlySessionReplayConfig(im)getEnableTextMasking",
-            "moduleName": "CountlySessionReplay",
-            "isOpen": true,
-            "objc_name": "getEnableTextMasking",
-            "declAttributes": [
-              "DiscardableResult",
-              "ObjC",
-              "Dynamic"
-            ],
-            "funcSelfKind": "NonMutating"
-          },
-          {
-            "kind": "Constructor",
-            "name": "init",
-            "printedName": "init()",
-            "children": [
-              {
-                "kind": "TypeNominal",
-                "name": "CountlySessionReplayConfig",
-                "printedName": "CountlySessionReplay.CountlySessionReplayConfig",
-                "usr": "c:objc(cs)CountlySessionReplayConfig"
-              }
-            ],
-            "declKind": "Constructor",
-            "usr": "c:objc(cs)NSObject(im)init",
-            "moduleName": "CountlySessionReplay",
-            "overriding": true,
-            "implicit": true,
-            "objc_name": "init",
-            "declAttributes": [
-              "Override",
-              "ObjC",
-              "Dynamic"
-            ],
-            "init_kind": "Designated"
-          }
-        ],
-        "declKind": "Class",
-        "usr": "c:objc(cs)CountlySessionReplayConfig",
-        "moduleName": "CountlySessionReplay",
-        "isOpen": true,
-        "objc_name": "CountlySessionReplayConfig",
         "declAttributes": [
           "ObjC",
           "Dynamic"

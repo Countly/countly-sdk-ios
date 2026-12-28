@@ -19,10 +19,10 @@
     return s_sharedInstance;
 }
 
-- (void)enableWithConfig:(CountlySessionReplayConfig *)config
+- (void)enable
 {
-    CLY_LOG_I(@"%s session replay is turned on, maskAllText: [%@]", __FUNCTION__, config.getEnableTextMasking ? @"YES" : @"NO");
-    [CountlySessionReplayInternal.sharedInstance enableWithConfig:config];
+    CLY_LOG_I(@"%s session replay is turned on", __FUNCTION__);
+    [CountlySessionReplayInternal.sharedInstance enable];
 }
 
 - (void)start

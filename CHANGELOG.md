@@ -16,7 +16,8 @@
   * Recording needs the "CLYConsentSessionReplay" consent when consent is required.
   * The taps in a recording are sent as events, with the words the recording shows on what was tapped.
   * Rage clicks are recorded while the screen is, also without "enableRageClickTracking", and need the "CLYConsentClicks" consent.
-  * "maskView:", "blockView:" and "enableTextMasking" hide the text of a view, a whole view, or every text in recordings.
+  * Every text is hidden in recordings until the SDK behavior settings of the server show it.
+  * "maskView:" and "blockView:" hide the text of a view, or a whole view, in recordings.
   * "showView:" records the texts of a view where every text is masked.
   * Typed text is recorded as one placeholder per character, and a password or a one-time code always as the same number of them.
   * Touches on the keyboard, and those that start on a masked or blocked view, are not recorded.
@@ -26,7 +27,7 @@
   * SDK behavior settings can ask to record only the start or the end of each text.
   * Recordings are sent with the checksum of the parameter tampering protection when "secretSalt" is set.
   * React Native screens built with its new architecture are recorded with their texts and borders.
-  * SwiftUI screens are recorded as their layout, with a text only where the app gives it with "countlyText(_:)".
+  * The texts SwiftUI draws are recorded as boxes, or as what the app gives for them with "countlyText(_:)".
 * Added the "CountlySessionReplaySwiftUI" library with the view modifiers "countlyMask()", "countlyBlock()" and "countlyText(_:)" for Session Replay. (Experimental!)
 * Added "CountlySessionReplayMarkerView", an invisible view that masks or blocks the part of the screen it covers in recordings. (Experimental!)
 * Added the "CLYConsentSessionReplay" consent for the Session Replay library.
