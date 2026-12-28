@@ -28,7 +28,18 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         "/surveys/images/ct-probe.png", "/star-rating/images/ct-probe.png", "/_external/content/"
     ]
 
-    private var probeRequests: [URLRequest] = []
+    /// A probe as the server received it.
+    private struct ReceivedProbe {
+        let request: URLRequest
+        let body: String
+
+        /// The parameters of the query and of the body.
+        var parameters: [String] {
+            ((request.url?.query ?? "") + "&" + body).split(separator: "&").map(String.init)
+        }
+    }
+
+    private var probeRequests: [ReceivedProbe] = []
     private let probeLock = NSLock()
 
     override func setUp() {
@@ -53,32 +64,41 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
 
     // MARK: - helpers
 
-    /// Path plus query of a probe, without the marker and cache buster the SDK appends.
-    private func probePath(_ request: URLRequest) -> String {
-        guard let url = request.url, let host = url.host,
+    /// Path plus parameters of a probe, without the marker and cache buster the SDK appends.
+    private func probePath(_ probe: ReceivedProbe) -> String {
+        guard let url = probe.request.url, let host = url.host,
               let hostRange = url.absoluteString.range(of: host) else { return "" }
         // taken from the raw string, URL.path would drop the trailing slash of '/_external/content/'
-        var path = String(url.absoluteString[hostRange.upperBound...])
-        if let queryStart = path.firstIndex(of: "?") {
-            let query = String(path[path.index(after: queryStart)...])
-            path = String(path[..<queryStart])
-            let kept = query.split(separator: "&").filter { !$0.hasPrefix("ct=") && !$0.hasPrefix("_=") }
-            if !kept.isEmpty { path += "?" + kept.joined(separator: "&") }
+        let path = url.absoluteString[hostRange.upperBound...].prefix { $0 != "?" }
+        let kept = probe.parameters.filter { !$0.hasPrefix("ct=") && !$0.hasPrefix("_=") }
+        return kept.isEmpty ? String(path) : path + "?" + kept.joined(separator: "&")
+    }
+
+    /// The body of a request, which a URL protocol gets as a stream that can be read only once.
+    private func body(of request: URLRequest) -> String {
+        var data = request.httpBody ?? Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+                data.append(buffer, count: count)
+            }
         }
-        return path
+        return String(data: data, encoding: .utf8) ?? ""
     }
 
     /// The probes recorded so far. The battery runs on its own queue, so every access is locked.
-    private func recordedProbes() -> [URLRequest] {
+    private func recordedProbes() -> [ReceivedProbe] {
         probeLock.lock()
         defer { probeLock.unlock() }
         return probeRequests
     }
 
-    private func recordProbe(_ request: URLRequest) {
+    private func recordProbe(_ probe: ReceivedProbe) {
         probeLock.lock()
         defer { probeLock.unlock() }
-        probeRequests.append(request)
+        probeRequests.append(probe)
     }
 
     private func resetRecordedProbes() {
@@ -87,8 +107,8 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         probeRequests = []
     }
 
-    private func isProbe(_ request: URLRequest) -> Bool {
-        (request.url?.query ?? "").contains("ct=1") && !(request.url?.query ?? "").contains("app_key=")
+    private func isProbe(_ received: ReceivedProbe) -> Bool {
+        received.parameters.contains("ct=1") && !received.parameters.contains { $0.hasPrefix("app_key=") }
     }
 
     /// Answers the behavior settings fetch with the given response, records probes and answers them
@@ -103,10 +123,11 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
                 return (scResponse.data(using: .utf8),
                         HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
             }
-            if isProbe(request) {
-                recordProbe(request)
+            let received = ReceivedProbe(request: request, body: body(of: request))
+            if isProbe(received) {
+                recordProbe(received)
                 if probeDelay > 0 { Thread.sleep(forTimeInterval: probeDelay) }
-                let path = probePath(request)
+                let path = probePath(received)
                 if let error = probeError[path] {
                     return (nil, nil, error)
                 }
@@ -197,17 +218,12 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         XCTAssertEqual(TestUtils.sdkVersion, (report["sdk"] as? [String: Any])?["version"] as? String)
         XCTAssertGreaterThan((report["ts"] as? NSNumber)?.int64Value ?? 0, 1_600_000_000_000)
 
-        // 16 parameterless requests, marker and cache buster on each, host path joined once
+        // 16 requests without app data, host path joined once
         let probes = recordedProbes()
         XCTAssertEqual(expectedProbePaths, probes.map(probePath))
         for probe in probes {
-            let url = probe.url!.absoluteString
-            XCTAssertEqual("GET", probe.httpMethod)
-            XCTAssertNil(probe.httpBody)
-            XCTAssertFalse(url.contains("app_key="), url)
-            XCTAssertFalse(url.contains("device_id="), url)
-            XCTAssertTrue(url.contains("ct=1"), url)
-            XCTAssertTrue(url.contains("&_="), url)
+            let url = probe.request.url!.absoluteString
+            XCTAssertFalse(probe.parameters.contains { $0.hasPrefix("app_key=") || $0.hasPrefix("device_id=") }, url)
             XCTAssertTrue(url.hasPrefix("https://testing.count.ly/"), url)
             XCTAssertFalse(url.contains("ly//"), url)
         }
@@ -232,6 +248,58 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         XCTAssertEqual(2, row(report, "feedback-assets")?["n"] as? Int)
         XCTAssertNil(row(report, "core")?["n"])
         XCTAssertNil(row(report, "rc")?["n"])
+    }
+
+    /**
+     * <pre>
+     * The probes of the API rows are form-encoded POSTs with nothing in the URL but the path. The probes of pages and
+     * files are sent the way a web view loads them.
+     *
+     * 1- Arm the test and wait for the report
+     * 2- Verify every API probe is a POST that carries only the method its row names and the marker, in the body
+     * 3- Verify every page and file probe is a GET without a body, with the marker and the cache buster in the query
+     * </pre>
+     */
+    func test_apiProbesAreFormEncodedPosts_andPageAndFileProbesAreGets() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        installHandler(scResponse: armedResponse())
+        startSDK()
+        _ = try XCTUnwrap(waitForReport())
+
+        let server = "https://testing.count.ly"
+        let apiProbes = [
+            ("/o/ping", "ct=1"),
+            ("/i", "ct=1"),
+            ("/o/sdk", "method=rc&ct=1"),
+            ("/o/sdk", "method=ab_fetch_variants&ct=1"),
+            ("/o/sdk", "method=feedback&ct=1"),
+            ("/o/surveys/nps/widget", "ct=1"),
+            ("/o/surveys/survey/widget", "ct=1"),
+            ("/o/feedback/widget", "ct=1"),
+            ("/i/feedback/inputs", "ct=1"),
+            ("/o/sdk/content", "ct=1")
+        ]
+        let pageProbes = [
+            "/feedback/nps", "/feedback/survey", "/feedback/rating",
+            "/surveys/images/ct-probe.png", "/star-rating/images/ct-probe.png", "/_external/content/"
+        ]
+        let probes = recordedProbes()
+        XCTAssertEqual(apiProbes.count + pageProbes.count, probes.count)
+
+        for ((path, body), probe) in zip(apiProbes, probes) {
+            XCTAssertEqual("POST", probe.request.httpMethod, path)
+            XCTAssertEqual(server + path, probe.request.url?.absoluteString)
+            XCTAssertEqual(body, probe.body, path)
+            XCTAssertEqual("application/x-www-form-urlencoded",
+                           probe.request.value(forHTTPHeaderField: "Content-Type"), path)
+        }
+        for (path, probe) in zip(pageProbes, probes.dropFirst(apiProbes.count)) {
+            XCTAssertEqual("GET", probe.request.httpMethod, path)
+            XCTAssertEqual("", probe.body, path)
+            let url = probe.request.url?.absoluteString ?? ""
+            XCTAssertTrue(url.hasPrefix(server + path + "?ct=1&_="), url)
+            XCTAssertNotNil(Int64(url.dropFirst((server + path + "?ct=1&_=").count)), url)
+        }
     }
 
     func test_faultyEndpoints_areGradedPerSpec() throws {
@@ -360,7 +428,7 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         let probes = recordedProbes()
         XCTAssertFalse(probes.isEmpty)
         for probe in probes {
-            XCTAssertEqual("abc123", probe.allHTTPHeaderFields?["X-Gateway-Token"],
+            XCTAssertEqual("abc123", probe.request.allHTTPHeaderFields?["X-Gateway-Token"],
                            "a header checking gateway would report a healthy server as unreachable")
         }
     }
@@ -565,15 +633,25 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         XCTAssertEqual("HTTP 404", CountlyConnectionTest.gradeStatus(404, failure: nil, requiresSuccessStatus: true))
     }
 
-    func test_probeURL_resolvesAgainstThePathPrefixAndAppendsTheMarker() {
-        let ping = CountlyConnectionTest.probeURL(forPath: "/o/ping", serverURL: "https://x.com/countly//")
-        XCTAssertTrue(ping.hasPrefix("https://x.com/countly/o/ping?ct=1&_="), ping)
+    func test_probeRequest_resolvesAgainstThePathPrefixAndCarriesTheMarker() {
+        let apiProbes = [
+            ("/o/ping", "https://x.com/countly//", "https://x.com/countly/o/ping", "ct=1"),
+            ("/o/sdk?method=rc", "https://x.com", "https://x.com/o/sdk", "method=rc&ct=1"),
+            ("i", "https://x.com/", "https://x.com/i", "ct=1")
+        ]
+        for (path, server, url, body) in apiProbes {
+            let request = CountlyConnectionTest.probeRequest(forPath: path, serverURL: server, loadedByWebView: false)
+            XCTAssertEqual("POST", request.httpMethod, path)
+            XCTAssertEqual(url, request.url?.absoluteString)
+            XCTAssertEqual(body, request.httpBody.flatMap { String(data: $0, encoding: .utf8) }, path)
+        }
 
-        let remoteConfigURL = CountlyConnectionTest.probeURL(forPath: "/o/sdk?method=rc", serverURL: "https://x.com")
-        XCTAssertTrue(remoteConfigURL.hasPrefix("https://x.com/o/sdk?method=rc&ct=1&_="), remoteConfigURL)
-
-        let noSlash = CountlyConnectionTest.probeURL(forPath: "i", serverURL: "https://x.com/")
-        XCTAssertTrue(noSlash.hasPrefix("https://x.com/i?ct=1&_="), noSlash)
+        let page = CountlyConnectionTest.probeRequest(forPath: "/_external/content/",
+                                                      serverURL: "https://x.com/countly/", loadedByWebView: true)
+        let url = page.url?.absoluteString ?? ""
+        XCTAssertEqual("GET", page.httpMethod)
+        XCTAssertNil(page.httpBody)
+        XCTAssertTrue(url.hasPrefix("https://x.com/countly/_external/content/?ct=1&_="), url)
     }
 
     func test_report_enforcesRowByteAndErrorCaps() throws {

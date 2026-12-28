@@ -15,7 +15,7 @@ extern NSString* const kCountlyCTErrorNotRun;
 extern NSString* const kCountlyCTErrorOpaque;
 
 /// Server armed connection test: a top level 'ct' on a live behavior settings response runs one battery of
-/// parameterless GET probes and queues one 'ct_results' report. Nothing about it is persisted.
+/// probes without app data and queues one 'ct_results' report. Nothing about it is persisted.
 @interface CountlyConnectionTest : NSObject <NSURLSessionTaskDelegate>
 
 + (instancetype)sharedInstance;
@@ -42,8 +42,10 @@ extern NSString* const kCountlyCTErrorOpaque;
 /// Called when the app becomes active. Runs a battery the app going to the background interrupted again, while the server still awaits the report.
 - (void)noteAppResumed;
 
-/// Resolves a probe path against the configured server URL, path prefix included, and appends the marker and cache buster.
-+ (NSString *)probeURLForPath:(NSString *)path serverURL:(NSString *)serverURL;
+/// Builds the request of a probe against the configured server URL, path prefix included. An API path becomes a form-encoded
+/// POST with the path's parameters and the marker in the body. A page or file path, which a web view loads, becomes a GET with
+/// the marker and a cache buster in the query.
++ (NSMutableURLRequest *)probeRequestForPath:(NSString *)path serverURL:(NSString *)serverURL loadedByWebView:(BOOL)loadedByWebView;
 
 /// Grades one probe outcome. Returns nil when the Countly application answered, otherwise the 'e' reason.
 + (nullable NSString *)gradeStatus:(NSInteger)status failure:(nullable NSString *)failure requiresSuccessStatus:(BOOL)requiresSuccessStatus;

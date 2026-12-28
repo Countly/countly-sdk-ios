@@ -31,6 +31,7 @@
 * Mitigated an issue where the breadcrumbs of a recorded error were sent again with every later crash report.
 * Mitigated an issue where a crash report could carry the breadcrumbs of the previous user after a device ID change without merge.
 * Mitigated an issue where running views recorded no end, and so no duration, when the consent for "views" was removed.
+* Mitigated an issue where the SDK connection test reached the SDK's own endpoints with GET only, so a network that blocks POST requests was reported as reachable.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.
