@@ -3941,7 +3941,7 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     }
     else
     {
-        UIView* shown = [self viewShownAt:point in:view];
+        UIView* shown = [self viewShownAt:point in:[self hostingViewOf:view] ?: view];
         NSArray* node = [self lastNodeOf:shown];
         // a text that is drawn in a part of its view has a node of its own
         if (shown)
@@ -3957,6 +3957,19 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
     words = [CountlySessionReplayRecorder text:[words stringByTrimmingCharactersInSet:spaces] cutTo:kCountlySRMaxWordsLength];
     words = [words stringByTrimmingCharactersInSet:spaces];
     return [words rangeOfString:@"[^* ]" options:NSRegularExpressionSearch].location == NSNotFound ? nil : words;
+}
+
+/// The SwiftUI screen a view is a part of, or nil. SwiftUI can hand a touch to the view it draws a text into, and the words the
+/// app gives for that text are beside it.
+- (UIView *)hostingViewOf:(UIView *)view
+{
+    for (UIView* current = view; current; current = current.superview)
+    {
+        if ([self isHostingView:current])
+            return current;
+    }
+
+    return nil;
 }
 
 /// Whether a tap on a view is one on all that is in it, as on a button, a row or a card. It is not on a background, also when

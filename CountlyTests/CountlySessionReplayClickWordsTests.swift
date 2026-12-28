@@ -146,5 +146,16 @@ final class CountlySessionReplayClickWordsTests: CountlySessionReplayTestCase {
         XCTAssertEqual("Pay now", recorder.words(on: screen, at: CGPoint(x: 150, y: 115)))
         XCTAssertNil(recorder.words(on: screen, at: CGPoint(x: 150, y: 300)))
     }
+
+    /// On iOS 17 SwiftUI hands a touch to the view it draws a text into, and the words the app gives are beside it.
+    func test_aSwiftUITextThatTakesTheTouch_hasTheWordsTheAppGives() throws {
+        let drawn = FakeTextView(frame: CGRect(x: 100, y: 100, width: 100, height: 30))
+        let given = CountlySessionReplayMarkerView(frame: drawn.frame)
+        given.mode = .text
+        given.text = "Pay now"
+        let recorder = try readHosted([drawn, given]).recorder
+        XCTAssertEqual("Pay now", recorder.words(on: drawn, at: CGPoint(x: 150, y: 115)))
+        XCTAssertNil(recorder.words(on: drawn, at: CGPoint(x: 150, y: 300)))
+    }
 }
 #endif
