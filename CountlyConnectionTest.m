@@ -31,6 +31,7 @@ NSString* const kCountlyCTKeyPathCount = @"n";
 static NSString* const kRowFeature = @"feature";
 static NSString* const kRowPaths = @"paths";
 static NSString* const kRowRequiresSuccess = @"requiresSuccess";
+static NSString* const kRowLoadedByWebView = @"loadedByWebView";
 
 static const NSTimeInterval kCountlyCTDefaultPerRequestTimeout = 10;
 static const NSTimeInterval kCountlyCTDefaultBatteryCapExtra = 30;
@@ -97,6 +98,7 @@ static dispatch_once_t onceToken;
 
 /// Feature rows in report order. A row with no paths is the 'sc' row, measured from the fetch that armed the test.
 /// Rows 'core' and 'feedback-assets' have no legitimate 4xx answer, so anything but a 2xx is a fault there.
+/// The page and file rows are marked, because a web view loads them with GET. Every other row is probed with POST.
 + (NSArray<NSDictionary *> *)rows
 {
     static NSArray<NSDictionary *> *rows = nil;
@@ -112,9 +114,9 @@ static dispatch_once_t onceToken;
             @{kRowFeature: @"feedback-widget", kRowRequiresSuccess: @NO, kRowPaths: @[@"/o/surveys/nps/widget", @"/o/surveys/survey/widget", @"/o/feedback/widget"]},
             @{kRowFeature: @"feedback-submit", kRowRequiresSuccess: @NO, kRowPaths: @[@"/i/feedback/inputs"]},
             @{kRowFeature: @"content", kRowRequiresSuccess: @NO, kRowPaths: @[@"/o/sdk/content"]},
-            @{kRowFeature: @"feedback-page", kRowRequiresSuccess: @NO, kRowPaths: @[@"/feedback/nps", @"/feedback/survey", @"/feedback/rating"]},
-            @{kRowFeature: @"feedback-assets", kRowRequiresSuccess: @YES, kRowPaths: @[@"/surveys/images/ct-probe.png", @"/star-rating/images/ct-probe.png"]},
-            @{kRowFeature: @"content-page", kRowRequiresSuccess: @NO, kRowPaths: @[@"/_external/content/"]},
+            @{kRowFeature: @"feedback-page", kRowRequiresSuccess: @NO, kRowLoadedByWebView: @YES, kRowPaths: @[@"/feedback/nps", @"/feedback/survey", @"/feedback/rating"]},
+            @{kRowFeature: @"feedback-assets", kRowRequiresSuccess: @YES, kRowLoadedByWebView: @YES, kRowPaths: @[@"/surveys/images/ct-probe.png", @"/star-rating/images/ct-probe.png"]},
+            @{kRowFeature: @"content-page", kRowRequiresSuccess: @NO, kRowLoadedByWebView: @YES, kRowPaths: @[@"/_external/content/"]},
         ];
     });
     return rows;
@@ -305,6 +307,7 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
 {
     NSArray<NSString *> *paths = row[kRowPaths];
     BOOL requiresSuccess = ((NSNumber *)row[kRowRequiresSuccess]).boolValue;
+    BOOL loadedByWebView = ((NSNumber *)row[kRowLoadedByWebView]).boolValue;
 
     NSInteger status = 0;
     long long latency = 0;
@@ -316,13 +319,13 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
         if (self.halted)
             break;
 
-        NSString *url = [CountlyConnectionTest probeURLForPath:paths[i] serverURL:serverURL];
-        NSDictionary *outcome = [self probe:url session:session];
+        NSMutableURLRequest *request = [CountlyConnectionTest probeRequestForPath:paths[i] serverURL:serverURL loadedByWebView:loadedByWebView];
+        NSDictionary *outcome = [self probe:request session:session];
         NSInteger outcomeStatus = ((NSNumber *)outcome[kCountlyCTKeyStatus]).integerValue;
         latency += ((NSNumber *)outcome[kCountlyCTKeyLatency]).longLongValue;
 
         NSString *failure = [CountlyConnectionTest gradeStatus:outcomeStatus failure:outcome[kCountlyCTKeyError] requiresSuccessStatus:requiresSuccess];
-        CLY_LOG_V(@"%s, [ %@ ] %@ -> status[ %ld ] ms[ %@ ] failure[ %@ ]", __FUNCTION__, row[kRowFeature], url, (long)outcomeStatus, outcome[kCountlyCTKeyLatency], failure);
+        CLY_LOG_V(@"%s, [ %@ ] %@ %@ -> status[ %ld ] ms[ %@ ] failure[ %@ ]", __FUNCTION__, row[kRowFeature], request.HTTPMethod, request.URL, (long)outcomeStatus, outcome[kCountlyCTKeyLatency], failure);
 
         // the first failing path decides the row's status and reason, otherwise the first status observed is reported
         if (failure && !error)
@@ -342,12 +345,10 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
     return result.copy;
 }
 
-/// One bare GET, waited for synchronously. Returns the status (0 when none could be read), the wall clock latency
+/// One probe, waited for synchronously. Returns the status (0 when none could be read), the wall clock latency
 /// and, for a status of 0, whether it was a timeout or another transport error.
-- (NSDictionary *)probe:(NSString *)url session:(NSURLSession *)session
+- (NSDictionary *)probe:(NSMutableURLRequest *)request session:(NSURLSession *)session
 {
-    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:url]];
-    request.HTTPMethod = @"GET";
     request.cachePolicy = NSURLRequestReloadIgnoringLocalAndRemoteCacheData;
     request.timeoutInterval = self.perRequestTimeout;
 
@@ -422,7 +423,7 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
 
 #pragma mark - Grading and report
 
-+ (NSString *)probeURLForPath:(NSString *)path serverURL:(NSString *)serverURL
++ (NSMutableURLRequest *)probeRequestForPath:(NSString *)path serverURL:(NSString *)serverURL loadedByWebView:(BOOL)loadedByWebView
 {
     NSString *base = serverURL ?: @"";
     while ([base hasSuffix:@"/"])
@@ -430,7 +431,23 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
 
     NSString *joined = [path hasPrefix:@"/"] ? [base stringByAppendingString:path] : [NSString stringWithFormat:@"%@/%@", base, path];
     NSString *separator = [joined containsString:@"?"] ? @"&" : @"?";
-    return [NSString stringWithFormat:@"%@%@ct=1&_=%lld", joined, separator, (long long)(NSDate.date.timeIntervalSince1970 * 1000)];
+    NSString *marked = [NSString stringWithFormat:@"%@%@ct=1", joined, separator];
+
+    NSMutableURLRequest *request = NSMutableURLRequest.new;
+    if (loadedByWebView)
+    {
+        request.URL = [NSURL URLWithString:[NSString stringWithFormat:@"%@&_=%lld", marked, (long long)(NSDate.date.timeIntervalSince1970 * 1000)]];
+        request.HTTPMethod = @"GET";
+        return request;
+    }
+
+    // a POST is not cached, so it carries no cache buster
+    NSRange queryStart = [marked rangeOfString:@"?"];
+    request.URL = [NSURL URLWithString:[marked substringToIndex:queryStart.location]];
+    request.HTTPMethod = @"POST";
+    request.HTTPBody = [[marked substringFromIndex:NSMaxRange(queryStart)] cly_dataUTF8];
+    [request setValue:@"application/x-www-form-urlencoded" forHTTPHeaderField:@"Content-Type"];
+    return request;
 }
 
 + (nullable NSString *)gradeStatus:(NSInteger)status failure:(nullable NSString *)failure requiresSuccessStatus:(BOOL)requiresSuccessStatus
