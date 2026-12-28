@@ -37,7 +37,8 @@ extern NSString* const kCountlyRequestCompressionMarker;
 
 @property (nonatomic, nullable) NSString* appKey;
 @property (nonatomic, nullable) NSString* host;
-@property (nonatomic, nullable) NSURLSessionTask* connection;
+/// The request on its way. Atomic, because the queue is processed from several threads while a finished request clears it.
+@property (atomic, nullable) NSURLSessionTask* connection;
 @property (nonatomic, nullable) NSArray* pinnedCertificates;
 @property (nonatomic, nullable) NSString* secretSalt;
 @property (nonatomic) BOOL alwaysUsePOST;

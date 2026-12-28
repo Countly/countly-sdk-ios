@@ -100,6 +100,8 @@ const NSUInteger kCountlyRequestCompressionMaxBytes = 1024 * 1024;
 NSString* const kCountlyRequestCompressionMarker = @"content_encoding=gzip";
 // how long a crashing app waits for the immediate crash report before queueing it for the next start
 static const NSTimeInterval kCountlyCrashReportSendTimeout = 5.0;
+// how many passes one call may run beyond the requests that are queued, for what is queued in the meantime
+static const NSUInteger kCountlyExtraQueuePasses = 100;
 
 @implementation CountlyConnectionManager : NSObject
 
@@ -220,44 +222,61 @@ static dispatch_once_t onceToken;
 
 - (void)proceedOnQueue
 {
+    // each pass returns before the next one starts, so the stack does not grow however many passes the queue needs
+    if (![self proceedOnQueueOnce])
+        return;
+
+    // the limit ends the loop even when something refills the queue every time, what is left waits for the next call
+    NSUInteger passesLeft = CountlyPersistency.sharedInstance.remainingRequestCount + kCountlyExtraQueuePasses;
+    while (passesLeft > 0 && [self proceedOnQueueOnce])
+        passesLeft--;
+
+    if (passesLeft == 0)
+        CLY_LOG_D(@"%s pausing queue processing, reason: the queue is refilled while it is processed, remaining request count: [%lu]", __FUNCTION__, (unsigned long)CountlyPersistency.sharedInstance.remainingRequestCount);
+}
+
+/// Sends the request at the head of the queue, or drops it when it is older than the drop age. Returns YES when another
+/// pass has to run: a request was dropped, or the queue changed while the pass was finishing.
+- (BOOL)proceedOnQueueOnce
+{
     if (!CountlyServerConfig.sharedInstance.networkingEnabled)
     {
         CLY_LOG_D(@"%s aborting queue processing, reason: SDK networking is disabled from server config", __FUNCTION__);
-        return;
+        return NO;
     }
     
     if (self.connection || atomic_exchange(&_isProcessingQueue, YES))
     {
         CLY_LOG_D(@"%s aborting queue processing, reason: another request is already in process", __FUNCTION__);
-        return;
+        return NO;
     }
 
     if (isCrashing)
     {
         CLY_LOG_D(@"%s aborting queue processing, reason: application is crashing", __FUNCTION__);
         atomic_store(&_isProcessingQueue, NO);
-        return;
+        return NO;
     }
 
     if (self.isTerminating)
     {
         CLY_LOG_D(@"%s aborting queue processing, reason: application is terminating", __FUNCTION__);
         atomic_store(&_isProcessingQueue, NO);
-        return;
+        return NO;
     }
 
     if (CountlyPersistency.sharedInstance.isQueueBeingModified)
     {
         CLY_LOG_D(@"%s aborting queue processing, reason: request queue is being modified", __FUNCTION__);
         atomic_store(&_isProcessingQueue, NO);
-        return;
+        return NO;
     }
 
     BOOL backoffFlag = atomic_load(&_backoff) ? YES : NO;
     if (backoffFlag) {
         CLY_LOG_D(@"%s aborting queue processing, reason: backoff is currently active", __FUNCTION__);
         atomic_store(&_isProcessingQueue, NO);
-        return;
+        return NO;
     }
     
     if (!self.startTime) {
@@ -305,9 +324,9 @@ static dispatch_once_t onceToken;
         if ([CountlyPersistency.sharedInstance firstItemInQueue])
         {
             CLY_LOG_D(@"%s a request was queued while the queue was being finished, processing continues", __FUNCTION__);
-            [self proceedOnQueue];
+            return YES;
         }
-        return;
+        return NO;
     }
     
     // lines logged while sending a gathered log batch are not gathered, or every tick would upload a batch about the
@@ -322,14 +341,14 @@ static dispatch_once_t onceToken;
         CLY_LOG_W(@"%s dropping the request at the head of the queue, reason: request age exceeded the configured drop age, request size: [%lu] bytes", __FUNCTION__, (unsigned long)firstItemInQueue.length);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w330"];
         [CountlyPersistency.sharedInstance removeFromQueue:firstItemInQueue];
+        if (isSdkLogsTransport)
+            [CountlyCommon.sharedInstance countEvictedSdkLogRequest:firstItemInQueue];
         
         [CountlyPersistency.sharedInstance saveToFile];
 
         atomic_store(&_isProcessingQueue, NO);
         [CountlyCommon.sharedInstance setSdkLogsTransportWork:callerTransportWork];
-        [self proceedOnQueue];
-
-        return;
+        return YES;
     }
 
 
@@ -339,7 +358,9 @@ static dispatch_once_t onceToken;
         CLY_LOG_D(@"%s aborting queue processing, reason: device ID of the request at the head of the queue is the temporary device ID", __FUNCTION__);
         atomic_store(&_isProcessingQueue, NO);
         [CountlyCommon.sharedInstance setSdkLogsTransportWork:callerTransportWork];
-        return;
+
+        // a real device ID set after the check above asked to process the queue, and was turned away by the flag this pass held
+        return ![[CountlyPersistency.sharedInstance firstItemInQueue] isEqualToString:firstItemInQueue];
     }
 
     _URLSessionConfiguration.timeoutIntervalForRequest = [CountlyServerConfig.sharedInstance requestTimeoutDuration];
@@ -359,9 +380,6 @@ static dispatch_once_t onceToken;
             requestCallback = self.internalRequestCallbacks[callbackID];
         });
     }
-    
-    
-    [CountlyCommon.sharedInstance startBackgroundTask];
 
     queryString = [self appendRemainingRequest:queryString];
     NSMutableData* pictureUploadData = [self pictureUploadDataForQueryString:queryString];
@@ -519,10 +537,13 @@ static dispatch_once_t onceToken;
         [CountlyCommon.sharedInstance setSdkLogsTransportWork:NO];
     }];
 
+    // only now, because a save that finishes on another thread ends the background task while there is no connection
+    [CountlyCommon.sharedInstance startBackgroundTask];
     [self.connection resume];
 
     [self logRequest:request];
     [CountlyCommon.sharedInstance setSdkLogsTransportWork:callerTransportWork];
+    return NO;
 }
 
 - (void)recordMetrics:(nullable NSDictionary *)metricsOverride

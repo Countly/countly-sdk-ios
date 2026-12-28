@@ -386,7 +386,9 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
         capture(maxBufferedLines, level: "e")
         capture(100, level: "v")
         common.updateLogGatheringState(true, levels: "ew", batch: maxBufferedLines, lgid: "gather_errors_and_warnings")
-        XCTAssertEqual(100, dropCount, "the dropped lines were errors, which this gather asked for")
+        XCTAssertGreaterThanOrEqual(dropCount, 100)
+        XCTAssertEqual(maxBufferedLines - harnessLines.count, dropCount,
+                       "the dropped lines were errors, which this gather asked for")
 
         forceUndecided()
         capture(maxBufferedLines + 30, level: "e")
@@ -1106,6 +1108,35 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
         XCTAssertGreaterThanOrEqual(harnessLines.count, minBatchSize, "the refused lines are held again")
     }
 
+    /// A log upload dropped for its age counts its lines as dropped, like one a full queue drops.
+    func testLogGathering_logUploadsOlderThanTheDropAgeCountTheirLines() throws {
+        startSDK()
+        let persistency = try XCTUnwrap(CountlyPersistency.sharedInstance())
+        let queue = try XCTUnwrap(persistency.value(forKey: "queuedRequests") as? NSMutableArray)
+        persistency.requestDropAgeHours = 1
+        let dropPaths: [(String, () -> Void)] = [
+            ("processing the queue", { CountlyConnectionManager.sharedInstance().proceedOnQueue() }),
+            ("a full queue", { persistency.removeOldAgeRequestsFromQueue() })
+        ]
+        for (path, drop) in dropPaths {
+            queue.removeAllObjects()
+            common.updateLogGatheringState(true, levels: "e", batch: minBatchSize, lgid: "gather_old_upload")
+            clearBuffer()
+            capture(minBatchSize, level: "e")
+            settleDelivery()
+            let upload = try XCTUnwrap(queue.firstObject as? String, "a log upload waits in the queue")
+            let old = upload.replacingOccurrences(
+                of: "timestamp=[0-9]+", with: "timestamp=1000", options: .regularExpression)
+            queue.replaceObject(at: 0, with: old)
+            XCTAssertEqual(0, dropCount)
+
+            drop()
+
+            XCTAssertEqual(0, uploadedBatches().count, "\(path) drops the old upload")
+            XCTAssertEqual(minBatchSize, dropCount, "\(path) counts its lines")
+        }
+    }
+
     /// Values the behavior settings filter out are never quoted in a gathered line, values they let through still are.
     func testLogGathering_valuesFilteredOutByBehaviorSettingsAreNotQuoted() throws {
         UserDefaults.standard.set(ServerConfigBuilder()
@@ -1326,10 +1357,12 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
         let long = String(repeating: "c", count: maxMessageLength - 100)
         capture(40, message: long)
 
-        // 40 x 4000 is past 128 KB, so the oldest went, and they count once a gather adopts the rest
-        XCTAssertLessThanOrEqual(bufferedLines.count, 32)
+        // 40 x 4000 is past 128 KB, so the oldest went, and they count once a gather adopts the rest. The SDK's own
+        // lines are left out: the requests of the starts in setUp can fail, and log it, at any time
+        let kept = bufferedLines.compactMap { $0["m"] as? String }.filter { $0.hasPrefix(long) }
+        XCTAssertLessThanOrEqual(kept.count, 32)
         XCTAssertLessThanOrEqual(bufferedLines.reduce(0) { $0 + (($1["m"] as? String)?.count ?? 0) }, 128 * 1024)
-        XCTAssertEqual(long + " 39", bufferedLines.last?["m"] as? String)
+        XCTAssertEqual(long + " 39", kept.last)
 
         common.updateLogGatheringState(true, levels: "d", batch: maxBufferedLines, lgid: "gather_long_lines_ceiling")
         XCTAssertGreaterThanOrEqual(dropCount, 8)
