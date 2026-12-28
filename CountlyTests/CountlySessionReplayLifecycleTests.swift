@@ -35,6 +35,17 @@ final class CountlySessionReplayLifecycleTests: CountlySessionReplayTestCase {
         XCTAssertNotNil(stream, "enabled after the halt, it records")
     }
 
+    func test_halt_theNextStartRecordsInAStreamOfItsOwn() {
+        startRecording([:])
+        let stream = CountlyConnectionManager.sharedInstance().recordingStreamID
+        XCTAssertNotNil(stream)
+        Countly.sharedInstance().halt(true)
+
+        startRecording([:])
+        XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
+        XCTAssertNotEqual(CountlyConnectionManager.sharedInstance().recordingStreamID, stream)
+    }
+
     func test_seal_countsTheNextKeyframeForTheNextChunk() throws {
         startRecording([:])
         let replay = CountlySessionReplayInternal.sharedInstance()

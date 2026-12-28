@@ -42,15 +42,18 @@ final class CountlySessionReplayUserTests: CountlySessionReplayTestCase {
 
     func test_anotherUser_endsTheOpenRecordingOfTheUserBefore() throws {
         let recording = try startWithAnOpenRecording()
+        let stream = try XCTUnwrap(CountlyConnectionManager.sharedInstance().recordingStreamID)
 
         Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
         XCTAssertEqual(count("triggeredRecordings"), 0, "the recording is closed")
         XCTAssertEqual(count("buffer"), 0, "nothing is kept of the user before")
-        XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the next user is recorded")
+        let nextStream = try XCTUnwrap(CountlyConnectionManager.sharedInstance().recordingStreamID)
+        XCTAssertNotEqual(nextStream, stream, "the next user is recorded, in a stream of their own")
 
         let chunks = try chunksOfClosed(recording)
         XCTAssertGreaterThanOrEqual(chunks.count, 2)
         XCTAssertEqual(Set(chunks.compactMap { $0["device_id"] as? String }), [TestUtils.commonDeviceId])
+        XCTAssertEqual(Set(chunks.compactMap { $0["stream"] as? String }), [stream])
         XCTAssertEqual(waitingJobs(try uploaderDirectory()).count, chunks.count, "nothing else is sent")
     }
 

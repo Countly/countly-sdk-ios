@@ -129,6 +129,33 @@ final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
 
     /**
      * <pre>
+     * The requests of a user name the stream they are recorded in, those of the next user do not, from the first one.
+     *
+     * 1- Start the SDK and set a stream, as the library does while it records
+     * 2- Change the device ID without merge, which ends a session and begins one
+     * 3- Verify the end names the stream and no request of the next user does
+     * </pre>
+     */
+    func test_anotherUser_isNoPartOfTheStreamOfTheUserBefore() {
+        startWithHooks()
+        CountlyConnectionManager.sharedInstance().recordingStreamID = "stream-before"
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        let requests = (TestUtils.getCurrentRQ() ?? []).map { TestUtils.parseQueryString($0) }
+        let sessionEnd = requests.first { $0["end_session"] != nil }
+        XCTAssertEqual(TestUtils.commonDeviceId, sessionEnd?["device_id"] as? String)
+        XCTAssertEqual("stream-before", sessionEnd?["rsid"] as? String)
+
+        let ofNextUser = requests.filter { $0["device_id"] as? String == "next_user" }
+        XCTAssertEqual([], ofNextUser.compactMap { $0["rsid"] as? String })
+        // watchOS skips the first session that would begin again
+        #if !os(watchOS)
+            XCTAssertFalse(ofNextUser.isEmpty)
+        #endif
+    }
+
+    /**
+     * <pre>
      * Session Replay is implied like every other feature while consent is not required, also for the next user.
      *
      * 1- Start without the consent requirement, and verify it has its consent

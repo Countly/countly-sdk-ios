@@ -89,6 +89,7 @@ static NSString* CountlySRToday(void)
     BOOL _isEnding;
     BOOL _studyEndedIdle;
     NSDictionary *_settings;
+    // the server takes all that names one stream for one user's, so each user has their own
     NSString *_stream;
     CountlySessionReplayRecorder *_recorder;
     CountlySessionReplayUploader *_uploader;
@@ -528,6 +529,7 @@ static NSString* CountlySRToday(void)
     _settings = nil;
     _followedPrivacy = nil;
     _lastRecordingID = nil;
+    _stream = [CountlySessionReplayInternal randomIDWithPrefix:@"s"];
     [_uploader stopRemovingChunks:clearStorage];
     _uploader = nil;
     if (CountlySessionReplayHooksCurrent() == self)
@@ -592,6 +594,7 @@ static NSString* CountlySRToday(void)
             [self closeOpenRecordings];
             [self stopCapture];
             self->_studyEndedIdle = NO;
+            self->_stream = [CountlySessionReplayInternal randomIDWithPrefix:@"s"];
         }
 
         [self applyCaptureState];
@@ -1161,6 +1164,7 @@ static NSString* CountlySRToday(void)
 {
     long long now = CountlySRNow();
     _currentChunk = @{
+        @"stream": _stream,
         @"t0": @(now),
         @"screen": [self screen],
         @"frames": NSMutableArray.new,
@@ -1170,7 +1174,7 @@ static NSString* CountlySRToday(void)
         @"location": NSMutableArray.new,
     }.mutableCopy;
 
-    // whose screen it shows, as another user can go on before it is sent
+    // whose screen it shows, as another user can go on before it is packed and sent
     if (!CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
         _currentChunk[@"deviceID"] = CountlyDeviceInfo.sharedInstance.deviceID;
 
@@ -1261,6 +1265,7 @@ static NSString* CountlySRToday(void)
     long long start = [finished[@"t0"] longLongValue];
     long long end = MAX(sealedAt, [frames.lastObject[0] longLongValue]);
     NSDictionary* chunk = @{
+        @"stream": finished[@"stream"],
         @"deviceID": finished[@"deviceID"] ?: @"",
         @"t0": @(start),
         @"t1": @(end),
@@ -1529,8 +1534,8 @@ static NSString* CountlySRToday(void)
     });
 }
 
-/// What every chunk of a recording is sent with: its ID, the stream, the uploader and the recording's meta, which can
-/// still be changed. Read here because they change on the main thread. Main thread only.
+/// What every chunk of a recording is sent with: its ID, the uploader and the recording's meta, which can still be
+/// changed. Read here because they change on the main thread. Main thread only.
 - (NSDictionary *)uploadOfRecording:(NSDictionary *)recording
 {
     NSMutableDictionary* meta = @{
@@ -1559,7 +1564,7 @@ static NSString* CountlySRToday(void)
     if (recording[@"trigger"])
         meta[@"trigger"] = recording[@"trigger"];
 
-    NSMutableDictionary* upload = @{@"rid": recording[@"rid"], @"stream": _stream, @"meta": meta}.mutableCopy;
+    NSMutableDictionary* upload = @{@"rid": recording[@"rid"], @"meta": meta}.mutableCopy;
     if (_uploader)
         upload[@"uploader"] = _uploader;
 
@@ -1575,7 +1580,7 @@ static NSString* CountlySRToday(void)
     NSDictionary* envelope = @{
         @"v": @1,
         @"rid": upload[@"rid"],
-        @"stream": upload[@"stream"],
+        @"stream": chunk[@"stream"],
         @"seq": @(sequence),
         @"format": kCountlySRFormat,
         @"recorder": upload[@"meta"][@"recorder"],
@@ -1603,7 +1608,7 @@ static NSString* CountlySRToday(void)
         meta = ownMeta;
     }
 
-    [upload[@"uploader"] addChunk:packed deviceID:chunk[@"deviceID"] recordingID:upload[@"rid"] stream:upload[@"stream"] sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:meta owner:upload[@"owner"]];
+    [upload[@"uploader"] addChunk:packed deviceID:chunk[@"deviceID"] recordingID:upload[@"rid"] stream:chunk[@"stream"] sequence:sequence isFinal:isFinal chunkStart:[chunk[@"t0"] longLongValue] chunkEnd:[chunk[@"t1"] longLongValue] meta:meta owner:upload[@"owner"]];
 }
 
 #pragma mark - Triggers

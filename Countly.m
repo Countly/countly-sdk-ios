@@ -973,6 +973,8 @@ static dispatch_once_t onceToken;
         CLY_LOG_D(@"%s device ID change detail, deviceID: [%@], onServer: [NO]", __FUNCTION__, deviceID);
 
         CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount++;
+        // what the next user does is no part of what is recorded of this one
+        CountlyConnectionManager.sharedInstance.recordingStreamID = nil;
         [CountlyDeviceInfo.sharedInstance initializeDeviceID:deviceID];
 
         [CountlyConsentManager.sharedInstance cancelConsentForAllFeaturesWithoutSendingConsentsRequest];
