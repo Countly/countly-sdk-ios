@@ -545,8 +545,7 @@ static dispatch_once_t onceToken;
     if(clearStorage)
     {
         [self flushQueue];
-        // saved before returning, a later save would replace what the next start queues with this empty queue
-        [self saveToFileSync];
+        [self saveToFile];
         [NSUserDefaults.standardUserDefaults removeObjectForKey:kCountlyContentTriggerGapsPersistencyKey];
     }
     else
