@@ -2,6 +2,7 @@
 * ! Minor breaking change ! SDK behavior settings can now also lift a consent requirement set with "requiresConsent". Leave the consent setting out of them to keep the app's own requirement.
 * ! Minor breaking change ! User properties set without the required consent for "users" are now discarded instead of kept until the consent is given.
 * ! Minor breaking change ! Crash stack traces are now cut to 30 lines of 200 characters by default, and crash messages to 200 characters.
+  * A known crash can open a new crash group on the server when its message or stack trace is cut.
   * Raise "maxStackTraceLinesPerThread" and "maxStackTraceLineLength" to keep more, up to 20,000 characters per stack trace.
   * "crashFilterCallback" now also gets the cut stack trace and message.
 
