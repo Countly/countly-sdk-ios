@@ -50,8 +50,8 @@ class CountlyAIFeedbackTests: CountlyAITestCase {
         ], links)
         let envelope = try at(rows, 0).filter { Self.envelope.contains($0.key) && $0.key != "event_id" }
         assertSegmentation([
-            "run_id": "run-1", "schema_version": 2, "sdk_version": TestUtils.SDK_VERSION,
-            "sdk_core_version": TestUtils.SDK_VERSION, "sdk_adapter": "manual", "environment": "staging",
+            "run_id": "run-1", "schema_version": 2, "sdk_version": TestUtils.sdkVersion,
+            "sdk_core_version": TestUtils.sdkVersion, "sdk_adapter": "manual", "environment": "staging",
             "source": "api", "thread_id": "th-1", "tags": "team\u{ff0c}support,beta"
         ], envelope)
         XCTAssertTrue(isLowercaseUUID(try at(rows, 0)["event_id"] as? String))

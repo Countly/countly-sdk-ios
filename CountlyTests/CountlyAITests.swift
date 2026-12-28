@@ -37,7 +37,7 @@ class CountlyAITests: CountlyAITestCase {
 
         var expected: [String: Any] = [
             "event_id": info.eventID, "run_id": info.runID, "schema_version": 2,
-            "sdk_version": TestUtils.SDK_VERSION, "sdk_core_version": TestUtils.SDK_VERSION, "sdk_adapter": "manual",
+            "sdk_version": TestUtils.sdkVersion, "sdk_core_version": TestUtils.sdkVersion, "sdk_adapter": "manual",
             "environment": "production", "source": "chat", "thread_id": "support-chat-91c2",
             "prompt_id": info.eventID,
             "parent_event_key": Self.interaction,
