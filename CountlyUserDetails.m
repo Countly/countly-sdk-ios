@@ -373,6 +373,7 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
 
 - (void)save
 {
+    CLY_HOLD_CONSENT_CHANGES();
     CLY_LOG_I(@"%s user details will be saved", __FUNCTION__);
 
     if (!CountlyCommon.sharedInstance.hasStarted)
@@ -557,10 +558,7 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
     NSUInteger limit = CountlyCommon.sharedInstance.maxKeyLength;
     NSMutableArray<NSString *> *keys = NSMutableArray.new;
     for (id key in (NSDictionary *)custom)
-    {
-        NSString *name = [key description];
-        [keys addObject:name.length > limit ? [name substringToIndex:limit] : name];
-    }
+        [keys addObject:[[key description] cly_cutToLength:limit]];
     return keys;
 }
 

@@ -32,6 +32,14 @@
 - (void)removeDifferentAppKeysFromQueue;
 - (void)removeOldAgeRequestsFromQueue;
 
+/// From now on new requests wait in memory, apart from the stored queue, and nothing else that is recorded is written either.
+- (void)startHolding;
+/// Ends what startHolding started. The requests that waited go behind the stored ones and are written with them, or are deleted.
+- (void)stopHolding:(BOOL)shouldStore;
+/// Deletes the requests that wait in memory. The one place that decides what a refusal or another user leaves of them.
+- (void)deleteHeldRequests;
+@property (atomic, readonly) BOOL isHolding;
+
 - (void)recordEvent:(CountlyEvent *)event;
 - (void)recordEvent:(CountlyEvent *)event callback:(CLYRequestCallback)callback;
 - (NSString *)serializedRecordedEvents;
