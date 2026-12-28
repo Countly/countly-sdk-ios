@@ -886,49 +886,38 @@ class CountlyConnectionManagerTests: CountlyBaseTestCase {
         XCTAssertEqual(1, countedLogCode("w330"))
     }
 
-    #if os(iOS) || os(tvOS) || os(visionOS)
-        /// Notes whether there was a request on its way when the SDK first set its background task.
-        private final class BackgroundTaskObserver: NSObject {
-            private(set) var hadConnection: Bool?
-
-            override func observeValue(
-                forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
-                context: UnsafeMutableRawPointer?
-            ) {
-                guard hadConnection == nil else { return }
-                hadConnection = CountlyConnectionManager.sharedInstance().connection != nil
-            }
+    /**
+     * <pre>
+     * The background task starts once there is a request for it. A save that finishes on another thread ends the task
+     * while there is none, so one started earlier could be gone before the request is sent.
+     *
+     * 1- Note whether a request is on its way when the SDK starts its background task, and queue a fresh request
+     * 2- Process the queue
+     * 3- Verify the task was started with the request on its way, and that the request is sent
+     * </pre>
+     */
+    func test_backgroundTask_startsOnceTheRequestExists() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let received = startForDropAge()
+        var hadConnection: Bool?
+        let noteFirstStart: @convention(block) (CountlyCommon) -> Void = { _ in
+            guard hadConnection == nil else { return }
+            hadConnection = CountlyConnectionManager.sharedInstance().connection != nil
         }
+        let start = try XCTUnwrap(
+            class_getInstanceMethod(CountlyCommon.self, #selector(CountlyCommon.startBackgroundTask)))
+        let original = method_setImplementation(start, imp_implementationWithBlock(noteFirstStart))
+        defer { method_setImplementation(start, original) }
+        queueProbe("fresh", old: false)
 
-        /**
-         * <pre>
-         * The background task starts once there is a request for it. A save that finishes on another thread ends the
-         * task while there is none, so one started earlier could be gone before the request is sent.
-         *
-         * 1- End the background task of the start, and queue a fresh request
-         * 2- Process the queue, and look for a request on its way when the background task is set
-         * 3- Verify there was one, and that it is sent
-         * </pre>
-         */
-        func test_backgroundTask_startsOnceTheRequestExists() throws {
-            try TestPlatform.skipUnlessHTTPInterceptable()
-            let received = startForDropAge()
-            let common: CountlyCommon = CountlyCommon.sharedInstance()
-            common.finishBackgroundTask()
-            let observer = BackgroundTaskObserver()
-            common.addObserver(observer, forKeyPath: "bgTask", options: [], context: nil)
-            defer { common.removeObserver(observer, forKeyPath: "bgTask") }
-            queueProbe("fresh", old: false)
+        CountlyConnectionManager.sharedInstance().proceedOnQueue()
 
-            CountlyConnectionManager.sharedInstance().proceedOnQueue()
-
-            XCTAssertEqual(true, observer.hadConnection)
-            TestUtils.waitUntil("the fresh request to be sent and the queue to empty") {
-                received.probes == ["fresh"] && CountlyPersistency.sharedInstance().remainingRequestCount() == 0
-            }
-            XCTAssertEqual(["fresh"], received.probes)
+        XCTAssertEqual(true, hadConnection)
+        TestUtils.waitUntil("the fresh request to be sent and the queue to empty") {
+            received.probes == ["fresh"] && CountlyPersistency.sharedInstance().remainingRequestCount() == 0
         }
-    #endif
+        XCTAssertEqual(["fresh"], received.probes)
+    }
 
     /**
      * <pre>
