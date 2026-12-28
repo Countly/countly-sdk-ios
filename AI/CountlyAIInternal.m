@@ -641,7 +641,7 @@ static dispatch_once_t onceToken;
     return fields;
 }
 
-/// The provider metadata values that JSON can hold, as they are now.
+/// The provider metadata values that JSON can hold, as they are now, within the limits of a segmentation.
 - (NSMutableDictionary<NSString *, id> *)metadata:(NSDictionary<NSString *, id> *)metadata method:(NSString *)method
 {
     NSMutableDictionary<NSString *, id>* kept = NSMutableDictionary.new;
@@ -654,7 +654,12 @@ static dispatch_once_t onceToken;
             [self warn:method reason:@"a providerMetadata value can not be written as JSON and is left out" code:@"w206"];
     }
 
-    return kept;
+    NSUInteger places = CountlyCommon.sharedInstance.maxSegmentationValues;
+    // the count holds the dictionary itself
+    if ([CountlyAIUtils countOfValuesIn:kept] - 1 > places)
+        [self warn:method reason:@"providerMetadata has more values than the limit, the rest is left out" code:@"w203"];
+
+    return [CountlyAIUtils entriesOf:kept places:&places];
 }
 
 /// Puts the preview of a text and whether it was cut.

@@ -240,7 +240,8 @@ typedef NS_ENUM(NSInteger, CLYAIRating)
 @property (nonatomic, copy, nullable) NSString *textOutput;
 /// The reasoning of the model, sent as a preview only at observability level 2.
 @property (nonatomic, copy, nullable) NSString *textReasoning;
-/// Other values of the provider, each a value JSON can hold.
+/// Other values of the provider, each a value JSON can hold. They are sent at every observability level, so leave out what your users write.
+/// The SDK internal limits of a segmentation apply, nested values included: long names and texts are cut, and a list with more values than fit is left out.
 @property (nonatomic, copy, nullable) NSDictionary<NSString *, id> *providerMetadata;
 
 @end

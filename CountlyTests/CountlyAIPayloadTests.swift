@@ -33,6 +33,84 @@ class CountlyAIPayloadTests: CountlyAITestCase {
         XCTAssertEqual(["usage": ["parts": ["a"]]] as NSDictionary, row["provider_metadata"] as? NSDictionary)
     }
 
+    /// Provider metadata has the limits of a segmentation at every depth: names and texts are cut to them.
+    func test_providerMetadata_namesAndTextsAreCut() throws {
+        startSDK { config in
+            config.sdkInternalLimits().setMaxKeyLength(4)
+            config.sdkInternalLimits().setMaxValueSize(6)
+            config.ai().setEnvironment("test")
+        }
+        let w201 = code("w201")
+        let w202 = code("w202")
+        let interaction = CountlyAIInteraction()
+        interaction.model = "gpt-4o"
+        interaction.providerMetadata = [
+            "short": "whole", "text": "longer than six", "list": ["first text", 7, ["nested": "second text"]],
+            "map": ["inner": ["deepest": "third text"]]
+        ]
+
+        XCTAssertNotNil(ai().recordInteraction(interaction))
+
+        let row = try at(byKey(try sentEvents(), Self.interaction), 0)
+        let expected: [String: Any] = [
+            "shor": "whole", "text": "longer", "list": ["first ", 7, ["nest": "second"]],
+            "map": ["inne": ["deep": "third "]]
+        ]
+        XCTAssertEqual(expected as NSDictionary, row["provider_metadata"] as? NSDictionary)
+        XCTAssertEqual(w201 + 4, code("w201"))
+        XCTAssertEqual(w202 + 4, code("w202"))
+    }
+
+    /// Provider metadata holds no more values than a segmentation, nested ones included. A list that is too long is
+    /// left out whole and takes no place from the values beside it.
+    func test_providerMetadata_aListThatIsTooLong_isLeftOut() throws {
+        startSDK()
+        let w203 = code("w203")
+        let interaction = CountlyAIInteraction()
+        interaction.provider = "OpenAI.Local"
+        interaction.providerMetadata = [
+            "openai": ["logprobs": Array(repeating: 0.5, count: 100_000), "service_tier": "default"],
+            "region": "eu"
+        ]
+
+        XCTAssertNotNil(ai().recordInteraction(interaction))
+
+        let row = try at(byKey(try sentEvents(), Self.interaction), 0)
+        let expected: [String: Any] = [
+            "openai": ["service_tier": "default"], "region": "eu", "provider_id": "OpenAI.Local"
+        ]
+        XCTAssertEqual(expected as NSDictionary, row["provider_metadata"] as? NSDictionary)
+        XCTAssertEqual(w203 + 1, code("w203"))
+    }
+
+    /// Each value of the provider metadata takes one of the places a segmentation has, a list or dictionary one more
+    /// than its content. The places go to the entries in the order of their names, and one warning tells that some are
+    /// left out.
+    func test_providerMetadata_takesThePlacesInTheOrderOfTheNames() throws {
+        let given: [String: Any] = ["a": 1, "b": [1, [2]], "c": ["x": 1, "y": 2], "d": NSNull()]
+        let expected: [Int: [String: Any]] = [
+            1: ["a": 1],
+            4: ["a": 1, "c": ["x": 1, "y": 2]],
+            5: ["a": 1, "b": [1, [2]]],
+            6: ["a": 1, "b": [1, [2]], "c": [String: Any]()],
+            7: ["a": 1, "b": [1, [2]], "c": ["x": 1]],
+            8: ["a": 1, "b": [1, [2]], "c": ["x": 1, "y": 2]],
+            9: given
+        ]
+        for (places, metadata) in expected {
+            startSDK { $0.sdkInternalLimits().setMaxSegmentationValues(UInt(places)) }
+            let w203 = code("w203")
+            let interaction = CountlyAIInteraction()
+            interaction.providerMetadata = given
+            XCTAssertNotNil(ai().recordInteraction(interaction))
+            XCTAssertEqual(places < 9 ? w203 + 1 : w203, code("w203"), "\(places) places")
+
+            let row = try at(byKey(try aiEvents(), Self.interaction), 0)
+            XCTAssertEqual(metadata as NSDictionary, row["provider_metadata"] as? NSDictionary, "\(places) places")
+            Countly.sharedInstance().halt(true)
+        }
+    }
+
     /// Arguments that can not be copied do not stop the app: the tool call is recorded without an argument event.
     func test_toolArguments_thatCanNotBeCopied_areLeftOut() throws {
         startSDK(level: 2)

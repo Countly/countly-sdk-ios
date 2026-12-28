@@ -161,6 +161,22 @@ extern NSString* const kCountlyAITruncationMarker;
 + (nullable id)frozenJSONValueOf:(nullable id)value;
 
 /**
+ * How many values a JSON value is made of, itself and nested ones included.
+ * @param value A value from @c frozenJSONValueOf:
+ * @return The count, 1 for a value that holds no others
+ */
++ (NSUInteger)countOfValuesIn:(id)value;
+
+/**
+ * The entries of a dictionary that fit into the places left, with names and texts cut to the SDK's limits for a segmentation.
+ * @discussion The entries are read in the order of their names. Every value takes one place, nested ones included. A nested dictionary keeps the entries that fit, any other value fits as a whole or is left out, because a part of a list can say something else.
+ * @param entries Values from @c frozenJSONValueOf:
+ * @param places How many values fit; lowered by the ones that are kept
+ * @return The entries that fit
+ */
++ (NSMutableDictionary<NSString *, id> *)entriesOf:(NSDictionary<NSString *, id> *)entries places:(NSUInteger *)places;
+
+/**
  * Joins names with commas, after replacing a comma inside a name, because the server splits at commas.
  * @param names The names, in their order
  * @return The joined names

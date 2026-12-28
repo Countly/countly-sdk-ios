@@ -13,6 +13,8 @@ NSString* const kCountlyAINotReported = @"not_reported";
 NSString* const kCountlyAITruncationMarker = @"\u2026";
 
 static NSString* const kCountlyAINameComma = @"\uff0c";
+/// What the log calls provider metadata when a limit cuts it.
+static NSString* const kCountlyAIMetadata = @"AI provider metadata";
 
 /// How deep a value or a JSON text may be nested, and how many digits a number in a JSON text may have.
 /// Reading or writing more can exhaust the stack or block the app.
@@ -535,6 +537,63 @@ static const NSUInteger kCountlyAIJSONDigits = 100;
     }
 
     return nil;
+}
+
++ (NSMutableDictionary<NSString *, id> *)entriesOf:(NSDictionary<NSString *, id> *)entries places:(NSUInteger *)places
+{
+    NSMutableDictionary<NSString *, id>* kept = NSMutableDictionary.new;
+    for (NSString* name in [entries.allKeys sortedArrayUsingSelector:@selector(compare:)])
+    {
+        id value = entries[name];
+        BOOL isDictionary = [value isKindOfClass:NSDictionary.class];
+        NSUInteger needed = isDictionary ? 1 : [self countOfValuesIn:value];
+        if (needed > *places)
+            continue;
+
+        *places -= needed;
+        kept[[name cly_truncatedKey:kCountlyAIMetadata]] = isDictionary ? [self entriesOf:value places:places] : [self cutTextsIn:value];
+    }
+
+    return kept;
+}
+
++ (NSUInteger)countOfValuesIn:(id)value
+{
+    NSUInteger count = 1;
+    if ([value isKindOfClass:NSDictionary.class])
+        value = [value allValues];
+    if ([value isKindOfClass:NSArray.class])
+        for (id item in value)
+            count += [self countOfValuesIn:item];
+
+    return count;
+}
+
+/// The JSON value with its texts and names, nested ones included, cut to the limits of a segmentation.
++ (id)cutTextsIn:(id)value
+{
+    if ([value isKindOfClass:NSString.class])
+        return [value cly_truncatedValue:kCountlyAIMetadata];
+
+    if ([value isKindOfClass:NSArray.class])
+    {
+        NSMutableArray* items = NSMutableArray.new;
+        for (id item in value)
+            [items addObject:[self cutTextsIn:item]];
+
+        return items;
+    }
+
+    if ([value isKindOfClass:NSDictionary.class])
+    {
+        NSMutableDictionary* fields = NSMutableDictionary.new;
+        for (NSString* name in value)
+            fields[[name cly_truncatedKey:kCountlyAIMetadata]] = [self cutTextsIn:value[name]];
+
+        return fields;
+    }
+
+    return value;
 }
 
 /// The number as the decimal number with the fewest digits that read back as the same number.

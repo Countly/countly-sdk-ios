@@ -27,7 +27,7 @@ typedef void (^CLYAIPromptCallback)(CountlyAIPromptInfo *info);
 
 /**
  * Sets what leaves the app: 0 (default) the model calls only, 1 adds one event for each tool call, 2 adds the argument values and error texts of tools and the text previews of prompts, answers and reasoning.
- * @discussion The error text of a model call, the names of the tools it asked for and the comment of a rating are sent at every level.
+ * @discussion The error text of a model call, the names of the tools it asked for, its provider metadata and the comment of a rating are sent at every level.
  * @param level 0, 1 or 2
  */
 - (void)setObservabilityLevel:(NSInteger)level;
