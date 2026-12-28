@@ -3,6 +3,11 @@
 * ! Minor breaking change ! User properties set without the required consent for "users" are now discarded instead of kept until the consent is given.
 * ! Minor breaking change ! Views the app started now end when the device ID changes without merge, instead of starting again for the next user. Start the views the next user needs.
 
+* Added AI observability, reached through "ai", which records the model calls, tool calls and answer ratings of the app for the AI analytics of the server. It needs the "CLYConsentEvents" consent when consent is required.
+  * "recordInteraction:" records a model call, and "startInteractionWithModel:provider:" also measures its latency.
+  * "recordToolCalls:" records the tool calls of a run that called no model.
+  * "recordFeedback:", "recordFeedbackForPromptInfo:rating:" and "recordFeedbackWithPromptID:runID:rating:" record the rating of an answer.
+  * The "ai" config group sets how much of the texts leaves the app, the environment, source and tags of the events, and model prices.
 * Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
 * Added a new configuration option "enableRageClickTracking" on iOS to record 4 quick taps on one spot of the screen as a rage click. It needs the "CLYConsentClicks" consent when consent is required. Update the Countly server first.
@@ -32,10 +37,13 @@
 * Mitigated an issue where a "maxValueSizePicture" of 0 removed the picture URL of user profiles.
 * Mitigated an issue where a crash could be sent with an unknown or wrong architecture.
 * Mitigated an issue where an event, a crash report or user properties were lost when a length limit cut a text in the middle of an emoji.
+* Mitigated an issue where half of an emoji in a text of the app lost events, crashed the app in an exception or blocked the queue in a direct request.
+* Mitigated an issue where one value that cannot be sent, such as NaN, lost the whole crash report or custom trace it was in.
 * Mitigated an issue where the health check request did not carry the app version.
 * Mitigated an issue where the breadcrumbs of a recorded error were sent again with every later crash report.
 * Mitigated an issue where a crash report could carry the breadcrumbs of the previous user after a device ID change without merge.
 * Mitigated an issue where running views recorded no end, and so no duration, when the consent for "views" was removed.
+* Mitigated an issue where an event recorded on another thread while the SDK was starting could crash the app.
 
 ## 26.8.1
 * Added content triggers. While the content zone is entered, an event, view, session, user property, recorded exception or consent change that starts a journey or campaign with content now requests that content immediately. Turn them off with "disableAutoContentTriggers" on the content config.

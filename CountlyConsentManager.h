@@ -43,6 +43,8 @@ void CountlyReleaseConsentChanges(BOOL *isHolding);
 @property (nonatomic, readonly) BOOL isUndecided;
 /// Changes when the user refuses the consent or another user comes, so that a call can tell whether what it prepared is still wanted.
 @property (atomic, readonly) NSUInteger refusalCount;
+/// Changes when the consent for events is given or removed, so that a model call can tell whether it ends with the consent it began with.
+@property (atomic, readonly) NSUInteger eventsConsentChangeCount;
 
 + (instancetype)sharedInstance;
 - (void)giveConsentForFeatures:(NSArray *)features;
