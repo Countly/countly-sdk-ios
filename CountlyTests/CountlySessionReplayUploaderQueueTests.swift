@@ -11,8 +11,8 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
-/// Whose chunks the uploader sends and in what order: a device ID merged into another one, a recording the server puts
-/// off, and a chunk that waited for too long.
+/// Whose chunks the uploader sends, when and in what order: a device ID merged into another one, the offline mode, a
+/// recording the server puts off, and a chunk that waited for too long.
 final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase {
     private var directory = URL(fileURLWithPath: NSTemporaryDirectory())
 
@@ -74,6 +74,30 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         XCTAssertTrue(TestUtils.waitUntil("the chunk goes under the new device ID") {
             waitingJobs(waiting).contains { $0["rid"] as? String == "r1" && $0["device_id"] as? String == "merged-id" }
         })
+    }
+
+    func test_offlineMode_holdsBackWhatIsRecorded() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        var sent: [String] = []
+        startAnsweringChunks { request in
+            sent.append(self.value("device_id", of: request))
+            return (200, "{}")
+        }
+        Countly.sharedInstance().enableTemporaryDeviceIDMode()
+        let uploader = CountlySessionReplayUploader(directory: directory)
+        defer { uploader.stopRemovingChunks(true) }
+
+        addChunk(uploader, sequence: 0)
+        TestUtils.waitUntil("a chunk upload", timeout: 1) { !sent.isEmpty }
+        XCTAssertEqual(sent, [])
+        XCTAssertEqual(chunkFiles(directory).count, 1, "it waits")
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("user_after_offline")
+        Countly.sharedInstance().giveConsent(forFeature: CLYConsent.sessionReplay)
+        XCTAssertTrue(TestUtils.waitUntil("the chunk is sent when the mode ends", timeout: 15) {
+            chunkFiles(directory).isEmpty
+        })
+        XCTAssertEqual(sent, ["device"], "as the user who was recorded")
     }
 
     func test_putOffRecording_doesNotHoldTheOthers() throws {

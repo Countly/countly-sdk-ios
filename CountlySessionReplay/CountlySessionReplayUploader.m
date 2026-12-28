@@ -416,9 +416,9 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     });
 }
 
-/// Sends the first chunk that can go, unless one is being sent. Without the session replay consent nothing is sent, also
-/// not the chunks an earlier run left: they are tried again later, after the request that tells the server the consent.
-/// Upload queue only.
+/// Sends the first chunk that can go, unless one is being sent. In the offline (temporary ID) mode nothing is sent.
+/// Without the session replay consent nothing is sent either, also not the chunks an earlier run left: they are tried
+/// again later, after the request that tells the server the consent. Upload queue only.
 - (void)sendNext
 {
     if (_isStopped || _isSending)
@@ -438,12 +438,9 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     _isSending = YES;
 
     CountlyConnectionManager* connection = CountlyConnectionManager.sharedInstance;
-    NSString* deviceID = job[kCountlySRJobDeviceID];
-    if (!deviceID && !CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
-        deviceID = CountlyDeviceInfo.sharedInstance.deviceID;
-
+    NSString* deviceID = job[kCountlySRJobDeviceID] ?: CountlyDeviceInfo.sharedInstance.deviceID;
     if (!connection.host.length || !connection.appKey.length || !deviceID.length || !CountlyServerConfig.sharedInstance.networkingEnabled ||
-        !CountlyConsentManager.sharedInstance.consentForSessionReplay)
+        CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary || !CountlyConsentManager.sharedInstance.consentForSessionReplay)
     {
         [self retryAfter:kCountlySRRetryNotReady];
         return;
