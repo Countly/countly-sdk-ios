@@ -730,7 +730,11 @@ class CountlySDKLogsTests: CountlyBaseTestCase {
                          "+[CountlyViewData new] owner probe",
                          "-[UIViewController(CountlyViewTracking) Countly_viewDidAppear:] owner probe"]
         let eventLines = ["-[Countly recordEvent:segmentation:count:sum:duration:] owner probe",
-                          "__29-[Countly journeyTriggerCallback]_block_invoke owner probe"]
+                          "__29-[Countly journeyTriggerCallback]_block_invoke owner probe",
+                          "-[Countly recordAIEvent:segmentation:timestampMs:] owner probe",
+                          "-[CountlyAI recordInteraction:] owner probe",
+                          "-[CountlyAIInteractionTimer endWithInteraction:] owner probe",
+                          "+[CountlyAIInternal warnNotStarted:] owner probe"]
         let locationLines = ["-[Countly recordLocation:city:ISOCountryCode:IP:] owner probe"]
         let userLines = ["[CountlyUserDetails] owner probe"]
         let crashLines = ["CountlyExceptionHandler crash recorded, isFatal: [YES] owner probe"]

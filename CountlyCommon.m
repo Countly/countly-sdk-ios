@@ -367,8 +367,12 @@ static NSDictionary<NSString *, NSString *>* CountlySDKLogsConsentByOwner(void)
             @"CountlyContentBuilder": content,
             @"CountlyContentBuilderInternal": content,
             @"CountlyRageClickTracker": clicks,
+            @"CountlyAI": events,
+            @"CountlyAIInteractionTimer": events,
+            @"CountlyAIInternal": events,
 
             @"Countly recordEvent": events,
+            @"Countly recordAIEvent": events,
             @"Countly recordReservedEvent": events,
             @"Countly isReservedEvent": events,
             @"Countly processSegmentation": events,
