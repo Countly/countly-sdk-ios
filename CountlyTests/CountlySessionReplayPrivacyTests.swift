@@ -21,7 +21,7 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
         let replay = CountlySessionReplayInternal.sharedInstance()
         let uploader = try XCTUnwrap(replay.value(forKey: "uploader") as? CountlySessionReplayUploader)
         let directory = try uploaderDirectory()
-        uploader.addChunk(Data([1]), deviceID: "device", deviceIDType: 0, recordingID: "r1", stream: "s1", sequence: 0,
+        uploader.addChunk(Data([1]), deviceID: "device", deviceIDType: 2, recordingID: "r1", stream: "s1", sequence: 0,
                           isFinal: true, chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"],
                           owner: ["app_key": TestUtils.commonAppKey, "privacy": ["hides": 0]])
         XCTAssertTrue(TestUtils.waitUntil("the chunk is on disk") { chunkFiles(directory).count == 1 })
@@ -32,27 +32,21 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
     func test_chunkOfAnEarlierRun_isSentWithoutTheConsentOfThisRun_butNotAtOnce() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         let directory = try leaveAChunkOfAnEarlierRun()
-        var uploads = 0
-        let lock = NSLock()
-        let sent = { () -> Int in
-            lock.lock()
-            defer { lock.unlock() }
-            return uploads
-        }
+        let sent = SentForms()
         CountlySessionReplay.sharedInstance().enable()
         startWithStubbedServer(consents: []) { request in
             guard self.isChunkUpload(request) else { return }
-            lock.lock()
-            uploads += 1
-            lock.unlock()
+            sent.keep(request)
         }
-        TestUtils.waitUntil("a chunk upload", timeout: 2) { sent() > 0 }
-        XCTAssertEqual(sent(), 0, "the settings of this run can still drop it")
+        TestUtils.waitUntil("a chunk upload", timeout: 2) { !sent.all.isEmpty }
+        XCTAssertEqual(sent.all.count, 0, "the settings of this run can still drop it")
 
         let isSent = TestUtils.waitUntil("the chunk is sent", timeout: 15) {
-            sent() == 1 && chunkFiles(directory).isEmpty
+            sent.all.count == 1 && chunkFiles(directory).isEmpty
         }
         XCTAssertTrue(isSent, "it was recorded with the consent")
+        XCTAssertEqual(sent.all.first?["device_id"], "device")
+        XCTAssertEqual(sent.all.first?["t"], "2", "the type of the device ID is kept on disk too")
     }
 
     func test_waitingChunkThatHidesLess_isDroppedWithoutTheConsentToo() throws {

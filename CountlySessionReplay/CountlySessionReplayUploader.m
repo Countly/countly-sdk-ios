@@ -9,7 +9,7 @@
 
 #if (TARGET_OS_IOS)
 
-static NSString* const kCountlySREndpointChunk = @"/v2/session-replays/chunk";
+static NSString* const kCountlySREndpointChunk = @"/i/session-replays/chunk";
 static NSString* const kCountlySRJobFileExtension = @"srjob";
 
 static NSString* const kCountlySRJobRecordingID = @"rid";
@@ -41,7 +41,6 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     BOOL _isSending;
     BOOL _isStopped;
     NSUInteger _generation;
-    NSURLSessionTask *_sendingTask;
     NSDictionary *_sendingJob;
     // until when each recording the server put off waits, by its ID
     NSMutableDictionary<NSString *, NSDate *> *_putOffUntil;
@@ -211,14 +210,11 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     });
 }
 
-/// Deletes every waiting chunk and its file, and cancels the one being sent, whose answer is then ignored. Upload queue
-/// only.
+/// Deletes every waiting chunk and its file. The answer to the one being sent is then ignored. Upload queue only.
 - (void)forgetEveryJob
 {
     _generation++;
     _isSending = NO;
-    [_sendingTask cancel];
-    _sendingTask = nil;
     _sendingJob = nil;
     [_mergedInto removeAllObjects];
     [_putOffUntil removeAllObjects];
@@ -416,9 +412,8 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     });
 }
 
-/// Sends the first chunk that can go, unless one is being sent. While networking is off and in the offline (temporary ID)
-/// mode the chunks are tried again later. Each was recorded with the consent, so it is sent also when that is removed
-/// meanwhile. Upload queue only.
+/// Sends the first chunk that can go, unless one is being sent. While the SDK may send nothing the chunks are tried again
+/// later. Each was recorded with the consent, so it is sent also when that is removed meanwhile. Upload queue only.
 - (void)sendNext
 {
     if (_isStopped || _isSending)
@@ -435,116 +430,95 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
         return;
     }
 
-    _isSending = YES;
-
-    CountlyConnectionManager* connection = CountlyConnectionManager.sharedInstance;
-    NSString* deviceID = job[kCountlySRJobDeviceID] ?: CountlyDeviceInfo.sharedInstance.deviceID;
-    if (!connection.host.length || !connection.appKey.length || !deviceID.length || !CountlyServerConfig.sharedInstance.networkingEnabled ||
-        CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
-    {
-        [self retryAfter:kCountlySRRetryNotReady];
-        return;
-    }
-
     NSData* chunk = [self chunkOfJob:job];
     if (!chunk)
     {
         [self forgetJobAtIndex:[_jobs indexOfObjectIdenticalTo:job]];
-        _isSending = NO;
         [self sendNext];
         return;
     }
 
-    NSString* query = [NSString stringWithFormat:@"%@=%@&%@=%@&rid=%@&stream=%@&seq=%@&final=%d&ct0=%@&ct1=%@&t=%lld",
-        kCountlyQSKeyAppKey, connection.appKey.cly_URLEscaped,
-        kCountlyQSKeyDeviceID, deviceID.cly_URLEscaped,
-        [job[kCountlySRJobRecordingID] cly_URLEscaped], [job[kCountlySRJobStream] cly_URLEscaped],
-        job[kCountlySRJobSequence], [job[kCountlySRJobFinal] boolValue] ? 1 : 0,
-        job[kCountlySRJobChunkStart], job[kCountlySRJobChunkEnd],
-        (long long)(NSDate.date.timeIntervalSince1970 * 1000)];
-    query = [connection appendChecksum:query];
+    _isSending = YES;
+    if ([self sendChunk:chunk ofJob:job])
+        _sendingJob = job;
+    else
+        [self retryAfter:kCountlySRRetryNotReady];
+}
 
-    NSURL* URL = [NSURL URLWithString:[NSString stringWithFormat:@"%@%@?%@", connection.host, kCountlySREndpointChunk, query]];
-    if (!URL)
-    {
-        [self forgetJobAtIndex:[_jobs indexOfObjectIdenticalTo:job]];
-        _isSending = NO;
-        [self sendNext];
-        return;
-    }
+/// Has the SDK send a chunk under the device ID of the user who was recorded.
+/// @return NO when the SDK may send nothing now, as networking is off or the offline (temporary ID) mode is on
+- (BOOL)sendChunk:(NSData *)chunk ofJob:(NSMutableDictionary *)job
+{
+    CountlyDeviceInfo* deviceInfo = CountlyDeviceInfo.sharedInstance;
+    NSString* deviceID = job[kCountlySRJobDeviceID] ?: deviceInfo.deviceID;
+    NSUInteger deviceIDType = job[kCountlySRJobDeviceID] ? [job[kCountlySRJobDeviceIDType] unsignedIntegerValue] : deviceInfo.deviceIDTypeValue;
+    if (!deviceID.length)
+        return NO;
 
-    NSString* boundary = [@"cly" stringByAppendingString:[NSUUID.UUID.UUIDString stringByReplacingOccurrencesOfString:@"-" withString:@""]];
-    NSMutableData* body = NSMutableData.new;
-    [body appendData:[[NSString stringWithFormat:@"--%@\r\nContent-Disposition: form-data; name=\"meta\"\r\n\r\n", boundary] cly_dataUTF8]];
-    [body appendData:job[kCountlySRJobMeta]];
-    [body appendData:[[NSString stringWithFormat:@"\r\n--%@\r\nContent-Disposition: form-data; name=\"chunk\"; filename=\"chunk.gz\"\r\nContent-Type: application/gzip\r\n\r\n", boundary] cly_dataUTF8]];
-    [body appendData:chunk];
-    [body appendData:[[NSString stringWithFormat:@"\r\n--%@--\r\n", boundary] cly_dataUTF8]];
+    NSArray<NSURLQueryItem *>* fields =
+    @[
+        [NSURLQueryItem queryItemWithName:kCountlySRJobRecordingID value:job[kCountlySRJobRecordingID]],
+        [NSURLQueryItem queryItemWithName:kCountlySRJobStream value:job[kCountlySRJobStream]],
+        [NSURLQueryItem queryItemWithName:kCountlySRJobSequence value:[job[kCountlySRJobSequence] stringValue]],
+        [NSURLQueryItem queryItemWithName:kCountlySRJobFinal value:[job[kCountlySRJobFinal] boolValue] ? @"1" : @"0"],
+        [NSURLQueryItem queryItemWithName:kCountlySRJobChunkStart value:[job[kCountlySRJobChunkStart] stringValue]],
+        [NSURLQueryItem queryItemWithName:kCountlySRJobChunkEnd value:[job[kCountlySRJobChunkEnd] stringValue]],
+        [NSURLQueryItem queryItemWithName:kCountlySRJobMeta value:[job[kCountlySRJobMeta] cly_stringUTF8]],
+    ];
 
-    NSMutableURLRequest* request = [NSMutableURLRequest requestWithURL:URL];
-    request.HTTPMethod = @"POST";
-    [request setValue:[@"multipart/form-data; boundary=" stringByAppendingString:boundary] forHTTPHeaderField:@"Content-Type"];
-    request.HTTPBody = body;
-
-    NSString* recordingID = job[kCountlySRJobRecordingID];
-    NSNumber* sequence = job[kCountlySRJobSequence];
     NSUInteger generation = _generation;
-    NSURLSessionTask* task = [CountlyCommon.sharedInstance immediateDataTaskWithRequest:request completionHandler:^(NSData* data, NSURLResponse* response, NSError* error)
+    return [CountlyConnectionManager.sharedInstance sendFile:chunk field:kCountlySRJobChunk fileName:@"chunk.gz" contentType:@"application/gzip" fields:fields endpoint:kCountlySREndpointChunk deviceID:deviceID deviceIDType:deviceIDType completion:^(NSInteger status, NSData* answer)
     {
-        NSInteger status = !error && [response isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)response).statusCode : 0;
-        id reply = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-        NSTimeInterval delay = [CountlySessionReplayUploader retryDelayForStatus:status reply:reply];
-
+        id reply = answer.length ? [NSJSONSerialization JSONObjectWithData:answer options:0 error:nil] : nil;
         dispatch_async(self->_queue, ^
         {
-            if (generation != self->_generation)
-            {
-                // the queue was stopped meanwhile: a chunk the server took is not left on disk for the next start
-                NSURL* file = job[kCountlySRJobFile];
-                if (delay == 0 && file)
-                    [NSFileManager.defaultManager removeItemAtURL:file error:nil];
-
-                return;
-            }
-
-            self->_sendingTask = nil;
-            self->_sendingJob = nil;
-            if (delay > 0)
-            {
-                CLY_LOG_D(@"%s recording chunk will be sent again, sequence: [%@], statusCode: [%ld], retryInSeconds: [%.0f]", __FUNCTION__, sequence, (long)status, delay);
-                if (status == 409 || status == 429)
-                {
-                    // only this recording has to wait
-                    self->_putOffUntil[recordingID] = [NSDate dateWithTimeIntervalSinceNow:delay];
-                    self->_isSending = NO;
-                    [self sendNext];
-                    return;
-                }
-
-                [self retryAfter:delay];
-                return;
-            }
-
-            if (delay < 0)
-            {
-                NSString* reason = [reply isKindOfClass:NSDictionary.class] && [reply[@"error"] isKindOfClass:NSString.class] ? reply[@"error"] : @"";
-                CLY_LOG_W(@"%s the server refused the recording, its waiting chunks are dropped, statusCode: [%ld], reason: [%@]", __FUNCTION__, (long)status, reason);
-                [self forgetRecording:recordingID];
-            }
-            else
-            {
-                CLY_LOG_D(@"%s recording chunk sent, sequence: [%@], bytes: [%lu]", __FUNCTION__, sequence, (unsigned long)chunk.length);
-                [self forgetJobAtIndex:[self->_jobs indexOfObjectIdenticalTo:job]];
-            }
-
-            self->_isSending = NO;
-            [self sendNext];
+            [self onStatus:status reply:reply forJob:job generation:generation];
         });
     }];
-    // IMMEDIATE REQUEST to find them better in search
-    _sendingTask = task;
-    _sendingJob = job;
-    [task resume];
+}
+
+/// Acts on the answer to a chunk, and goes on with the next one. Upload queue only.
+/// @param generation the one the chunk was sent in, as the queue can be stopped meanwhile
+- (void)onStatus:(NSInteger)status reply:(id)reply forJob:(NSMutableDictionary *)job generation:(NSUInteger)generation
+{
+    NSTimeInterval delay = [CountlySessionReplayUploader retryDelayForStatus:status reply:reply];
+    if (generation != _generation)
+    {
+        // a chunk the server took is not left on disk for the next start
+        NSURL* file = job[kCountlySRJobFile];
+        if (delay == 0 && file)
+            [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+
+        return;
+    }
+
+    _sendingJob = nil;
+    if (delay > 0)
+    {
+        CLY_LOG_D(@"%s recording chunk will be sent again, sequence: [%@], statusCode: [%ld], retryInSeconds: [%.0f]", __FUNCTION__, job[kCountlySRJobSequence], (long)status, delay);
+        if (status != 409 && status != 429)
+        {
+            [self retryAfter:delay];
+            return;
+        }
+
+        // only this recording has to wait
+        _putOffUntil[job[kCountlySRJobRecordingID]] = [NSDate dateWithTimeIntervalSinceNow:delay];
+    }
+    else if (delay < 0)
+    {
+        NSString* reason = [reply isKindOfClass:NSDictionary.class] && [reply[@"error"] isKindOfClass:NSString.class] ? reply[@"error"] : @"";
+        CLY_LOG_W(@"%s the server refused the recording, its waiting chunks are dropped, statusCode: [%ld], reason: [%@]", __FUNCTION__, (long)status, reason);
+        [self forgetRecording:job[kCountlySRJobRecordingID]];
+    }
+    else
+    {
+        CLY_LOG_D(@"%s recording chunk sent, sequence: [%@]", __FUNCTION__, job[kCountlySRJobSequence]);
+        [self forgetJobAtIndex:[_jobs indexOfObjectIdenticalTo:job]];
+    }
+
+    _isSending = NO;
+    [self sendNext];
 }
 
 @end

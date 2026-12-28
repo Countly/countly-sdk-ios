@@ -10,9 +10,9 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// Sends recording chunks to the server one at a time and in order, apart from the request queue, so a chunk never
-/// holds up events. Waiting chunks are kept on disk and sent after a restart. A recording the server puts off waits on
-/// its own, while the others go on.
+/// Has the SDK send recording chunks one at a time and in order, apart from the request queue, so a chunk never holds up
+/// events. Waiting chunks are kept on disk and sent after a restart. A recording the server puts off waits on its own,
+/// while the others go on.
 @interface CountlySessionReplayUploader : NSObject
 
 /// @param directory where waiting chunks are kept, nil keeps them in memory only
@@ -35,8 +35,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// @param newDeviceIDType the type value of the second device ID
 - (void)mergeDeviceID:(NSString *)oldDeviceID into:(NSString *)newDeviceID type:(NSUInteger)newDeviceIDType;
 
-/// Stops sending and takes no more chunks. With @c removeChunks the waiting chunks are deleted, also from disk; without
-/// it they stay on disk for the uploader of the next start.
+/// Stops sending and takes no more chunks. One that is being sent still arrives. With @c removeChunks the waiting chunks are
+/// deleted, also from disk; without it they stay on disk for the uploader of the next start.
 - (void)stopRemovingChunks:(BOOL)removeChunks;
 
 /// How long to wait before the next try, in seconds, for what the server answered. 0 means the chunk is done and

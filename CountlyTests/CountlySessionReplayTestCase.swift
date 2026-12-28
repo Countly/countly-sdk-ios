@@ -221,7 +221,7 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
 
     /// Whether a request is a chunk upload.
     func isChunkUpload(_ request: URLRequest) -> Bool {
-        return request.url?.path.hasSuffix("/v2/session-replays/chunk") == true
+        return request.url?.path.hasSuffix("/i/session-replays/chunk") == true
     }
 }
 

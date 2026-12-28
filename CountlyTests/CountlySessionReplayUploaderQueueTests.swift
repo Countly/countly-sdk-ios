@@ -26,10 +26,9 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         super.tearDown()
     }
 
-    /// The value of a field in the query string of a request.
+    /// The value of a field in the form of a request, which can be read once.
     private func value(_ field: String, of request: URLRequest) -> String {
-        let components = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
-        return components?.queryItems?.first { $0.name == field }?.value ?? ""
+        SentForm(request)?[field] ?? ""
     }
 
     /// Starts the SDK with chunks answered by the given status and JSON, and every other request with a success.
