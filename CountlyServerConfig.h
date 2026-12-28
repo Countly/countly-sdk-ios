@@ -16,6 +16,8 @@ extern NSString* const kCountlySCKeySC;
 - (void)fetchServerConfig:(CountlyConfig *)config;
 - (void)retrieveServerConfigFromStorage:(CountlyConfig *)config;
 - (void)fetchServerConfigIfTimeIsUp;
+/// Sends the behavior settings request when one waited for the decision about the consent, which the user has made now.
+- (void)fetchServerConfigIfWaiting;
 - (void)disableSDKBehaviourSettings;
 
 - (BOOL)trackingEnabled;

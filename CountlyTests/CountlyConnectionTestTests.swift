@@ -574,4 +574,15 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         let singleRow = try XCTUnwrap((singleReport["results"] as? [[String: Any]])?.first)
         XCTAssertEqual(256, (singleRow["e"] as? String)?.count)
     }
+
+    /// An emoji across the 256 character limit of a reason is left out, because half of it can not be sent,
+    /// and neither could the rest of the report.
+    func test_report_leavesOutAnEmojiAcrossTheErrorCap() throws {
+        let reason = String(repeating: "y", count: 255)
+
+        let json = connectionTest.buildReport([["f": "core", "ok": false, "st": 500, "ms": 1, "e": reason + "😀"]])
+
+        let report = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        XCTAssertEqual(reason, (report?["results"] as? [[String: Any]])?.first?["e"] as? String)
+    }
 }

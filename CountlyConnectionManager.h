@@ -57,6 +57,8 @@ extern NSString* const kCountlyRequestCompressionMarker;
 - (void)beginSession;
 - (void)updateSession;
 - (void)endSession;
+/// Forgets the running session without telling the server that it ended.
+- (void)forgetSession;
 
 - (void)sendEventsWithSaveIfNeeded;
 - (void)sendEvents;
