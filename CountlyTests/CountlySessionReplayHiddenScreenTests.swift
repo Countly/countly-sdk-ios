@@ -98,7 +98,7 @@ final class CountlySessionReplayHiddenScreenTests: CountlySessionReplayTestCase 
         wait(0.4)
         XCTAssertTrue(recorded().contains("12500"))
         let study = studyAnswer(collectsInteractions: true)
-        applyBehaviorSettings(["rec_mask": "none", "rec_st": study, "rec_scr": rules], config: config)
+        applyBehaviorSettings(["rec_mask": "inputs", "rec_st": study, "rec_scr": rules], config: config)
         wait(0.4)
         XCTAssertFalse(recorded().contains("12500"))
     }

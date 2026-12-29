@@ -66,7 +66,7 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
         config.requiresConsent = true
         config.consents = [CLYConsent.sessionReplay, CLYConsent.viewTracking]
         config.enableAutomaticViewTracking = true
-        config.sdkBehaviorSettings = serverAnswer(["rec_mask": "none"])
+        config.sdkBehaviorSettings = serverAnswer(["rec_mask": "inputs"])
         CountlySessionReplay.sharedInstance().enable()
         Countly.sharedInstance().start(with: config)
         let replay = CountlySessionReplayInternal.sharedInstance()

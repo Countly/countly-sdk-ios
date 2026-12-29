@@ -68,15 +68,15 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
         XCTAssertEqual(settings[kCountlySRSettingMaskAllText] as? Bool, true)
     }
 
-    /// Only the four masking levels that show texts do. Without one, or with anything else, every text is hidden.
+    /// Only the three masking levels that show texts do. Without one, or with anything else, every text is hidden.
     func test_settings_everyTextIsHiddenUntilAMaskLevelShowsIt() {
         let hidesAll = { (settings: [String: Any]?) -> Bool? in
             CountlySessionReplayInternal.resolvedSettings(settings, now: 1)[kCountlySRSettingMaskAllText] as? Bool
         }
-        for level in ["inputs", "none", "sensitive", "partial"] {
+        for level in ["inputs", "sensitive", "partial"] {
             XCTAssertEqual(hidesAll(["rec_mask": level]), false, level)
         }
-        for level in ["strict", "a level to come", "", "None", 5, true, NSNull()] as [Any] {
+        for level in ["strict", "a level to come", "", "none", 5, true, NSNull()] as [Any] {
             XCTAssertEqual(hidesAll(["rec_mask": level]), true, "\(level)")
         }
         XCTAssertEqual(hidesAll([:]), true, "settings without a level")

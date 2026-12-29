@@ -382,7 +382,7 @@ static NSString* CountlySRToday(void)
 + (NSDictionary *)resolvedSettings:(NSDictionary *)behaviorSettings now:(long long)now
 {
     // without a masking level, or with one this version does not know, every text is hidden, as "strict" asks for
-    BOOL masksAllText = ![@[@"inputs", @"none", @"sensitive", @"partial"] containsObject:behaviorSettings[@"rec_mask"] ?: @""];
+    BOOL masksAllText = ![@[@"inputs", @"sensitive", @"partial"] containsObject:behaviorSettings[@"rec_mask"] ?: @""];
     NSMutableDictionary* settings = @{
         kCountlySRSettingEnabled: @NO,
         kCountlySRSettingSampleRate: @1,
