@@ -56,6 +56,8 @@ static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
     NSMutableSet<NSString *> *_refused;
     // how long the last wait for the server was, 0 since it answered
     NSTimeInterval _noAnswerTime;
+    // the recordings that got no answer. The others go first, as a firewall can stop one chunk each time for its bytes
+    NSMutableSet<NSString *> *_unanswered;
     NSUInteger _wakeCount;
     // the device IDs merged into another one in this run, with that one and its type as a job has them
     NSMutableDictionary<NSString *, NSDictionary *> *_mergedInto;
@@ -71,6 +73,7 @@ static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
         _putOffUntil = NSMutableDictionary.new;
         _putOffTime = NSMutableDictionary.new;
         _refused = NSMutableSet.new;
+        _unanswered = NSMutableSet.new;
         _mergedInto = NSMutableDictionary.new;
 
         dispatch_async(_queue, ^
@@ -382,7 +385,8 @@ static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
 
 #pragma mark - Sending
 
-/// The first waiting chunk of this app whose recording the server did not put off, nil when every one waits.
+/// The first waiting chunk of this app whose recording the server did not put off, nil when every one waits. A recording that
+/// got no answer lets the others go first. When none of them got one, they start again.
 - (NSMutableDictionary *)nextJob
 {
     NSDate* now = NSDate.date;
@@ -392,13 +396,21 @@ static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
             [_putOffUntil removeObjectForKey:recordingID];
     }
 
+    NSMutableDictionary* first = nil;
     for (NSMutableDictionary* job in _jobs)
     {
-        if (!_putOffUntil[job[kCountlySRJobRecordingID]] && [self isJobOfThisApp:job])
+        NSString* recordingID = job[kCountlySRJobRecordingID];
+        if (_putOffUntil[recordingID] || ![self isJobOfThisApp:job])
+            continue;
+
+        if (![_unanswered containsObject:recordingID])
             return job;
+
+        first = first ?: job;
     }
 
-    return nil;
+    [_unanswered removeAllObjects];
+    return first;
 }
 
 /// Goes on when the first recording that was put off can be sent. A chunk of another recording is sent meanwhile.
@@ -546,6 +558,7 @@ static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
         }
 
         case CLYSROutcomeNoAnswer:
+            [_unanswered addObject:recordingID];
             _noAnswerTime = _noAnswerTime > 0 ? MIN(kCountlySRRetryMax, 2 * _noAnswerTime) : kCountlySRRetryNoAnswer;
             CLY_LOG_D(@"%s the server did not answer, statusCode: [%ld], retryInSeconds: [%.0f]", __FUNCTION__, (long)status, _noAnswerTime);
             [self retryAfter:_noAnswerTime];

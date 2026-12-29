@@ -94,12 +94,50 @@ final class CountlySessionReplayUploadTests: CountlySessionReplayTestCase {
         let uploader = ImpatientUploader(directory: directory)
         defer { uploader.stopRemovingChunks(true) }
         addChunk(uploader, sequence: 0)
+
+        XCTAssertTrue(TestUtils.waitUntil("the chunk arrives") { forms.all.count == 10 })
+        XCTAssertEqual(uploader.waits, [30, 60, 120, 240, 480, 960, 1920, 3600, 3600])
+        XCTAssertTrue(TestUtils.waitUntil("nothing waits") { chunkFiles(directory).isEmpty })
+    }
+
+    /// While the server does not answer, the other recordings wait too.
+    func test_noAnswer_holdsBackEveryRecording() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let forms = startAnswering([.nothing])
+        let uploader = CountlySessionReplayUploader(directory: nil)
+        defer { uploader.stopRemovingChunks(true) }
+        addChunk(uploader, sequence: 0)
         addChunk(uploader, sequence: 0, recordingID: "r2")
 
-        XCTAssertTrue(TestUtils.waitUntil("both chunks arrive") { forms.all.count == 11 })
-        XCTAssertEqual(uploader.waits, [30, 60, 120, 240, 480, 960, 1920, 3600, 3600])
-        XCTAssertEqual(recordings(forms), Array(repeating: "r1", count: 10) + ["r2"], "the other recording waits too")
-        XCTAssertTrue(TestUtils.waitUntil("nothing waits") { chunkFiles(directory).isEmpty })
+        XCTAssertTrue(TestUtils.waitUntil("the first chunk is sent") { !forms.all.isEmpty })
+        TestUtils.waitUntil("another chunk", timeout: 1) { forms.all.count > 1 }
+        XCTAssertEqual(recordings(forms), ["r1"])
+    }
+
+    /// A firewall can answer a chunk with a page each time it comes. A recording without an answer lets the others go
+    /// first, so that these arrive, and is tried again after them. Two such recordings do not hold up the rest either.
+    func test_aRecordingWithoutAnAnswer_letsTheOthersGoFirst() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let page = Answer(status: 403, text: "<html>")
+        for (blocked, order) in [(["r1"], ["r1", "r2", "r2", "r3", "r3", "r1"]),
+                                 (["r1", "r2"], ["r1", "r2", "r3", "r3", "r1", "r2"])] {
+            let forms = startAnswering(order.map { blocked.contains($0) ? page : .taken })
+            let uploader = ImpatientUploader(directory: directory)
+            forms.hold {
+                for recordingID in ["r1", "r2", "r3"] {
+                    addChunk(uploader, sequence: 0, recordingID: recordingID)
+                    addChunk(uploader, sequence: 1, recordingID: recordingID)
+                }
+            }
+
+            // the pages end after that order, so every chunk arrives at last
+            XCTAssertTrue(TestUtils.waitUntil("nothing waits") {
+                !forms.all.isEmpty && chunkFiles(directory).isEmpty
+            })
+            XCTAssertEqual(Array(recordings(forms).prefix(order.count)), order)
+            uploader.stopRemovingChunks(true)
+            Countly.sharedInstance().halt(true)
+        }
     }
 
     /// Any answer of the server itself ends the longer waits, but not one of a proxy before it.
@@ -118,7 +156,6 @@ final class CountlySessionReplayUploadTests: CountlySessionReplayTestCase {
             addChunk(uploader, sequence: 0, recordingID: "r2")
             XCTAssertTrue(TestUtils.waitUntil("the other recording arrives") { forms.all.count == 5 })
             XCTAssertEqual(uploader.waits, [30, 60, nextWait], "\(answer.status)")
-            XCTAssertEqual(recordings(forms), ["r1", "r1", "r1", "r2", "r2"])
             uploader.stopRemovingChunks(true)
             Countly.sharedInstance().halt(true)
         }

@@ -101,4 +101,11 @@ final class SentForms {
         forms.append(form)
         return form
     }
+
+    /// Does something before the next form is kept, and so before a server that keeps it answers.
+    func hold(_ work: () -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        work()
+    }
 }
