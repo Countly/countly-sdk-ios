@@ -26,7 +26,7 @@ typedef NS_ENUM(NSInteger, CLYSROutcome)
 /// Has the SDK send recording chunks one at a time and in order, apart from the request queue, so a chunk never holds up
 /// events. Waiting chunks are kept on disk and sent after a restart. A recording the server puts off waits on its own, for
 /// longer each time, while the others go on. While the server does not answer nothing is sent, also for longer each time, and
-/// then another recording goes first.
+/// then another recording goes first. Once the server answers for that one, the first waits on its own too.
 @interface CountlySessionReplayUploader : NSObject
 
 /// @param directory where waiting chunks are kept, nil keeps them in memory only

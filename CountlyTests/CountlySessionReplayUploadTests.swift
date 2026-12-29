@@ -11,7 +11,8 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
-/// An uploader that keeps how long it was to wait each time before it goes on, and does not wait.
+/// An uploader that keeps how long it was to wait each time before it goes on, and does not wait. A recording that is
+/// put off waits 100 times shorter.
 private final class ImpatientUploader: CountlySessionReplayUploader {
     private let lock = NSLock()
     private var asked: [TimeInterval] = []
@@ -27,6 +28,10 @@ private final class ImpatientUploader: CountlySessionReplayUploader {
         asked.append(delay)
         lock.unlock()
         super.retry(after: 0.01)
+    }
+
+    override class func putOffTime(forReply reply: Any?, lastTime: TimeInterval) -> TimeInterval {
+        super.putOffTime(forReply: reply, lastTime: lastTime * 100) / 100
     }
 }
 
@@ -62,12 +67,17 @@ final class CountlySessionReplayUploadTests: CountlySessionReplayTestCase {
     /// Starts the SDK with a server that answers the chunks as given, one after the other, and then takes every one.
     /// Returns the chunks it gets.
     private func startAnswering(_ answers: [Answer], salt: String? = nil) -> SentForms {
+        startServer(salt: salt) { _, count in count <= answers.count ? answers[count - 1] : .taken }
+    }
+
+    /// Starts the SDK with a server that asks what to answer to a chunk, with how many it got so far. Returns the
+    /// chunks it gets.
+    private func startServer(salt: String? = nil, answering: @escaping (SentForm, Int) -> Answer) -> SentForms {
         startWithStubbedServer(consents: [CLYConsent.sessionReplay], salt: salt) { _ in }
         let forms = SentForms()
         MockURLProtocol.requestHandler = { request in
-            let isChunk = self.isChunkUpload(request) && forms.keep(request) != nil
-            let count = forms.all.count
-            let answer = isChunk && count <= answers.count ? answers[count - 1] : Answer.taken
+            let form = self.isChunkUpload(request) ? forms.keep(request) : nil
+            let answer = form.map { answering($0, forms.all.count) } ?? Answer.taken
             if answer.status == 0 { return (nil, nil, URLError(.notConnectedToInternet)) }
             let url = request.url ?? URL(fileURLWithPath: "/")
             let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: nil)
@@ -79,6 +89,12 @@ final class CountlySessionReplayUploadTests: CountlySessionReplayTestCase {
     /// The recordings of the chunks a server got, in the order they came in.
     private func recordings(_ forms: SentForms) -> [String] {
         forms.all.compactMap { $0["rid"] }
+    }
+
+    /// How long after the one before it each chunk was sent, in seconds.
+    private func gaps(_ forms: [SentForm]) -> [Double] {
+        let times = forms.compactMap { $0["timestamp"].flatMap { Double($0) } }
+        return zip(times.dropFirst(), times).map { ($0 - $1) / 1000 }
     }
 
     /// While the server does not answer nothing is sent for a while, twice as long each time up to an hour, and the
@@ -93,10 +109,14 @@ final class CountlySessionReplayUploadTests: CountlySessionReplayTestCase {
         ])
         let uploader = ImpatientUploader(directory: directory)
         defer { uploader.stopRemovingChunks(true) }
-        addChunk(uploader, sequence: 0)
+        forms.hold {
+            addChunk(uploader, sequence: 0)
+            addChunk(uploader, sequence: 0, recordingID: "r2")
+        }
 
-        XCTAssertTrue(TestUtils.waitUntil("the chunk arrives") { forms.all.count == 10 })
+        XCTAssertTrue(TestUtils.waitUntil("both chunks arrive") { forms.all.count == 11 })
         XCTAssertEqual(uploader.waits, [30, 60, 120, 240, 480, 960, 1920, 3600, 3600])
+        XCTAssertEqual(recordings(forms), (0..<11).map { $0 % 2 == 0 ? "r1" : "r2" }, "each has its turn")
         XCTAssertTrue(TestUtils.waitUntil("nothing waits") { chunkFiles(directory).isEmpty })
     }
 
@@ -115,12 +135,12 @@ final class CountlySessionReplayUploadTests: CountlySessionReplayTestCase {
     }
 
     /// A firewall can answer a chunk with a page each time it comes. A recording without an answer lets the others go
-    /// first, so that these arrive, and is tried again after them. Two such recordings do not hold up the rest either.
+    /// first, so that these arrive, and is sent again after them. Two such recordings do not hold up the rest either.
     func test_aRecordingWithoutAnAnswer_letsTheOthersGoFirst() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         let page = Answer(status: 403, text: "<html>")
-        for (blocked, order) in [(["r1"], ["r1", "r2", "r2", "r3", "r3", "r1"]),
-                                 (["r1", "r2"], ["r1", "r2", "r3", "r3", "r1", "r2"])] {
+        for (blocked, order) in [(["r1"], ["r1", "r2", "r2", "r3", "r3"]),
+                                 (["r1", "r2"], ["r1", "r2", "r3", "r3"])] {
             let forms = startAnswering(order.map { blocked.contains($0) ? page : .taken })
             let uploader = ImpatientUploader(directory: directory)
             forms.hold {
@@ -138,6 +158,30 @@ final class CountlySessionReplayUploadTests: CountlySessionReplayTestCase {
             uploader.stopRemovingChunks(true)
             Countly.sharedInstance().halt(true)
         }
+    }
+
+    /// Once the server answers for another recording, one without an answer waits on its own as if it was put off. It
+    /// is not sent again with each chunk that arrives, and waits twice as long the next time.
+    func test_aBlockedRecording_waitsLongerWhileAnotherOneArrives() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let uploader = ImpatientUploader(directory: nil)
+        defer { uploader.stopRemovingChunks(true) }
+        let forms = startServer { form, count in
+            guard form["rid"] == "r1" else { return .taken }
+            // meanwhile the other recording goes on, with two more chunks
+            self.addChunk(uploader, sequence: count, recordingID: "r2")
+            self.addChunk(uploader, sequence: count + 1, recordingID: "r2")
+            return Answer(status: 403, text: "<html>")
+        }
+        addChunk(uploader, sequence: 0)
+
+        let tries = { forms.all.filter { $0["rid"] == "r1" } }
+        XCTAssertTrue(TestUtils.waitUntil("the third try") { tries().count == 3 })
+        XCTAssertEqual(Array(recordings(forms).prefix(7)), ["r1", "r2", "r2", "r1", "r2", "r2", "r1"])
+        let waits = gaps(tries())
+        guard waits.count == 2 else { return XCTFail("\(waits)") }
+        XCTAssertGreaterThanOrEqual(waits[0], 0.6, "a minute")
+        XCTAssertGreaterThanOrEqual(waits[1], 1.2, "twice as long")
     }
 
     /// Any answer of the server itself ends the longer waits, but not one of a proxy before it.
@@ -174,8 +218,7 @@ final class CountlySessionReplayUploadTests: CountlySessionReplayTestCase {
 
         XCTAssertTrue(TestUtils.waitUntil("both chunks arrive", timeout: 15) { forms.all.count == 5 })
         XCTAssertEqual(forms.all.map { $0["seq"] }, ["0", "0", "0", "1", "1"])
-        let times = forms.all.compactMap { $0["timestamp"].flatMap { Double($0) } }.map { $0 / 1000 }
-        let waits = zip(times.dropFirst(), times).map { $0 - $1 }
+        let waits = gaps(forms.all)
         guard waits.count == 4 else { return XCTFail("\(waits)") }
         XCTAssertGreaterThanOrEqual(waits[0], 0.9)
         XCTAssertGreaterThanOrEqual(waits[1], 1.9, "twice as long")

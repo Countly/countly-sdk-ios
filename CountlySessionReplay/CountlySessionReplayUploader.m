@@ -48,7 +48,7 @@ static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
     BOOL _isStopped;
     NSUInteger _generation;
     NSDictionary *_sendingJob;
-    // until when each recording the server put off waits, by its ID
+    // until when each recording that is put off waits, by its ID
     NSMutableDictionary<NSString *, NSDate *> *_putOffUntil;
     // how long each of them waited the last time, until a chunk of it arrives
     NSMutableDictionary<NSString *, NSNumber *> *_putOffTime;
@@ -56,7 +56,7 @@ static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
     NSMutableSet<NSString *> *_refused;
     // how long the last wait for the server was, 0 since it answered
     NSTimeInterval _noAnswerTime;
-    // the recordings that got no answer. The others go first, as a firewall can stop one chunk each time for its bytes
+    // the recordings that got no answer since the server answered last. The others go first, as a firewall can stop just one chunk
     NSMutableSet<NSString *> *_unanswered;
     NSUInteger _wakeCount;
     // the device IDs merged into another one in this run, with that one and its type as a job has them
@@ -385,8 +385,8 @@ static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
 
 #pragma mark - Sending
 
-/// The first waiting chunk of this app whose recording the server did not put off, nil when every one waits. A recording that
-/// got no answer lets the others go first. When none of them got one, they start again.
+/// The first waiting chunk of this app whose recording is not put off, nil when every one waits. A recording that got no
+/// answer lets the others go first. When none of them got one, they start again.
 - (NSMutableDictionary *)nextJob
 {
     NSDate* now = NSDate.date;
@@ -528,7 +528,14 @@ static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
 
     _sendingJob = nil;
     if (CountlySRIsOfTheServer(status, reply))
+    {
         _noAnswerTime = 0;
+        // the server is there, so something holds back only the recordings that got no answer
+        for (NSString* unanswered in _unanswered)
+            [self putOff:unanswered reply:nil];
+
+        [_unanswered removeAllObjects];
+    }
 
     NSString* recordingID = job[kCountlySRJobRecordingID];
     switch (outcome)
@@ -541,10 +548,8 @@ static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
 
         case CLYSROutcomePutOff:
         {
-            NSTimeInterval delay = [CountlySessionReplayUploader putOffTimeForReply:reply lastTime:_putOffTime[recordingID].doubleValue];
+            NSTimeInterval delay = [self putOff:recordingID reply:reply];
             CLY_LOG_D(@"%s the server puts the recording off, sequence: [%@], statusCode: [%ld], retryInSeconds: [%.0f]", __FUNCTION__, job[kCountlySRJobSequence], (long)status, delay);
-            _putOffTime[recordingID] = @(delay);
-            _putOffUntil[recordingID] = [NSDate dateWithTimeIntervalSinceNow:delay];
             break;
         }
 
@@ -567,6 +572,17 @@ static BOOL CountlySRIsOfTheServer(NSInteger status, id reply)
 
     _isSending = NO;
     [self sendNext];
+}
+
+/// Lets a recording wait on its own while the others go on, for longer each time until a chunk of it arrives. Upload queue only.
+/// @param reply the JSON of the answer, nil when it has none
+/// @return how long it waits, in seconds
+- (NSTimeInterval)putOff:(NSString *)recordingID reply:(id)reply
+{
+    NSTimeInterval delay = [self.class putOffTimeForReply:reply lastTime:_putOffTime[recordingID].doubleValue];
+    _putOffTime[recordingID] = @(delay);
+    _putOffUntil[recordingID] = [NSDate dateWithTimeIntervalSinceNow:delay];
+    return delay;
 }
 
 @end

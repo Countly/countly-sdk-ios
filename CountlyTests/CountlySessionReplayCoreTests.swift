@@ -369,4 +369,32 @@ final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
             Countly.sharedInstance().halt(true)
         }
     }
+
+    /**
+     * <pre>
+     * An answer without settings, such as the one of a proxy, changes nothing: a recording goes on.
+     *
+     * 1- Start with recording settings and a server that answers without any, and verify they apply and stay stored
+     * </pre>
+     */
+    func test_anAnswerWithoutSettings_keepsTheRecordingSettings() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let asked = XCTestExpectation(description: "the settings are asked for")
+        MockURLProtocol.requestHandler = { request in
+            if request.url?.absoluteString.contains("method=sc") == true { asked.fulfill() }
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)
+            return (Data(#"{"result":"Success"}"#.utf8), response, nil)
+        }
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        startWithHooks {
+            $0.sdkBehaviorSettings = #"{"v": 1, "t": 1, "c": {"rec": true}}"#
+            $0.urlSessionConfiguration.protocolClasses = [MockURLProtocol.self]
+        }
+
+        wait(for: [asked], timeout: TestUtils.asyncTimeout)
+        let settings = { CountlyServerConfig.sharedInstance().sessionReplaySettings() as? [String: Bool] }
+        TestUtils.waitUntil("a change of the settings", timeout: 1) { settings() != ["rec": true] }
+        XCTAssertEqual(settings(), ["rec": true])
+        XCTAssertEqual(storedSettings()["rec"] as? Bool, true)
+    }
 }
