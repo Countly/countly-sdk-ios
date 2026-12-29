@@ -11,7 +11,7 @@
 * Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
 * Added a new configuration option "enableRageClickTracking" on iOS to record 4 quick taps on one spot of the screen as a rage click. It needs the "CLYConsentClicks" consent when consent is required. Update the Countly server first.
-* Added Session Replay (Experimental!), a library of its own ("CountlySessionReplay" in the Swift package, "Countly/SessionReplay" in CocoaPods) that records the screens of the app as boxes, colors and text, never as pictures, together with the touches.
+* Added Session Replay, a library of its own ("CountlySessionReplay" in the Swift package, "Countly/SessionReplay" in CocoaPods) that records the screens of the app as boxes, colors and text, never as pictures, together with the touches.
   * Recording is off until the SDK behavior settings of the server turn it on.
   * Recording needs the "CLYConsentSessionReplay" consent when consent is required.
   * The taps in a recording are sent as events, with the words the recording shows on what was tapped.
@@ -28,8 +28,8 @@
   * Recordings are sent with the checksum of the parameter tampering protection when "secretSalt" is set.
   * React Native screens built with its new architecture are recorded with their texts and borders.
   * The texts SwiftUI draws are recorded as boxes, or as what the app gives for them with "countlyText(_:)".
-* Added the "CountlySessionReplaySwiftUI" library with the view modifiers "countlyMask()", "countlyBlock()" and "countlyText(_:)" for Session Replay. (Experimental!)
-* Added "CountlySessionReplayMarkerView", an invisible view that masks or blocks the part of the screen it covers in recordings. (Experimental!)
+* Added the "CountlySessionReplaySwiftUI" library with the view modifiers "countlyMask()", "countlyBlock()" and "countlyText(_:)" for Session Replay.
+* Added "CountlySessionReplayMarkerView", an invisible view that masks or blocks the part of the screen it covers in recordings.
 * Added the "CLYConsentSessionReplay" consent for the Session Replay library.
 * Added the "rsid" parameter to the requests created while Session Replay records the screen.
 

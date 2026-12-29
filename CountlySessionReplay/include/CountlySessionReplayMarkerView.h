@@ -25,7 +25,6 @@ typedef NS_ENUM(NSInteger, CountlySessionReplayMarkerMode)
 
 #if (TARGET_OS_IOS)
 /**
- * This is an experimental feature and it can have breaking changes.
  * An invisible view that masks or blocks, in recordings, the part of the screen it covers, or records there a text the
  * app gives. The SwiftUI modifiers @c countlyMask(), @c countlyBlock() and @c countlyText(_:) lay one over their
  * content. A UIKit app can lay one over content that is not a single view; for a single view, @c maskView: and

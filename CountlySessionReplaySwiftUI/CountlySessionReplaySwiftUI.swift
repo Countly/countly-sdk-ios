@@ -12,21 +12,18 @@ import CountlySessionReplay
 #endif
 
 public extension View {
-    /// This is an experimental feature and it can have breaking changes.
     /// Masks this view in Session Replay recordings: the texts where it is become placeholders.
     /// - Parameter isEnabled: Whether the view is masked, so that it can follow the app's state. Masked by default.
     func countlyMask(_ isEnabled: Bool = true) -> some View {
         overlay(CountlySessionReplayMarker(mode: .mask, isEnabled: isEnabled))
     }
 
-    /// This is an experimental feature and it can have breaking changes.
     /// Blocks this view in Session Replay recordings: it becomes an empty box, and nothing in it is recorded.
     /// - Parameter isEnabled: Whether the view is blocked, so that it can follow the app's state. Blocked by default.
     func countlyBlock(_ isEnabled: Bool = true) -> some View {
         overlay(CountlySessionReplayMarker(mode: .block, isEnabled: isEnabled))
     }
 
-    /// This is an experimental feature and it can have breaking changes.
     /// Records this text in Session Replay recordings where the view is, in place of the placeholders SwiftUI texts
     /// become, since recordings can not read what a SwiftUI text says. Pass only text that may leave the device: text
     /// masking still applies to it.
