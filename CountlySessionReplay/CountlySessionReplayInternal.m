@@ -656,6 +656,23 @@ static NSString* CountlySRToday(void)
     return [settings[kCountlySRSettingMaskTextPart] boolValue];
 }
 
+/// What settings hide, by the keys of the server. It is sent with a recording, whose lists then name no screen and no
+/// element by a text the recording hides.
++ (NSDictionary *)toldSettings:(NSDictionary *)settings
+{
+    NSArray<NSString *>* levelsOfScreens = @[@"", @"sensitive", @"partial", @"text", @"all"];
+    NSMutableArray<NSDictionary *>* screens = NSMutableArray.new;
+    for (NSDictionary* rule in settings[kCountlySRSettingHiddenScreens])
+        [screens addObject:@{@"v": rule[@"v"], @"m": levelsOfScreens[[rule[@"m"] unsignedIntegerValue]]}];
+
+    NSArray<NSString *>* levels = @[@"inputs", @"sensitive", @"partial", @"strict"];
+    NSMutableDictionary* values = @{@"rec_mask": levels[(NSUInteger)[self hidesEverywhereOf:settings]], @"rec_scr": screens}.mutableCopy;
+    if ([self showsParts:settings])
+        values[@"rec_part"] = [settings[kCountlySRSettingShowsEnd] boolValue] ? @"end" : @"start";
+
+    return @{@"values": values};
+}
+
 /// What is hidden of the texts of the screen shown now.
 - (CLYSRHides)hidesOfTexts
 {
@@ -1053,8 +1070,13 @@ static NSString* CountlySRToday(void)
 
     [_waiting removeAllObjects];
     [_buffer removeAllObjects];
+    NSDictionary* told = [CountlySessionReplayInternal toldSettings:_settings];
+    _studyRecording[@"settings"] = told;
     for (NSMutableDictionary* recording in _triggeredRecordings)
+    {
         [(NSMutableArray *)recording[@"chunks"] removeAllObjects];
+        recording[@"settings"] = told;
+    }
 
     [self beginChunk];
 }
@@ -1394,6 +1416,7 @@ static NSString* CountlySRToday(void)
         @"kind": kCountlySRKindStudy,
         @"study": study[@"id"],
         @"studyAnswer": study,
+        @"settings": [CountlySessionReplayInternal toldSettings:_settings],
         @"t0": _currentChunk[@"t0"] ?: @(CountlySRNow()),
         @"seq": @0,
     }.mutableCopy;
@@ -1477,6 +1500,7 @@ static NSString* CountlySRToday(void)
         @"rid": recordingID ?: [CountlySessionReplayInternal randomIDWithPrefix:@"r"],
         @"kind": kCountlySRKindTriggered,
         @"trigger": trigger,
+        @"settings": [CountlySessionReplayInternal toldSettings:_settings],
         @"t0": _buffer.firstObject[@"t0"] ?: @(now),
         @"chunks": _buffer.mutableCopy,
     }.mutableCopy;
@@ -1561,6 +1585,7 @@ static NSString* CountlySRToday(void)
         @"sdk": @{@"name": CountlyCommon.sharedInstance.SDKName ?: kCountlySDKName, @"version": CountlyCommon.sharedInstance.SDKVersion ?: kCountlySDKVersion},
         @"platform": kCountlySRPlatform,
         @"screen": [self screen],
+        @"settings": recording[@"settings"],
         @"t0": recording[@"t0"],
     }.mutableCopy;
 

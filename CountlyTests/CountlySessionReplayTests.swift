@@ -83,6 +83,22 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
         XCTAssertEqual(hidesAll(nil), true, "no settings")
     }
 
+    /// What is hidden is told in the words of the server, also for a level this version does not know.
+    func test_settings_tellWhatTheyHide_inTheWordsOfTheServer() {
+        let told = { (settings: [String: Any]) -> NSDictionary? in
+            let resolved = CountlySessionReplayInternal.resolvedSettings(settings, now: 1)
+            return CountlySessionReplayInternal.toldSettings(resolved)["values"] as? NSDictionary
+        }
+        for level in ["inputs", "sensitive", "strict", "a level to come"] {
+            let hidden: [String: Any] = ["rec_mask": level.contains(" ") ? "strict" : level, "rec_scr": [Any]()]
+            XCTAssertEqual(told(["rec_mask": level]), hidden as NSDictionary)
+        }
+        let rules = [["v": "Account*", "m": "text"], ["v": "Card", "m": "all"], ["v": "Pin", "m": "a level to come"]]
+        let toldRules = [["v": "Account*", "m": "text"], ["v": "Card", "m": "all"], ["v": "Pin", "m": "all"]]
+        let hidden: [String: Any] = ["rec_mask": "partial", "rec_part": "end", "rec_scr": toldRules]
+        XCTAssertEqual(told(["rec_mask": "partial", "rec_part": "end", "rec_scr": rules]), hidden as NSDictionary)
+    }
+
     func test_settings_studyIsUsedOnlyUntilItEnds() {
         let study: [String: Any] = ["id": "study1", "until": 5000, "md": 600, "idle": 300, "ia": true, "av": false]
 

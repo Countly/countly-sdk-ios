@@ -21,6 +21,9 @@
 + (CLYSRHides)rules:(NSArray<NSDictionary *> *)rules hideOnScreenNamed:(NSArray<NSString *> *)names;
 + (BOOL)rules:(NSArray<NSDictionary *> *)rules hideAsMuchAs:(NSArray<NSDictionary *> *)others;
 
+// What settings hide, as a recording tells it to the server.
++ (NSDictionary *)toldSettings:(NSDictionary *)settings;
+
 @end
 
 @interface CountlySessionReplayUploader (Tests)

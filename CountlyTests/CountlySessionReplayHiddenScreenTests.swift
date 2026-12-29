@@ -103,6 +103,26 @@ final class CountlySessionReplayHiddenScreenTests: CountlySessionReplayTestCase 
         XCTAssertFalse(recorded().contains("12500"))
     }
 
+    /// The masking levels the open recordings tell the server: the triggered one, then the one of the study.
+    private func toldLevels() -> [String?] {
+        let triggered = (replay.value(forKey: "triggeredRecordings") as? [NSDictionary])?.first
+        let study = replay.value(forKey: "studyRecording") as? NSDictionary
+        return [triggered, study].map { $0?.value(forKeyPath: "settings.values.rec_mask") as? String }
+    }
+
+    func test_aRecording_tellsWhatWasHiddenAtItsStart_andMoreOnceMoreIsHidden() throws {
+        let config = try start("Order 12500", on: "Home", rules: nil)
+        XCTAssertNotNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "reason"))
+        XCTAssertEqual(toldLevels(), ["inputs", "inputs"])
+
+        for level in ["sensitive", "inputs"] {
+            let study = studyAnswer(collectsInteractions: true)
+            applyBehaviorSettings(["rec": true, "rec_mask": level, "rec_st": study], config: config)
+            wait(0.4)
+            XCTAssertEqual(toldLevels(), ["sensitive", "sensitive"], "the settings ask for \(level)")
+        }
+    }
+
     func test_rulesNameScreens_asTheServerAndThePlayerReadThem() throws {
         let url = try XCTUnwrap(Bundle(for: type(of: self)).url(forResource: "screen-names", withExtension: "json"))
         let file = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
