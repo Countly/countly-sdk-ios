@@ -131,6 +131,7 @@
 		C0A7E5102F0A0000000000A4 /* CountlyTempConsentModeUserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000A3 /* CountlyTempConsentModeUserTests.swift */; };
 		C0A7E5102F0A0000000000A8 /* MockCountlyServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000A7 /* MockCountlyServer.swift */; };
 		7D947C6369C5EDCF5851314A /* SentForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 055DA782DBED0C09A05B4EA7 /* SentForm.swift */; };
+		8A1AFDD74E88888414058C1D /* LocalServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1D147A7FC9316FD12F0034F /* LocalServer.swift */; };
 		C0A7E5102F0A0000000000AA /* CountlyTempConsentModeDecisionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000A9 /* CountlyTempConsentModeDecisionTests.swift */; };
 		C0A7E5102F0A0000000000AC /* CountlyTempConsentModeQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000AB /* CountlyTempConsentModeQueueTests.swift */; };
 		C0A7E5102F0A0000000000AE /* CountlyTempConsentModeCrashTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E5102F0A0000000000AD /* CountlyTempConsentModeCrashTests.swift */; };
@@ -360,6 +361,7 @@
 		C0A7E5102F0A0000000000A3 /* CountlyTempConsentModeUserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeUserTests.swift; sourceTree = "<group>"; };
 		C0A7E5102F0A0000000000A7 /* MockCountlyServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockCountlyServer.swift; sourceTree = "<group>"; };
 		055DA782DBED0C09A05B4EA7 /* SentForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SentForm.swift; sourceTree = "<group>"; };
+		D1D147A7FC9316FD12F0034F /* LocalServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalServer.swift; sourceTree = "<group>"; };
 		C0A7E5102F0A0000000000A9 /* CountlyTempConsentModeDecisionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeDecisionTests.swift; sourceTree = "<group>"; };
 		C0A7E5102F0A0000000000AB /* CountlyTempConsentModeQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeQueueTests.swift; sourceTree = "<group>"; };
 		C0A7E5102F0A0000000000AD /* CountlyTempConsentModeCrashTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountlyTempConsentModeCrashTests.swift; sourceTree = "<group>"; };
@@ -494,6 +496,7 @@
 				C0A7E5102F0A0000000000A3 /* CountlyTempConsentModeUserTests.swift */,
 				C0A7E5102F0A0000000000A7 /* MockCountlyServer.swift */,
 				055DA782DBED0C09A05B4EA7 /* SentForm.swift */,
+				D1D147A7FC9316FD12F0034F /* LocalServer.swift */,
 				C0A7E5102F0A0000000000A9 /* CountlyTempConsentModeDecisionTests.swift */,
 				C0A7E5102F0A0000000000AB /* CountlyTempConsentModeQueueTests.swift */,
 				C0A7E5102F0A0000000000AD /* CountlyTempConsentModeCrashTests.swift */,
@@ -948,6 +951,7 @@
 				C0A7E5102F0A0000000000A4 /* CountlyTempConsentModeUserTests.swift in Sources */,
 				C0A7E5102F0A0000000000A8 /* MockCountlyServer.swift in Sources */,
 				7D947C6369C5EDCF5851314A /* SentForm.swift in Sources */,
+				8A1AFDD74E88888414058C1D /* LocalServer.swift in Sources */,
 				C0A7E5102F0A0000000000AA /* CountlyTempConsentModeDecisionTests.swift in Sources */,
 				C0A7E5102F0A0000000000AC /* CountlyTempConsentModeQueueTests.swift in Sources */,
 				C0A7E5102F0A0000000000AE /* CountlyTempConsentModeCrashTests.swift in Sources */,

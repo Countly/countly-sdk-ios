@@ -170,20 +170,18 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
         XCTAssertNotEqual(identifier, CountlySessionReplayInternal.randomID(withPrefix: "r"))
     }
 
-    /// Only a JSON object with a "result" is an answer of the server. A chunk that is too large is so for a proxy too.
+    /// Only a status that says it went well with a JSON object with a "result" ends the wait of a chunk, and only 409
+    /// and 429 put off its recording.
     func test_outcome_forEveryAnswer() {
         let ofTheServer: [String: Any] = ["result": "text"]
         assertOutcome(.delivered, [200, 201], ofTheServer)
-        assertOutcome(.refused, [400, 401, 403, 404], ofTheServer)
+        for reply in [["error": "text"], ["ok": true], ["text"], nil] as [Any?] {
+            assertOutcome(.noAnswer, [0, 200, 204], reply)
+        }
         for reply in [ofTheServer, ["error": "text"], ["text"], nil] as [Any?] {
             assertOutcome(.putOff, [409, 429], reply)
-            assertOutcome(.refused, [413], reply)
-            assertOutcome(.noAnswer, [500, 502, 503, 504], reply)
+            assertOutcome(.noAnswer, [302, 400, 401, 403, 404, 413, 500, 502, 503, 504], reply)
         }
-        for reply in [["error": "text"], ["ok": true], ["text"], nil] as [Any?] {
-            assertOutcome(.noAnswer, [0, 200, 204, 302, 400, 401, 403, 404], reply)
-        }
-        assertOutcome(.noAnswer, [302], ofTheServer)
     }
 
     /// A recording waits as long as the server asks for, a minute when it does not say, at least twice as long as the

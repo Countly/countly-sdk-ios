@@ -13,20 +13,19 @@ NS_ASSUME_NONNULL_BEGIN
 /// What an answer means for the chunk that was sent.
 typedef NS_ENUM(NSInteger, CLYSROutcome)
 {
-    /// The server has the chunk.
+    /// The server is done with the chunk: it has it, or does not need it.
     CLYSROutcomeDelivered = 0,
     /// The recording of the chunk waits, the others go on.
     CLYSROutcomePutOff,
-    /// The recording is dropped, with every chunk of it.
-    CLYSROutcomeRefused,
-    /// The server did not answer: nothing is sent for a while.
+    /// Any other answer, or none: the chunk stays, and nothing is sent for a while.
     CLYSROutcomeNoAnswer,
 };
 
 /// Has the SDK send recording chunks one at a time and in order, apart from the request queue, so a chunk never holds up
-/// events. Waiting chunks are kept on disk and sent after a restart. A recording the server puts off waits on its own, for
-/// longer each time, while the others go on. While the server does not answer nothing is sent, also for longer each time, and
-/// then another recording goes first. Once the server answers for that one, the first waits on its own too.
+/// events. A chunk is kept on disk until the server is done with it, also after a restart. A recording the server puts off
+/// waits on its own, for longer each time, while the others go on. After any other answer, or none, nothing is sent for a
+/// while, also for longer each time, and then another recording goes first. Once the server takes or puts off that one, the
+/// first waits on its own too.
 @interface CountlySessionReplayUploader : NSObject
 
 /// @param directory where waiting chunks are kept, nil keeps them in memory only
@@ -53,7 +52,8 @@ typedef NS_ENUM(NSInteger, CLYSROutcome)
 /// deleted, also from disk; without it they stay on disk for the uploader of the next start.
 - (void)stopRemovingChunks:(BOOL)removeChunks;
 
-/// What an answer means for the chunk that was sent.
+/// What an answer means for the chunk that was sent. Only a JSON object with "result" and a status that says it went well is
+/// the server's word that it is done with the chunk. A page of a proxy, a login page or an error is not.
 /// @param status the HTTP status, 0 when no answer came
 /// @param reply the JSON of the answer, nil when it has none
 + (CLYSROutcome)outcomeOfStatus:(NSInteger)status reply:(nullable id)reply;
