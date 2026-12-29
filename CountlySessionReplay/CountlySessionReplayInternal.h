@@ -62,7 +62,8 @@ extern const NSUInteger kCountlySRMaxHiddenScreens;
 - (nullable NSString *)sendRecordingWithReason:(nullable NSString *)reason;
 
 /// The settings in use: what the behavior settings carry, over the options of the app, which have the same keys, over the
-/// defaults. Recording is off until one of them turns it on, and every text is hidden until one of them shows it.
+/// defaults. Recording is off until one of them turns it on, and what is sensitive is hidden until one of them hides more or
+/// less.
 + (NSDictionary *)resolvedSettings:(nullable NSDictionary *)behaviorSettings options:(nullable NSDictionary *)options now:(long long)now;
 /// A stable share between 0 and 1 for a device, the same one the other SDKs and the server compute for it.
 + (double)sampleUnitForDeviceID:(NSString *)deviceID;

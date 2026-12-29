@@ -52,7 +52,7 @@ config.consents = [CLYConsent.sessionReplay /* and the others the app asks for *
 
 let replayConfig = CountlySessionReplayConfig()
 replayConfig.enableRecording()
-replayConfig.setMaskingLevel(.sensitive)
+replayConfig.setMaskingLevel(.strict)
 CountlySessionReplay.sharedInstance().enable(with: replayConfig)
 
 Countly.sharedInstance().start(with: config)
@@ -64,7 +64,7 @@ also when it turns recording off. A value that is not valid is ignored with a wa
 | Option | What it sets | Default |
 |---|---|---|
 | `enableRecording()` | Keeps the last seconds of the screen and sends them when a trigger fires. A Behaviour study records without it. | off |
-| `setMaskingLevel(_:)` | What is hidden of the texts | `.strict` |
+| `setMaskingLevel(_:)` | What is hidden of the texts | `.sensitive` |
 | `setShownPart(_:)` | The part of a text that shows at the level `.partial`: `.start` or `.end` | `.start` |
 | `maskScreen(_:level:)`, `blockScreen(_:)` | The screens to hide more of, at most 50 | none |
 | `setSampleRate(_:)` | The share of the devices that keep the last seconds, from 0 to 1 | 1 |
@@ -78,9 +78,9 @@ also when it turns recording off. A value that is not valid is ignored with a wa
 The masking levels, from the one that hides the least:
 
 - `.inputs` hides what a user types.
-- `.sensitive` also hides an email, a card number, an IBAN or a phone number, which is recorded only as what it is, such as
-  `[email]`. Names, addresses, balances and other personal data are not found, so hide the views or name the screens that
-  show them.
+- `.sensitive`, the default, also hides an email, a card number, an IBAN or a phone number, which is recorded only as what it
+  is, such as `[email]`. Names, addresses, balances and other personal data are not found, so hide the views or name the
+  screens that show them.
 - `.partial` shows only the start or the end of each text: at most a third of it and ten characters, no digits, and nothing
   of a text under six characters. The first letters of a name on its own show, so it hides less than masking every text.
 - `.strict` hides every text: it becomes one `*` per character, and only its place, its look and its length are recorded. A

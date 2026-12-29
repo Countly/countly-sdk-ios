@@ -385,11 +385,19 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         XCTAssertEqual(["Pay now"], words())
     }
 
-    /// Settings that name no masking level hide every text, so a tap has only the words the app shows: those of a view
-    /// it marks, and of a SwiftUI text it gives as always shown.
-    func test_withoutAMaskingLevel_aTapHasOnlyTheWordsTheAppShows() throws {
+    /// Settings that name no masking level show the words of a tap, but for what is sensitive in them.
+    func test_withoutAMaskingLevel_aTapHasItsWords() throws {
         let config = try record(["rec_st": study])
         applyBehaviorSettings(["rec_st": study], config: config)
+        tap(showButton("Pay now"))
+        tap(showButton("Write to jane@example.com"))
+        XCTAssertEqual(["Pay now", "Write to [email]"], words())
+    }
+
+    /// Where every text is hidden a tap has only the words the app shows: those of a view it marks, and of a SwiftUI
+    /// text it gives as always shown.
+    func test_whereEveryTextIsHidden_aTapHasOnlyTheWordsTheAppShows() throws {
+        try record(["rec_st": study, "rec_mask": "strict"])
         let button = showButton("Sign out")
         tap(button)
         CountlySessionReplay.sharedInstance().showView(button)

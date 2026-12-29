@@ -17,15 +17,14 @@
   * Recording needs the "CLYConsentSessionReplay" consent when consent is required.
   * The taps in a recording are sent as events, with the words the recording shows on what was tapped.
   * Rage clicks are recorded while the screen is, also without "enableRageClickTracking", and need the "CLYConsentClicks" consent.
-  * Every text is hidden in recordings until "setMaskingLevel:" or the SDK behavior settings of the server show it.
+  * Texts are recorded, but an email, a card number, an IBAN or a phone number only as what it is, such as "[email]".
+  * "setMaskingLevel:" hides every text, records only the start or the end of each, or hides only what a user types.
   * "maskView:" and "blockView:" hide the text of a view, or a whole view, in recordings.
   * "showView:" records the texts of a view where every text is masked.
   * Typed text is recorded as one placeholder per character, and a password or a one-time code always as the same number of them.
   * Touches on the keyboard, and those that start on a masked or blocked view, are not recorded.
   * What is masked keeps the look it was first recorded with, so that a masked keypad does not tell which key is pressed.
   * "maskScreen:level:" and "blockScreen:" hide more of the texts on a screen, or record only an empty box of it.
-  * An email, a card number, an IBAN or a phone number can be recorded only as what it is, such as "[email]".
-  * Only the start or the end of each text can be recorded.
   * Recordings are sent with the checksum of the parameter tampering protection when "secretSalt" is set.
   * React Native screens built with its new architecture are recorded with their texts and borders.
   * The texts SwiftUI draws are recorded as boxes, or as what the app gives for them with "countlyText(_:)".

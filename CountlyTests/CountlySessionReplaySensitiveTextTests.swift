@@ -149,10 +149,20 @@ final class CountlySessionReplaySensitiveTextTests: CountlySessionReplayTestCase
         XCTAssertTrue(kept.contains("[email]"))
     }
 
-    /// Settings that name no masking level hide every text, but not that of a view the app shows.
-    func test_settingsWithoutAMaskingLevel_hideEveryTextButWhatTheAppShows() throws {
+    /// Settings that name no masking level hide only what is sensitive.
+    func test_settingsWithoutAMaskingLevel_hideOnlyWhatIsSensitive() throws {
         let screen = try record([:])
         applyBehaviorSettings(["rec_st": studyAnswer(collectsInteractions: true)], config: screen.config)
+        let recorder = try XCTUnwrap(replay.value(forKey: "recorder") as? CountlySessionReplayRecorder)
+        let shown = "\(recorder.captureFrame(true, timestamp: 1) ?? [])"
+        XCTAssertTrue(shown.contains("Order 12500 was sent to [email]"), shown)
+        XCTAssertTrue(shown.contains("Call [phone]"), shown)
+        XCTAssertFalse(shown.contains("1111") || shown.contains("@example"), shown)
+    }
+
+    /// At the level that hides every text, that of a view the app shows is not hidden.
+    func test_theStrictLevel_hidesEveryTextButWhatTheAppShows() throws {
+        _ = try record(["rec_mask": "strict"])
         let recorder = try XCTUnwrap(replay.value(forKey: "recorder") as? CountlySessionReplayRecorder)
         let read = { "\(recorder.captureFrame(true, timestamp: 1) ?? [])" }
         let hidden = read()

@@ -44,7 +44,8 @@ typedef NS_ENUM(NSInteger, CountlySessionReplayShownPart)
 
 /**
  * Sets what is hidden of the texts on every screen.
- * @param level The level, @c CountlySessionReplayMaskingLevelStrict by default. One that does not exist hides every text.
+ * @param level The level, @c CountlySessionReplayMaskingLevelSensitive by default. One that does not exist hides every
+ * text.
  */
 - (void)setMaskingLevel:(CountlySessionReplayMaskingLevel)level;
 

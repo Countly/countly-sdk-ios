@@ -56,7 +56,7 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
         config.requiresConsent = true
         Countly.sharedInstance().start(with: config)
         XCTAssertFalse(CountlyConsentManager.sharedInstance().consentForSessionReplay)
-        // these name no masking level, so every text is hidden from now on
+        // these name no masking level, so what is sensitive is hidden from now on
         applyBehaviorSettings(["rec": true], config: config)
         XCTAssertTrue(TestUtils.waitUntil("the chunk is dropped") { chunkFiles(directory).isEmpty })
     }

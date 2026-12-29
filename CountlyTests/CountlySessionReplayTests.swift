@@ -32,7 +32,7 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
         let settings = CountlySessionReplayInternal.resolvedSettings(nil, options: nil, now: 1000)
         let withoutRecording = CountlySessionReplayInternal.resolvedSettings([:], options: nil, now: 1000)
 
-        XCTAssertEqual(settings[kCountlySRSettingEnabled] as? Bool, false, "off until the server turns it on")
+        XCTAssertEqual(settings[kCountlySRSettingEnabled] as? Bool, false, "off until something turns it on")
         XCTAssertEqual(withoutRecording[kCountlySRSettingEnabled] as? Bool, false)
         XCTAssertEqual(settings[kCountlySRSettingSampleRate] as? Double, 1)
         XCTAssertEqual(settings[kCountlySRSettingWindow] as? Int, 40)
@@ -42,7 +42,8 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
         XCTAssertEqual(settings[kCountlySRSettingMaxPerDay] as? Int, 10)
         XCTAssertEqual(settings[kCountlySRSettingCrashFatal] as? Bool, true)
         XCTAssertEqual(settings[kCountlySRSettingCrashNonfatal] as? Bool, true)
-        XCTAssertEqual(settings[kCountlySRSettingMaskAllText] as? Bool, true)
+        XCTAssertEqual(settings[kCountlySRSettingMaskAllText] as? Bool, false)
+        XCTAssertEqual(settings[kCountlySRSettingMaskSensitiveText] as? Bool, true)
         XCTAssertNil(settings[kCountlySRSettingStudy])
     }
 
@@ -68,20 +69,23 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
         XCTAssertEqual(settings[kCountlySRSettingMaskAllText] as? Bool, true)
     }
 
-    /// Only the three masking levels that show texts do. Without one, or with anything else, every text is hidden.
-    func test_settings_everyTextIsHiddenUntilAMaskLevelShowsIt() {
-        let hidesAll = { (server: [String: Any]?) -> Bool? in
+    /// A masking level this version does not know masks every text, and a missing one or what is no level hides what is
+    /// sensitive.
+    func test_settings_aMaskLevelThisVersionDoesNotKnowMasksEveryText() {
+        let hides = { (level: Any?) -> CLYSRHides in
+            let server: [String: Any]? = level.map { ["rec_mask": $0] }
             let settings = CountlySessionReplayInternal.resolvedSettings(server, options: nil, now: 1)
-            return settings[kCountlySRSettingMaskAllText] as? Bool
+            return CountlySessionReplayInternal.hidesEverywhere(of: settings)
         }
-        for level in ["inputs", "sensitive", "partial"] {
-            XCTAssertEqual(hidesAll(["rec_mask": level]), false, level)
+        for level in ["strict", "a level to come", "", "none"] {
+            XCTAssertEqual(hides(level), .text, level)
         }
-        for level in ["strict", "a level to come", "", "none", 5, true, NSNull()] as [Any] {
-            XCTAssertEqual(hidesAll(["rec_mask": level]), true, "\(level)")
+        for level in [nil, 5, true, NSNull()] as [Any?] {
+            XCTAssertEqual(hides(level), .sensitive, "\(level ?? "no settings")")
         }
-        XCTAssertEqual(hidesAll([:]), true, "settings without a level")
-        XCTAssertEqual(hidesAll(nil), true, "no settings")
+        XCTAssertEqual(hides("inputs"), .nothing)
+        XCTAssertEqual(hides("sensitive"), .sensitive)
+        XCTAssertEqual(hides("partial"), .part)
     }
 
     /// What is hidden is told in the words of the server, also for a level this version does not know.
