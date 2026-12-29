@@ -25,8 +25,12 @@ static NSString* const kCountlySRJobDeviceIDType = @"device_id_type";
 static NSString* const kCountlySRJobCreated = @"created";
 static NSString* const kCountlySRJobFile = @"file";
 static NSString* const kCountlySRJobOwner = @"owner";
+// the size of the chunk, compressed
+static NSString* const kCountlySRJobBytes = @"bytes";
 
+// the oldest chunks go when more than this many wait, or when they are together larger than this
 static const NSUInteger kCountlySRMaxJobs = 400;
+static const NSUInteger kCountlySRMaxBytes = 20 * 1024 * 1024;
 static const NSTimeInterval kCountlySRRetryNotReady = 10;
 static const NSTimeInterval kCountlySRRetryNoAnswer = 30;
 static const NSTimeInterval kCountlySRRetryPutOff = 60;
@@ -114,6 +118,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     job[kCountlySRJobChunkEnd] = @(chunkEnd);
     job[kCountlySRJobMeta] = metaData;
     job[kCountlySRJobChunk] = chunk;
+    job[kCountlySRJobBytes] = @(chunk.length);
     job[kCountlySRJobOwner] = owner;
     job[kCountlySRJobCreated] = @((long long)(NSDate.date.timeIntervalSince1970 * 1000));
 
@@ -126,19 +131,9 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
         if (deviceID.length)
             [job addEntriesFromDictionary:self->_mergedInto[deviceID] ?: @{kCountlySRJobDeviceID: deviceID, kCountlySRJobDeviceIDType: @(deviceIDType)}];
 
-        while (self->_jobs.count >= kCountlySRMaxJobs)
-        {
-            // the oldest waiting chunk makes room, unless it is the one being sent
-            NSUInteger oldest = self->_sendingJob && self->_jobs.firstObject == self->_sendingJob ? 1 : 0;
-            if (oldest >= self->_jobs.count)
-                break;
-
-            CLY_LOG_W(@"%s too many recording chunks are waiting, the oldest one is dropped", __FUNCTION__);
-            [self forgetJobAtIndex:oldest];
-        }
-
         [self persistJob:job];
         [self->_jobs addObject:job];
+        [self forgetWhatIsTooMuch];
         [self sendNext];
     });
 }
@@ -252,6 +247,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
         }
 
         // the chunk itself stays on disk until it is sent
+        job[kCountlySRJobBytes] = @([job[kCountlySRJobChunk] length]);
         [job removeObjectForKey:kCountlySRJobChunk];
         job[kCountlySRJobFile] = file;
         [_jobs addObject:job];
@@ -336,6 +332,21 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
         [NSFileManager.defaultManager removeItemAtURL:file error:nil];
 
     [_jobs removeObjectAtIndex:index];
+}
+
+/// Removes the oldest chunks while more or larger ones wait than may. The newest one stays, whatever its size.
+- (void)forgetWhatIsTooMuch
+{
+    NSUInteger bytes = 0;
+    for (NSDictionary* job in _jobs)
+        bytes += [job[kCountlySRJobBytes] unsignedIntegerValue];
+
+    while (_jobs.count > 1 && (_jobs.count > kCountlySRMaxJobs || bytes > kCountlySRMaxBytes))
+    {
+        CLY_LOG_W(@"%s too much is waiting, the oldest recording chunk is dropped, count: [%lu], bytes: [%lu]", __FUNCTION__, (unsigned long)_jobs.count, (unsigned long)bytes);
+        bytes -= [_jobs.firstObject[kCountlySRJobBytes] unsignedIntegerValue];
+        [self forgetJobAtIndex:0];
+    }
 }
 
 /// Removes the chunks that waited for too long.

@@ -12,7 +12,7 @@ import XCTest
 
 #if os(iOS)
 /// Whose chunks the uploader sends, when and in what order: a device ID merged into another one, the offline mode, a
-/// recording the server puts off, and a chunk that waited for too long.
+/// recording the server puts off, more chunks than may wait, and a chunk that waited for too long.
 final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase {
     private var directory = URL(fileURLWithPath: NSTemporaryDirectory())
     /// What the server answers to a chunk it takes.
@@ -188,6 +188,56 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         uploader.keepChunksHidingEnough { privacy in (privacy["hides"] as? Int ?? 0) >= 1 }
         XCTAssertTrue(TestUtils.waitUntil("what hides less is gone") { chunkFiles(directory).count == 2 })
         XCTAssertEqual(Set(waitingJobs(directory).compactMap { $0["rid"] as? String }), ["strict", "other"])
+    }
+
+    /// The chunks that wait on disk, by their places in the recording.
+    private func waitingSequences() -> [Int] {
+        let names = chunkFiles(directory).map { $0.deletingPathExtension().lastPathComponent }
+        return names.compactMap { $0.components(separatedBy: "-").last.flatMap { Int($0) } }.sorted()
+    }
+
+    /// Queues a chunk of this size.
+    private func addChunk(_ uploader: CountlySessionReplayUploader, sequence: Int, bytes: Int) {
+        uploader.addChunk(Data(count: bytes), deviceID: "device", deviceIDType: 0, recordingID: "r1", stream: "s1",
+                          sequence: sequence, isFinal: false, chunkStart: 1, chunkEnd: 2, meta: ["kind": "triggered"],
+                          owner: nil)
+    }
+
+    /// The oldest chunks go once those that wait are together larger than 20 MB, also those of an earlier run, and the
+    /// newest one never does.
+    func test_moreThanMayWaitInBytes_pushesOutTheOldest() {
+        startRecording(["networking": false])
+        let quarter = 5 * 1024 * 1024
+        let first = CountlySessionReplayUploader(directory: directory)
+        for sequence in 0..<4 {
+            addChunk(first, sequence: sequence, bytes: quarter)
+        }
+        XCTAssertTrue(TestUtils.waitUntil("the chunks are on disk") { waitingSequences().count == 4 })
+        TestUtils.waitUntil("one goes", timeout: 0.5) { waitingSequences().count < 4 }
+        XCTAssertEqual(waitingSequences(), [0, 1, 2, 3], "exactly 20 MB")
+        addChunk(first, sequence: 4, bytes: 1)
+        XCTAssertTrue(TestUtils.waitUntil("one byte more") { waitingSequences() == [1, 2, 3, 4] })
+        first.stopRemovingChunks(false)
+
+        let next = CountlySessionReplayUploader(directory: directory)
+        defer { next.stopRemovingChunks(true) }
+        addChunk(next, sequence: 5, bytes: quarter)
+        XCTAssertTrue(TestUtils.waitUntil("after a restart") { waitingSequences() == [2, 3, 4, 5] })
+        addChunk(next, sequence: 6, bytes: 4 * quarter + 1)
+        XCTAssertTrue(TestUtils.waitUntil("larger on its own") { waitingSequences() == [6] })
+    }
+
+    /// The oldest chunk goes once more than 400 wait.
+    func test_moreThanMayWait_pushesOutTheOldest() {
+        startRecording(["networking": false])
+        let uploader = CountlySessionReplayUploader(directory: directory)
+        defer { uploader.stopRemovingChunks(true) }
+        for sequence in 0..<400 {
+            addChunk(uploader, sequence: sequence)
+        }
+        XCTAssertTrue(TestUtils.waitUntil("the chunks are on disk") { waitingSequences() == Array(0..<400) })
+        addChunk(uploader, sequence: 400)
+        XCTAssertTrue(TestUtils.waitUntil("one more") { waitingSequences() == Array(1...400) })
     }
 
     func test_oldChunk_isDropped() throws {

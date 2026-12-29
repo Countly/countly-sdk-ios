@@ -26,6 +26,7 @@
   * What is masked keeps the look it was first recorded with, so that a masked keypad does not tell which key is pressed.
   * "maskScreen:level:" and "blockScreen:" hide more of the texts on a screen, or record only an empty box of it.
   * Recordings are sent with the checksum of the parameter tampering protection when "secretSalt" is set.
+  * Recordings that wait to be sent take at most 20 MB on the device, and wait for at most 7 days.
   * React Native screens built with its new architecture are recorded with their texts and borders.
   * The texts SwiftUI draws are recorded as boxes, or as what the app gives for them with "countlyText(_:)".
 * Added the "CountlySessionReplaySwiftUI" library with the view modifiers "countlyMask()", "countlyBlock()" and "countlyText(_:)" for Session Replay.
