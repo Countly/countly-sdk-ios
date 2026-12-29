@@ -45,14 +45,16 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         replay.perform(NSSelectorFromString("onCaptureTimer:"), with: nil)
     }
 
-    /// Shows a button in place of what is on the screen, and has it read.
-    private func showButton(_ title: String) -> UIButton {
-        window.subviews.forEach { $0.removeFromSuperview() }
+    /// Shows a button in place of what is on the screen, or in another view, and has it read.
+    private func showButton(_ title: String, at origin: CGPoint = CGPoint(x: 40, y: 300),
+                            in view: UIView? = nil) -> UIButton {
+        let view = view ?? window
+        view.subviews.forEach { $0.removeFromSuperview() }
         let button = UIButton(type: .system)
-        button.frame = CGRect(x: 40, y: 300, width: 200, height: 44)
+        button.frame = CGRect(origin: origin, size: CGSize(width: 200, height: 44))
         button.setTitle(title, for: .normal)
-        window.addSubview(button)
-        window.layoutIfNeeded()
+        view.addSubview(button)
+        (view.window ?? view).layoutIfNeeded()
         readScreen()
         return button
     }
@@ -130,6 +132,36 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
 
         tap(showButton("Sign out"))
         XCTAssertEqual(["Pay now", "Sign out"], words())
+    }
+
+    /// A tap after the screen turned, or after the app replaced its view controller or its window, is recorded once,
+    /// with its place and the words that show now.
+    func test_aTapAfterTheScreenWasReplaced_isRecordedOnce() throws {
+        try record(["rec_st": study])
+        tap(showButton("Log in"))
+        window.frame = CGRect(x: 0, y: 0, width: 844, height: 390)
+        tap(showButton("Continue", at: CGPoint(x: 120, y: 100)))
+
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        window.subviews.forEach { $0.removeFromSuperview() }
+        let home = UIViewController()
+        window.rootViewController = home
+        home.view.frame = window.bounds
+        tap(showButton("Buy", at: CGPoint(x: 100, y: 200), in: home.view))
+
+        let next = UIWindow(frame: CGRect(x: 0, y: 0, width: 500, height: 900))
+        next.isHidden = false
+        defer { next.isHidden = true }
+        window.isHidden = true
+        recorder?.windowsOverride = [next]
+        tap(showButton("Pay", at: CGPoint(x: 150, y: 500), in: next))
+
+        let told = clicks().map { click -> String in
+            ["x", "y", "width", "height", "txt"].map { "\(click.segmentation[$0] ?? "")" }.joined(separator: " ")
+        }
+        XCTAssertEqual(told, [
+            "140 322 390 844 Log in", "220 122 844 390 Continue", "200 222 390 844 Buy", "250 522 500 900 Pay"
+        ])
     }
 
     /// A study that does not collect interactions records no tap.
