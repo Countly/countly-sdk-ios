@@ -240,7 +240,7 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
      * </pre>
      */
     func test_rageClickWhileRecording_isAnEventOfTheSDK() throws {
-        CountlySessionReplay.sharedInstance().enable()
+        CountlySessionReplay.sharedInstance().enable(with: nil)
         start {
             $0.enableRageClickTracking = false
             $0.sdkBehaviorSettings = #"{"v": 1, "t": 1, "c": {"rec": true}}"#

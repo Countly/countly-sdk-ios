@@ -44,7 +44,10 @@ public func startCountly() {
     config.host = "https://example.com"
     config.consents = [CLYConsent.sessionReplay]
     #if os(iOS)
-    CountlySessionReplay.sharedInstance().enable()
+    let replayConfig = CountlySessionReplayConfig()
+    replayConfig.enableRecording()
+    replayConfig.setMaskingLevel(.strict)
+    CountlySessionReplay.sharedInstance().enable(with: replayConfig)
     #endif
     Countly.sharedInstance().start(with: config)
 }

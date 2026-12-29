@@ -2,7 +2,7 @@
 
 Session Replay for the [Countly iOS SDK](https://github.com/Countly/countly-sdk-ios). It records what the screens of
 an app show as boxes, colors and text, never as pictures of the screen, together with touches, and sends a recording
-for a Behaviour study or when a trigger set in the SDK behavior settings fires.
+for a Behaviour study or when a trigger fires.
 
 It is a separate library, so an app that does not record its screens carries none of this code. The core SDK works the
 same without it.
@@ -11,7 +11,7 @@ same without it.
 
 - iOS 15 or newer. The library builds for the other platforms of the SDK and does nothing there.
 - The Countly iOS SDK of the same release, which comes in as a dependency.
-- A Countly server whose SDK behavior settings turn recording on. Until then nothing is recorded.
+- A Countly server with Session Replay.
 - The `CLYConsentSessionReplay` consent, when the app requires consent.
 - The `CLYConsentClicks` consent too, for the rage clicks, which the SDK records while the screen is, also without
   `enableRageClickTracking`.
@@ -39,7 +39,8 @@ With CocoaPods the classes are part of the `Countly` module, so Swift code impor
 
 ## Usage
 
-Turn it on once, before or after the SDK starts. When the app requires consent, ask for its consent with the others:
+Turn it on once, before or after the SDK starts, with the options you need. When the app requires consent, ask for its
+consent with the others:
 
 ```swift
 import Countly
@@ -49,26 +50,50 @@ let config = CountlyConfig()
 // ...
 config.consents = [CLYConsent.sessionReplay /* and the others the app asks for */]
 
-CountlySessionReplay.sharedInstance().enable()
+let replayConfig = CountlySessionReplayConfig()
+replayConfig.enableRecording()
+replayConfig.setMaskingLevel(.sensitive)
+CountlySessionReplay.sharedInstance().enable(with: replayConfig)
 
 Countly.sharedInstance().start(with: config)
 ```
 
-What is recorded and when is decided by the SDK behavior settings on the server: the share of devices that record, the
-seconds kept before and after a trigger, the triggers, the daily limit and the masking level.
+The SDK behavior settings on the server have a setting for each option. What is set there is used in place of the option,
+also when it turns recording off. A value that is not valid is ignored with a warning in the log.
 
-Every text is hidden until the masking level shows it: it becomes one `*` per character, and only its place, its look and
-its length are recorded.
+| Option | What it sets | Default |
+|---|---|---|
+| `enableRecording()` | Keeps the last seconds of the screen and sends them when a trigger fires. A Behaviour study records without it. | off |
+| `setMaskingLevel(_:)` | What is hidden of the texts | `.strict` |
+| `setShownPart(_:)` | The part of a text that shows at the level `.partial`: `.start` or `.end` | `.start` |
+| `maskScreen(_:level:)`, `blockScreen(_:)` | The screens to hide more of, at most 50 | none |
+| `setSampleRate(_:)` | The share of the devices that keep the last seconds, from 0 to 1 | 1 |
+| `setSecondsBeforeTrigger(_:)`, `setSecondsAfterTrigger(_:)` | The seconds a recording has from before its trigger, 5 to 600, and after it, 0 to 600 | 40, 10 |
+| `setMaxDuration(_:)` | The longest time after a trigger, 10 to 3600 seconds | 300 |
+| `setMaxBytes(_:)` | The size of a recording before it is compressed, 100000 to 50000000 bytes | 2000000 |
+| `setMaxPerDay(_:)` | The recordings a device makes in a day for its triggers, 1 to 1000 | 10 |
+| `setTriggerCrashes(fatal:nonfatal:)` | Whether the errors the app records as fatal, and the other ones, are triggers | both |
+| `setTriggerEvents(_:)`, `setTriggerViews(_:)` | The events and the views that are triggers | none |
 
-The settings can also name screens to hide more of: all their texts, or the whole screen, which is then recorded as one
-empty box without touches. A screen goes by the name of its view, or of its view controller's class, so name the views that show something private.
+The masking levels, from the one that hides the least:
 
-They can also ask to hide only sensitive texts, for the whole app or for a screen: an email, a card number, an IBAN or a
-phone number is then recorded only as what it is, such as `[email]`. Names, addresses, balances and other personal data
-are not found, so hide the views or name the screens that show them.
+- `.inputs` hides what a user types.
+- `.sensitive` also hides an email, a card number, an IBAN or a phone number, which is recorded only as what it is, such as
+  `[email]`. Names, addresses, balances and other personal data are not found, so hide the views or name the screens that
+  show them.
+- `.partial` shows only the start or the end of each text: at most a third of it and ten characters, no digits, and nothing
+  of a text under six characters. The first letters of a name on its own show, so it hides less than masking every text.
+- `.strict` hides every text: it becomes one `*` per character, and only its place, its look and its length are recorded. A
+  level of the server that this version does not know does the same.
 
-Or they can show only the start or the end of each text: at most a third of it and ten characters, no digits, and nothing
-of a text under six characters. The first letters of a name on its own show, so it hides less than masking every text.
+A screen can have a level of its own that hides more, or be blocked: it is then recorded as one empty box without touches.
+It goes by the name of its view, or of its view controller's class, so name the views that show something private. A `*` in
+the name stands for any text:
+
+```swift
+replayConfig.maskScreen("Account*", level: .strict)
+replayConfig.blockScreen("Pin")
+```
 
 Hide what a view shows:
 
@@ -84,7 +109,7 @@ Where every text is hidden, show the parts that say nothing private:
 replay.showView(priceListView)     // its texts, and those of the views in it, are recorded
 ```
 
-What a user types, what is masked or blocked, and the screens the settings name stay hidden there, and an email, a card
+What a user types, what is masked or blocked, and the screens that hide more stay hidden there, and an email, a card
 number, an IBAN or a phone number is recorded only as what it is. `unshowView` takes it back. The mark stays on the view:
 for a cell that is used again for other content, set or take it back each time the cell is filled.
 

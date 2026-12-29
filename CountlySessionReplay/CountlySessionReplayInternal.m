@@ -47,7 +47,7 @@ static const NSTimeInterval kCountlySRKeyframeInterval = 8.0;
 static const NSTimeInterval kCountlySRTurnTime = 0.6;
 // a screen can be drawn this much before or after the app names it, in milliseconds
 static const long long kCountlySRScreenChangeMs = 1000;
-static const NSUInteger kCountlySRMaxHiddenScreens = 50;
+const NSUInteger kCountlySRMaxHiddenScreens = 50;
 static const long long kCountlySRPointerIntervalMs = 50;
 // a study recording that reached its maximum duration starts again when the user was active this recently
 static const long long kCountlySRRecentActivityMs = 60000;
@@ -88,6 +88,9 @@ static NSString* CountlySRToday(void)
     BOOL _isBufferWanted;
     BOOL _isEnding;
     BOOL _studyEndedIdle;
+    // what the app gave when it enabled Session Replay: its options, by the keys of the server, and what is wrong with them
+    NSDictionary *_options;
+    NSArray<NSString *> *_optionWarnings;
     NSDictionary *_settings;
     // the server takes all that names one stream for one user's, so each user has their own
     NSString *_stream;
@@ -323,7 +326,7 @@ static NSString* CountlySRToday(void)
     return YES;
 }
 
-/// The screens the server names as ones to hide more of. What is no rule is left out, and something to hide this version
+/// The screens the settings name as ones to hide more of. What is no rule is left out, and something to hide this version
 /// does not know counts as all.
 + (NSArray<NSDictionary *> *)hiddenScreensOf:(id)value
 {
@@ -379,11 +382,9 @@ static NSString* CountlySRToday(void)
     return YES;
 }
 
-+ (NSDictionary *)resolvedSettings:(NSDictionary *)behaviorSettings now:(long long)now
++ (NSDictionary *)resolvedSettings:(NSDictionary *)behaviorSettings options:(NSDictionary *)options now:(long long)now
 {
-    // without a masking level, or with one this version does not know, every text is hidden, as "strict" asks for
-    BOOL masksAllText = ![@[@"inputs", @"sensitive", @"partial"] containsObject:behaviorSettings[@"rec_mask"] ?: @""];
-    NSMutableDictionary* settings = @{
+    NSMutableDictionary* settings = options ? [self resolvedSettings:options options:nil now:now].mutableCopy : @{
         kCountlySRSettingEnabled: @NO,
         kCountlySRSettingSampleRate: @1,
         kCountlySRSettingWindow: @40,
@@ -395,11 +396,11 @@ static NSString* CountlySRToday(void)
         kCountlySRSettingCrashNonfatal: @YES,
         kCountlySRSettingEvents: @[],
         kCountlySRSettingViews: @[],
-        kCountlySRSettingMaskAllText: @(masksAllText),
-        kCountlySRSettingMaskSensitiveText: @([behaviorSettings[@"rec_mask"] isEqual:@"sensitive"]),
-        kCountlySRSettingMaskTextPart: @([behaviorSettings[@"rec_mask"] isEqual:@"partial"]),
-        kCountlySRSettingShowsEnd: @([behaviorSettings[@"rec_part"] isEqual:@"end"]),
-        kCountlySRSettingHiddenScreens: [self hiddenScreensOf:behaviorSettings[@"rec_scr"]],
+        kCountlySRSettingMaskAllText: @YES,
+        kCountlySRSettingMaskSensitiveText: @NO,
+        kCountlySRSettingMaskTextPart: @NO,
+        kCountlySRSettingShowsEnd: @NO,
+        kCountlySRSettingHiddenScreens: @[],
     }.mutableCopy;
 
     NSDictionary<NSString *, NSString *>* numbers = @{
@@ -425,6 +426,22 @@ static NSString* CountlySRToday(void)
     if ([behaviorSettings[@"rec_tv"] isKindOfClass:NSArray.class])
         settings[kCountlySRSettingViews] = behaviorSettings[@"rec_tv"];
 
+    NSString* level = behaviorSettings[@"rec_mask"];
+    if ([level isKindOfClass:NSString.class])
+    {
+        // a level this version does not know may ask to hide every text, as "strict" does
+        settings[kCountlySRSettingMaskAllText] = @(![@[@"inputs", @"sensitive", @"partial"] containsObject:level]);
+        settings[kCountlySRSettingMaskSensitiveText] = @([level isEqualToString:@"sensitive"]);
+        settings[kCountlySRSettingMaskTextPart] = @([level isEqualToString:@"partial"]);
+    }
+
+    NSString* part = behaviorSettings[@"rec_part"];
+    if ([part isEqual:@"start"] || [part isEqual:@"end"])
+        settings[kCountlySRSettingShowsEnd] = @([part isEqual:@"end"]);
+
+    if ([behaviorSettings[@"rec_scr"] isKindOfClass:NSArray.class])
+        settings[kCountlySRSettingHiddenScreens] = [self hiddenScreensOf:behaviorSettings[@"rec_scr"]];
+
     NSDictionary* study = behaviorSettings[@"rec_st"];
     if ([study isKindOfClass:NSDictionary.class] && [study[@"id"] isKindOfClass:NSString.class] && [study[@"until"] isKindOfClass:NSNumber.class] && [study[@"until"] longLongValue] > now)
         settings[kCountlySRSettingStudy] = study;
@@ -434,8 +451,11 @@ static NSString* CountlySRToday(void)
 
 #pragma mark - Start and stop
 
-- (void)enable
+- (void)enableWithConfig:(CountlySessionReplayConfig *)config
 {
+    // read before the call returns, as what is set on the object later has no effect
+    NSDictionary* options = config.getOptions;
+    NSArray<NSString *>* warnings = config.getWarnings;
     CountlyRunOnMainThread(^
     {
         [self resetIfPending];
@@ -446,6 +466,8 @@ static NSString* CountlySRToday(void)
         }
 
         self->_isEnabledByDeveloper = YES;
+        self->_options = options;
+        self->_optionWarnings = warnings;
         self->_isStopped = NO;
         CLY_LOG_D(@"%s session replay is enabled", __FUNCTION__);
         CountlySessionReplayHooksRegister(self);
@@ -475,6 +497,10 @@ static NSString* CountlySRToday(void)
 {
     if (_uploader)
         return;
+
+    // the SDK does not log yet when an app sets its options
+    for (NSString* warning in _optionWarnings)
+        CLY_LOG_W(@"%s session replay config, %@", __FUNCTION__, warning);
 
     NSURL* directory = [[CountlyPersistency.sharedInstance storageDirectoryURL] URLByAppendingPathComponent:@"CountlySessionReplay" isDirectory:YES];
     _uploader = [CountlySessionReplayUploader.alloc initWithDirectory:directory];
@@ -518,6 +544,8 @@ static NSString* CountlySRToday(void)
 
     [self stopCapture];
     _isEnabledByDeveloper = NO;
+    _options = nil;
+    _optionWarnings = nil;
     _isStopped = NO;
     _studyEndedIdle = NO;
     _settings = nil;
@@ -940,7 +968,7 @@ static NSString* CountlySRToday(void)
     if (!_isEnabledByDeveloper || !CountlyCommon.sharedInstance.hasStarted)
         return;
 
-    _settings = [CountlySessionReplayInternal resolvedSettings:CountlyServerConfig.sharedInstance.sessionReplaySettings now:CountlySRNow()];
+    _settings = [CountlySessionReplayInternal resolvedSettings:CountlyServerConfig.sharedInstance.sessionReplaySettings options:_options now:CountlySRNow()];
     _maxPerDay = [_settings[kCountlySRSettingMaxPerDay] integerValue];
 
     NSString* deviceID = CountlyDeviceInfo.sharedInstance.deviceID;

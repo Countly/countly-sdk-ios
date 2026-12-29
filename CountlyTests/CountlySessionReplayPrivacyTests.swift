@@ -33,7 +33,7 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
         try TestPlatform.skipUnlessHTTPInterceptable()
         let directory = try leaveAChunkOfAnEarlierRun()
         let sent = SentForms()
-        CountlySessionReplay.sharedInstance().enable()
+        CountlySessionReplay.sharedInstance().enable(with: nil)
         startWithStubbedServer(consents: []) { request in
             guard self.isChunkUpload(request) else { return }
             sent.keep(request)
@@ -51,7 +51,7 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
 
     func test_waitingChunkThatHidesLess_isDroppedWithoutTheConsentToo() throws {
         let directory = try leaveAChunkOfAnEarlierRun()
-        CountlySessionReplay.sharedInstance().enable()
+        CountlySessionReplay.sharedInstance().enable(with: nil)
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = true
         Countly.sharedInstance().start(with: config)
@@ -67,7 +67,7 @@ final class CountlySessionReplayPrivacyTests: CountlySessionReplayTestCase {
         config.consents = [CLYConsent.sessionReplay, CLYConsent.viewTracking]
         config.enableAutomaticViewTracking = true
         config.sdkBehaviorSettings = serverAnswer(["rec_mask": "inputs"])
-        CountlySessionReplay.sharedInstance().enable()
+        CountlySessionReplay.sharedInstance().enable(with: nil)
         Countly.sharedInstance().start(with: config)
         let replay = CountlySessionReplayInternal.sharedInstance()
         let views = try XCTUnwrap(CountlyViewTrackingInternal.sharedInstance())

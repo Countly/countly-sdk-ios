@@ -78,7 +78,7 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
         config.consents = [CLYConsent.sessionReplay]
         let showsTexts: [String: Any] = ["rec_mask": "inputs"]
         config.sdkBehaviorSettings = serverAnswer(showsTexts.merging(behaviorSettings) { _, given in given })
-        CountlySessionReplay.sharedInstance().enable()
+        CountlySessionReplay.sharedInstance().enable(with: nil)
         Countly.sharedInstance().start(with: config)
         return config
     }

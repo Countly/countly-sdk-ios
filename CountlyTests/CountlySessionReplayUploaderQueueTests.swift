@@ -87,7 +87,7 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         // the app gives no device ID, so the SDK makes one
         let config = createBaseConfig()
         config.sdkBehaviorSettings = serverAnswer(["networking": false, "rec": true])
-        CountlySessionReplay.sharedInstance().enable()
+        CountlySessionReplay.sharedInstance().enable(with: nil)
         Countly.sharedInstance().start(with: config)
         XCTAssertEqual(Countly.sharedInstance().deviceIDType(), TestPlatform.defaultDeviceIDType)
         let recordedID = try XCTUnwrap(Countly.sharedInstance().deviceID())

@@ -5,6 +5,7 @@
 // Please visit www.count.ly for more information.
 
 #import <Foundation/Foundation.h>
+#import "CountlySessionReplayConfig.h"
 #import "CountlySessionReplayMarkerView.h"
 #if (TARGET_OS_IOS)
 #import <UIKit/UIKit.h>
@@ -22,17 +23,19 @@ NS_ASSUME_NONNULL_BEGIN
 
 /**
  * Turns Session Replay on. The SDK then records what the app's screens show as boxes, colors and text, never as
- * pictures of the screen, together with touches, and sends a recording when the server asks for one: for a Behaviour
- * study, or when a trigger set in the SDK behavior settings fires. Every text is recorded as placeholders until those
- * settings show it, and typed text always is.
- * Call it once, before or after the SDK starts. It records once the SDK behavior settings of the server turn it on.
+ * pictures of the screen, together with touches, and sends a recording for a Behaviour study or when a trigger fires.
+ * Every text is recorded as placeholders until the options or the SDK behavior settings of the server show it, and typed
+ * text always is.
+ * Call it once, before or after the SDK starts. It records once the options or those settings turn recording on.
  * When consent is required, recording needs the consent for @c CLYConsentSessionReplay. This is a one-way switch.
+ * @param config The recording options, or nil for the defaults. It is read by this call, so what is set on it later has no
+ * effect.
  */
-- (void)enable;
+- (void)enableWithConfig:(nullable CountlySessionReplayConfig *)config;
 
 /**
- * Lets Session Replay record again after @c stop. It records by itself once it is enabled, the SDK has started and the
- * server has turned recording on, so this is only needed after a @c stop call.
+ * Lets Session Replay record again after @c stop. It records by itself once it is enabled, the SDK has started and
+ * recording is turned on, so this is only needed after a @c stop call.
  */
 - (void)start;
 
@@ -42,7 +45,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)stop;
 
 /**
- * Sends the last seconds of the screen as a recording, as a trigger set in the SDK behavior settings would.
+ * Sends the last seconds of the screen as a recording, as a trigger would.
  * @param reason A short name for why the recording is sent, shown with it on the dashboard
  * Can be called on any thread; off the main thread the recording is made on the main thread right after the call.
  * @return The ID of the recording, or @c nil when nothing is recorded now or the daily limit is reached
@@ -65,7 +68,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /**
  * Records the text of a view and of the views inside it where every text is masked. What a user types, what is masked or
- * blocked, and the screens the SDK behavior settings name stay hidden, and an email, a card number, an IBAN or a phone
+ * blocked, and the screens that are named to hide more stay hidden, and an email, a card number, an IBAN or a phone
  * number is recorded only as what it is.
  * Can be called before the SDK starts.
  * @param view The view to show. A nil view is ignored with a warning.

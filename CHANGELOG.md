@@ -12,19 +12,20 @@
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
 * Added a new configuration option "enableRageClickTracking" on iOS to record 4 quick taps on one spot of the screen as a rage click. It needs the "CLYConsentClicks" consent when consent is required. Update the Countly server first.
 * Added Session Replay, a library of its own ("CountlySessionReplay" in the Swift package, "Countly/SessionReplay" in CocoaPods) that records the screens of the app as boxes, colors and text, never as pictures, together with the touches.
-  * Recording is off until the SDK behavior settings of the server turn it on.
+  * Recording is off until "enableRecording" or the SDK behavior settings of the server turn it on.
+  * "CountlySessionReplayConfig" sets in the app what is recorded and when. An SDK behavior setting of the server is used in place of its option.
   * Recording needs the "CLYConsentSessionReplay" consent when consent is required.
   * The taps in a recording are sent as events, with the words the recording shows on what was tapped.
   * Rage clicks are recorded while the screen is, also without "enableRageClickTracking", and need the "CLYConsentClicks" consent.
-  * Every text is hidden in recordings until the SDK behavior settings of the server show it.
+  * Every text is hidden in recordings until "setMaskingLevel:" or the SDK behavior settings of the server show it.
   * "maskView:" and "blockView:" hide the text of a view, or a whole view, in recordings.
   * "showView:" records the texts of a view where every text is masked.
   * Typed text is recorded as one placeholder per character, and a password or a one-time code always as the same number of them.
   * Touches on the keyboard, and those that start on a masked or blocked view, are not recorded.
   * What is masked keeps the look it was first recorded with, so that a masked keypad does not tell which key is pressed.
-  * On the screens the SDK behavior settings name, every text is hidden, or nothing is recorded but an empty box.
-  * SDK behavior settings can ask to record an email, a card number, an IBAN or a phone number only as what it is, such as "[email]".
-  * SDK behavior settings can ask to record only the start or the end of each text.
+  * "maskScreen:level:" and "blockScreen:" hide more of the texts on a screen, or record only an empty box of it.
+  * An email, a card number, an IBAN or a phone number can be recorded only as what it is, such as "[email]".
+  * Only the start or the end of each text can be recorded.
   * Recordings are sent with the checksum of the parameter tampering protection when "secretSalt" is set.
   * React Native screens built with its new architecture are recorded with their texts and borders.
   * The texts SwiftUI draws are recorded as boxes, or as what the app gives for them with "countlyText(_:)".

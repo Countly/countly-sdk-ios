@@ -18,7 +18,7 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
     func test_consentNotRequired_recordsWithoutOne() {
         let config = TestUtils.createBaseConfig()
         config.sdkBehaviorSettings = serverAnswer(["rec": true])
-        CountlySessionReplay.sharedInstance().enable()
+        CountlySessionReplay.sharedInstance().enable(with: nil)
         Countly.sharedInstance().start(with: config)
 
         XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
@@ -29,7 +29,7 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
         config.requiresConsent = true
         config.enableTempConsentMode = true
         config.sdkBehaviorSettings = serverAnswer(["rec": true])
-        CountlySessionReplay.sharedInstance().enable()
+        CountlySessionReplay.sharedInstance().enable(with: nil)
         Countly.sharedInstance().start(with: config)
         XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "the user has not decided")
 
@@ -121,10 +121,10 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
         Countly.sharedInstance().start(with: config)
         XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
 
-        CountlySessionReplay.sharedInstance().enable()
+        CountlySessionReplay.sharedInstance().enable(with: nil)
         XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
 
-        CountlySessionReplay.sharedInstance().enable()
+        CountlySessionReplay.sharedInstance().enable(with: nil)
         XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID, "a second call changes nothing")
     }
 
@@ -134,7 +134,7 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
             Countly.sharedInstance().halt(false)
             Countly.sharedInstance().start(with: TestUtils.createBaseConfig())
             XCTAssertNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
-            CountlySessionReplay.sharedInstance().enable()
+            CountlySessionReplay.sharedInstance().enable(with: nil)
             XCTAssertNotNil(CountlyConnectionManager.sharedInstance().recordingStreamID)
         }
     }
@@ -160,7 +160,7 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
 
         let kept = CountlyServerConfig.sharedInstance().sessionReplaySettings() as? [String: Any] ?? [:]
         XCTAssertEqual(Set(kept.keys), ["rec_tcf"], "only the value in range is kept")
-        let settings = CountlySessionReplayInternal.resolvedSettings(kept, now: 1000)
+        let settings = CountlySessionReplayInternal.resolvedSettings(kept, options: nil, now: 1000)
         XCTAssertEqual(settings[kCountlySRSettingWindow] as? Int, 40)
         XCTAssertEqual(settings[kCountlySRSettingAfter] as? Int, 10)
 

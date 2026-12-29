@@ -280,10 +280,10 @@ final class CountlySessionReplaySensitiveTextTests: CountlySessionReplayTestCase
     }
 
     func test_whatTheSettingsAskFor() {
-        let partial = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "partial"], now: 0)
+        let partial = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "partial"], options: nil, now: 0)
         XCTAssertEqual(partial[kCountlySRSettingMaskTextPart] as? Bool, true)
         XCTAssertEqual(partial[kCountlySRSettingMaskAllText] as? Bool, false)
-        let sensitive = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "sensitive"], now: 0)
+        let sensitive = CountlySessionReplayInternal.resolvedSettings(["rec_mask": "sensitive"], options: nil, now: 0)
         XCTAssertEqual(sensitive[kCountlySRSettingMaskSensitiveText] as? Bool, true)
         XCTAssertEqual(sensitive[kCountlySRSettingMaskAllText] as? Bool, false)
         let rules = CountlySessionReplayInternal.hiddenScreens(of: [["v": "Help", "m": "sensitive"]])

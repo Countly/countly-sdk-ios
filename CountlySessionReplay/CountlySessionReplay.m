@@ -19,10 +19,10 @@
     return s_sharedInstance;
 }
 
-- (void)enable
+- (void)enableWithConfig:(CountlySessionReplayConfig *)config
 {
-    CLY_LOG_I(@"%s session replay is turned on", __FUNCTION__);
-    [CountlySessionReplayInternal.sharedInstance enable];
+    CLY_LOG_I(@"%s session replay is turned on, options: [%@]", __FUNCTION__, config.getOptions);
+    [CountlySessionReplayInternal.sharedInstance enableWithConfig:config];
 }
 
 - (void)start

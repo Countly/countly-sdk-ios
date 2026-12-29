@@ -29,8 +29,8 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
     }
 
     func test_settings_defaultsWithoutBehaviorSettings() {
-        let settings = CountlySessionReplayInternal.resolvedSettings(nil, now: 1000)
-        let withoutRecording = CountlySessionReplayInternal.resolvedSettings([:], now: 1000)
+        let settings = CountlySessionReplayInternal.resolvedSettings(nil, options: nil, now: 1000)
+        let withoutRecording = CountlySessionReplayInternal.resolvedSettings([:], options: nil, now: 1000)
 
         XCTAssertEqual(settings[kCountlySRSettingEnabled] as? Bool, false, "off until the server turns it on")
         XCTAssertEqual(withoutRecording[kCountlySRSettingEnabled] as? Bool, false)
@@ -52,7 +52,7 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
             "rec_tcf": false, "rec_tcn": false, "rec_te": ["checkout_failed"], "rec_tv": ["Checkout"],
             "rec_mask": "strict"
         ]
-        let settings = CountlySessionReplayInternal.resolvedSettings(behaviorSettings, now: 1000)
+        let settings = CountlySessionReplayInternal.resolvedSettings(behaviorSettings, options: nil, now: 1000)
 
         XCTAssertEqual(settings[kCountlySRSettingEnabled] as? Bool, true)
         XCTAssertEqual(settings[kCountlySRSettingSampleRate] as? Double, 0.25)
@@ -70,8 +70,9 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
 
     /// Only the three masking levels that show texts do. Without one, or with anything else, every text is hidden.
     func test_settings_everyTextIsHiddenUntilAMaskLevelShowsIt() {
-        let hidesAll = { (settings: [String: Any]?) -> Bool? in
-            CountlySessionReplayInternal.resolvedSettings(settings, now: 1)[kCountlySRSettingMaskAllText] as? Bool
+        let hidesAll = { (server: [String: Any]?) -> Bool? in
+            let settings = CountlySessionReplayInternal.resolvedSettings(server, options: nil, now: 1)
+            return settings[kCountlySRSettingMaskAllText] as? Bool
         }
         for level in ["inputs", "sensitive", "partial"] {
             XCTAssertEqual(hidesAll(["rec_mask": level]), false, level)
@@ -86,7 +87,7 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
     /// What is hidden is told in the words of the server, also for a level this version does not know.
     func test_settings_tellWhatTheyHide_inTheWordsOfTheServer() {
         let told = { (settings: [String: Any]) -> NSDictionary? in
-            let resolved = CountlySessionReplayInternal.resolvedSettings(settings, now: 1)
+            let resolved = CountlySessionReplayInternal.resolvedSettings(settings, options: nil, now: 1)
             return CountlySessionReplayInternal.toldSettings(resolved)["values"] as? NSDictionary
         }
         for level in ["inputs", "sensitive", "strict", "a level to come"] {
@@ -102,13 +103,14 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
     func test_settings_studyIsUsedOnlyUntilItEnds() {
         let study: [String: Any] = ["id": "study1", "until": 5000, "md": 600, "idle": 300, "ia": true, "av": false]
 
-        let running = CountlySessionReplayInternal.resolvedSettings(["rec_st": study], now: 4999)
+        let running = CountlySessionReplayInternal.resolvedSettings(["rec_st": study], options: nil, now: 4999)
         XCTAssertEqual((running[kCountlySRSettingStudy] as? [String: Any])?["id"] as? String, "study1")
 
-        let ended = CountlySessionReplayInternal.resolvedSettings(["rec_st": study], now: 5000)
+        let ended = CountlySessionReplayInternal.resolvedSettings(["rec_st": study], options: nil, now: 5000)
         XCTAssertNil(ended[kCountlySRSettingStudy])
 
-        let withoutID = CountlySessionReplayInternal.resolvedSettings(["rec_st": ["until": 5000]], now: 1)
+        let withoutID = CountlySessionReplayInternal.resolvedSettings(
+            ["rec_st": ["until": 5000]], options: nil, now: 1)
         XCTAssertNil(withoutID[kCountlySRSettingStudy])
     }
 
