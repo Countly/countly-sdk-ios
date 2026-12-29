@@ -118,6 +118,49 @@ class CountlySegmentationTests: CountlyBaseTestCase {
         XCTAssertEqual("a\u{FFFD}b", request["device_id"] as? String)
     }
 
+    /**
+     * <pre>
+     * A key that is not text, which Swift takes in every dictionary without a key type, is sent as text and cut to the
+     * key limit.
+     *
+     * 1- Start with a key limit of 5 and a number as a key in the global view segmentation
+     * 2- Start and stop a view with a number as a key each time, and verify both events have the keys as text
+     * 3- End a custom trace and save custom user properties with a number as a key, and verify both are queued with the
+     *    key as text
+     * </pre>
+     */
+    func test_aKeyThatIsNotText_isSentAsText() throws {
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        config.sdkInternalLimits().setMaxKeyLength(5)
+        config.globalViewSegmentation = [1: "global"]
+        let sdk: Countly = Countly.sharedInstance()
+        sdk.start(with: config)
+
+        sdk.views().startView("view", segmentation: [404: "started"])
+        sdk.views().stopView(withName: "view", segmentation: [1_234_567: "stopped"])
+
+        let keysOfTheSDK: Set<AnyHashable> = ["name", "segment", "visit", "start"]
+        let views = try XCTUnwrap(TestUtils.getCurrentEQ()).map { event in
+            event.segmentation.filter { !keysOfTheSDK.contains($0.key) } as NSDictionary
+        }
+        XCTAssertEqual([["1": "global", "404": "started"], ["1": "global", "12345": "stopped"]], views)
+
+        sdk.startCustomTrace("trace")
+        sdk.endCustomTrace("trace", metrics: [404: 5])
+        Countly.user().custom = [404: "property"] as NSDictionary
+        Countly.user().save()
+
+        let trace = TestUtils.parseQueryString(
+            try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&apm=") }))["apm"] as? [String: Any]
+        let metrics = try XCTUnwrap(trace?["apm_metrics"] as? [String: Any])
+        XCTAssertEqual(["404", "duration"], metrics.keys.sorted())
+        XCTAssertEqual(5, metrics["404"] as? Int)
+        let user = TestUtils.parseQueryString(
+            try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("&user_details=") }))["user_details"]
+        XCTAssertEqual(["custom": ["404": "property"]] as NSDictionary, user as? NSDictionary)
+    }
+
     /// Only the half of a character is replaced, and a text without one stays the same object.
     func test_withoutHalfCharacters_replacesOnlyHalves() {
         let cases: [([unichar], [unichar])] = [

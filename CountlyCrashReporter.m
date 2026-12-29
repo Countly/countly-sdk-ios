@@ -704,7 +704,7 @@ void CountlyExceptionHandler(NSException *exception, bool isFatal, bool isAutoDe
         }
         
         if (crashData.crashSegmentation) {
-            // made fit for JSON first, as a key the crash filter added can be a number, which can not be truncated
+            // made fit for JSON first, so a value that is left out takes no place from one that is sent
             NSDictionary* truncatedCrashSegmentation = [CountlyJSONRepresentable(crashData.crashSegmentation) cly_truncated:@"Crash segmentation"];
             NSDictionary* limitedCrashSegmentation = [truncatedCrashSegmentation cly_limited:@"Crash segmentation"];
             crashReport[kCountlyCRKeyCustom] = limitedCrashSegmentation;

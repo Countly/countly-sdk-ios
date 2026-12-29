@@ -2027,13 +2027,15 @@ NSString* CountlyJSONFromObject(id object)
     return [CountlyJSONFromObject(self) cly_URLEscaped];
 }
 
+/// The dictionary with its keys as text, cut to the key limit, and its texts cut to the value limit. An app can use any object as
+/// a key, such as a number.
 - (NSDictionary *)cly_truncated:(NSString *)explanation
 {
     NSMutableDictionary* truncatedDict = self.mutableCopy;
-    [self enumerateKeysAndObjectsUsingBlock:^(NSString * key, id obj, BOOL * stop)
+    [self enumerateKeysAndObjectsUsingBlock:^(id key, id obj, BOOL * stop)
     {
-        NSString* truncatedKey = [key cly_truncatedKey:[explanation stringByAppendingString:@" key"]];
-        if (![truncatedKey isEqualToString:key])
+        NSString* truncatedKey = [[key description] cly_truncatedKey:[explanation stringByAppendingString:@" key"]];
+        if (![truncatedKey isEqual:key])
         {
             truncatedDict[truncatedKey] = obj;
             [truncatedDict removeObjectForKey:key];

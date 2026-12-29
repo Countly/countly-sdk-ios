@@ -851,6 +851,36 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
 
     /**
      * <pre>
+     * A key that is not text, which an exception can have in its user info, is sent as text instead of ending the app.
+     *
+     * 1- Start with a key limit of 5 and a crash filter that keeps the segmentation it gets
+     * 2- Record an exception whose user info has a number, a number with 7 digits and a text as keys
+     * 3- Verify the crash filter got each value under its key as text, cut to the limit
+     * 4- Verify the crash is queued with the same segmentation
+     * </pre>
+     */
+    func test_recordException_keysThatAreNotText_areSentAsText() throws {
+        var filtered: NSDictionary?
+        startForCrashReports { config in
+            config.sdkInternalLimits().setMaxKeyLength(5)
+            config.crashes().crashFilterCallback = { crash in
+                filtered = crash?.crashSegmentation.copy() as? NSDictionary
+                return false
+            }
+        }
+
+        Countly.sharedInstance().record(
+            NSException(
+                name: NSExceptionName("number_keys"), reason: "numbers",
+                userInfo: [404: "number", 1_234_567: "long number", "text": "kept"]))
+
+        let expected: NSDictionary = ["404": "number", "12345": "long number", "text": "kept"]
+        XCTAssertEqual(expected, filtered)
+        XCTAssertEqual(expected, try queuedCrash(named: "number_keys")["_custom"] as? NSDictionary)
+    }
+
+    /**
+     * <pre>
      * Nested values and null, which JSON can represent, are sent as they are, wherever they come from.
      *
      * 1- Start with an object in the global crash segmentation, and a crash filter that adds one to the segmentation
@@ -1474,6 +1504,34 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
 
         let crash = try queuedCrash(named: "automatic_crash")
         XCTAssertEqual("raised_here", crash["_error"] as? String)
+        XCTAssertEqual(false, crash["_nonfatal"] as? Bool)
+        haltWithAnEmptyStoredQueue()
+    }
+
+    /**
+     * <pre>
+     * An uncaught exception is reported when a key in its user info is not text.
+     *
+     * 1- Start with crash reporting while every request fails
+     * 2- Call the SDK's handler with an exception that has a number as a key in its user info, the way the runtime
+     *    calls it for an uncaught one
+     * 3- Verify the crash is queued with the key as text
+     * </pre>
+     */
+    func test_uncaughtExceptionHandler_aKeyThatIsNotText_keepsTheReport() throws {
+        NSSetUncaughtExceptionHandler(nil)
+        defer {
+            NSSetUncaughtExceptionHandler(nil)
+            MockURLProtocol.replyEmptyToEveryRequest()
+        }
+        startForCrashReports()
+        let sdkExceptionHandler = try XCTUnwrap(NSGetUncaughtExceptionHandler())
+
+        sdkExceptionHandler(
+            RaisedException(name: NSExceptionName("number_key_crash"), reason: "uncaught", userInfo: [404: "number"]))
+
+        let crash = try queuedCrash(named: "number_key_crash")
+        XCTAssertEqual(["404": "number"] as NSDictionary, crash["_custom"] as? NSDictionary)
         XCTAssertEqual(false, crash["_nonfatal"] as? Bool)
         haltWithAnEmptyStoredQueue()
     }

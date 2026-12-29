@@ -1482,6 +1482,23 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
         XCTAssertEqual(10, second["k"] as? Int)
     }
 
+    /// A key that is not text, which Objective-C takes in a dictionary without a key type, is set as a custom property
+    /// under its text.
+    func test_setProperties_aKeyThatIsNotText_isSentAsText() {
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        Countly.sharedInstance().start(with: config)
+
+        let properties: NSDictionary = [404: "number", "text": "kept"]
+        Countly.user().perform(#selector(CountlyUserDetails.setProperties(_:)), with: properties)
+        Countly.user().save()
+
+        let request = TestUtils.getCurrentRQ()?.first { $0.contains("&user_details=") }
+        XCTAssertEqual(
+            ["custom": ["404": "number", "text": "kept"]] as NSDictionary,
+            TestUtils.parseQueryString(request ?? "")["user_details"] as? NSDictionary)
+    }
+
     /// A key of the custom dictionary past the key length limit is recognized in its shortened form.
     func test_combine_modifierAfterLongCustomDictionaryKey() throws {
         let config = createBaseConfig()

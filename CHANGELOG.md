@@ -42,6 +42,7 @@
 * Mitigated an issue where an event, a crash report or user properties were lost when a length limit cut a text in the middle of an emoji.
 * Mitigated an issue where half of an emoji in a text of the app lost events, crashed the app in an exception or blocked the queue in a direct request.
 * Mitigated an issue where one value that cannot be sent, such as NaN, lost the whole crash report or custom trace it was in.
+* Mitigated an issue where a dictionary key that is not a string, such as a number in the "userInfo" of an exception, could crash the app or lose its crash report.
 * Mitigated an issue where the health check request did not carry the app version.
 * Mitigated an issue where the breadcrumbs of a recorded error were sent again with every later crash report.
 * Mitigated an issue where a crash report could carry the breadcrumbs of the previous user after a device ID change without merge.
