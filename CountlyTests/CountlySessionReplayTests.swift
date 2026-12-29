@@ -90,12 +90,15 @@ final class CountlySessionReplayTests: CountlySessionReplayTestCase {
 
     /// What is hidden is told in the words of the server, also for a level this version does not know.
     func test_settings_tellWhatTheyHide_inTheWordsOfTheServer() {
-        let told = { (settings: [String: Any]) -> NSDictionary? in
-            let resolved = CountlySessionReplayInternal.resolvedSettings(settings, options: nil, now: 1)
-            return CountlySessionReplayInternal.toldSettings(resolved)["values"] as? NSDictionary
+        let told = { (server: [String: Any]) -> NSDictionary in
+            let settings = CountlySessionReplayInternal.resolvedSettings(server, options: nil, now: 1)
+            let values = CountlySessionReplayInternal.toldSettings(settings, at: 0)["values"] as? [String: Any] ?? [:]
+            return values.filter { ["rec_mask", "rec_part", "rec_scr"].contains($0.key) } as NSDictionary
         }
         for level in ["inputs", "sensitive", "strict", "a level to come"] {
-            let hidden: [String: Any] = ["rec_mask": level.contains(" ") ? "strict" : level, "rec_scr": [Any]()]
+            let hidden: [String: Any] = [
+                "rec_mask": level.contains(" ") ? "strict" : level, "rec_part": "start", "rec_scr": [Any]()
+            ]
             XCTAssertEqual(told(["rec_mask": level]), hidden as NSDictionary)
         }
         let rules = [["v": "Account*", "m": "text"], ["v": "Card", "m": "all"], ["v": "Pin", "m": "a level to come"]]

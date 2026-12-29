@@ -53,6 +53,8 @@ static const long long kCountlySRPointerIntervalMs = 50;
 static const long long kCountlySRRecentActivityMs = 60000;
 // the longest trigger key the server accepts in a recording's meta
 static const NSUInteger kCountlySRMaxTriggerKeyLength = 256;
+// and the longest list of names in its settings, with names up to the same length
+static const NSUInteger kCountlySRMostToldNames = 50;
 static const NSUInteger kCountlySRMostClicksInChunk = 50;
 
 typedef NS_ENUM(NSInteger, CLYSRPointerKind)
@@ -684,21 +686,54 @@ static NSString* CountlySRToday(void)
     return [settings[kCountlySRSettingMaskTextPart] boolValue];
 }
 
-/// What settings hide, by the keys of the server. It is sent with a recording, whose lists then name no screen and no
-/// element by a text the recording hides.
-+ (NSDictionary *)toldSettings:(NSDictionary *)settings
+/// A name as a recording can tell it to the server. Half of an emoji has no form in JSON, and would lose the recording.
++ (NSString *)toldName:(NSString *)name
+{
+    return [CountlySessionReplayRecorder text:name.cly_withoutHalfCharacters cutTo:kCountlySRMaxTriggerKeyLength];
+}
+
+/// The names in a list of triggers, without the conditions one can have, as far as the server takes them.
++ (NSArray<NSString *> *)namesOfTriggers:(NSArray *)triggers
+{
+    NSMutableArray<NSString *>* names = NSMutableArray.new;
+    for (id trigger in triggers)
+    {
+        id name = [trigger isKindOfClass:NSDictionary.class] ? ((NSDictionary *)trigger)[@"key"] : trigger;
+        if ([name isKindOfClass:NSString.class] && names.count < kCountlySRMostToldNames)
+            [names addObject:[self toldName:name]];
+    }
+
+    return names;
+}
+
+/// All settings, by the keys and with the values they have on the server, where a share is in percent. They are sent with a
+/// recording: the server shows what it was made with, and names no screen and no element by a text it hides.
+/// @param at when the server gave the settings in use, in milliseconds, 0 when it gave none
++ (NSDictionary *)toldSettings:(NSDictionary *)settings at:(long long)at
 {
     NSArray<NSString *>* levelsOfScreens = @[@"", @"sensitive", @"partial", @"text", @"all"];
     NSMutableArray<NSDictionary *>* screens = NSMutableArray.new;
     for (NSDictionary* rule in settings[kCountlySRSettingHiddenScreens])
-        [screens addObject:@{@"v": rule[@"v"], @"m": levelsOfScreens[[rule[@"m"] unsignedIntegerValue]]}];
+        [screens addObject:@{@"v": [self toldName:rule[@"v"]], @"m": levelsOfScreens[[rule[@"m"] unsignedIntegerValue]]}];
 
     NSArray<NSString *>* levels = @[@"inputs", @"sensitive", @"partial", @"strict"];
-    NSMutableDictionary* values = @{@"rec_mask": levels[(NSUInteger)[self hidesEverywhereOf:settings]], @"rec_scr": screens}.mutableCopy;
-    if ([self showsParts:settings])
-        values[@"rec_part"] = [settings[kCountlySRSettingShowsEnd] boolValue] ? @"end" : @"start";
-
-    return @{@"values": values};
+    NSDictionary* values = @{
+        @"rec": settings[kCountlySRSettingEnabled],
+        @"rec_mask": levels[(NSUInteger)[self hidesEverywhereOf:settings]],
+        @"rec_part": [settings[kCountlySRSettingShowsEnd] boolValue] ? @"end" : @"start",
+        @"rec_scr": screens,
+        @"rec_sr": @(round([settings[kCountlySRSettingSampleRate] doubleValue] * 10000) / 100),
+        @"rec_w": settings[kCountlySRSettingWindow],
+        @"rec_a": settings[kCountlySRSettingAfter],
+        @"rec_md": settings[kCountlySRSettingMaxDuration],
+        @"rec_mb": settings[kCountlySRSettingMaxBytes],
+        @"rec_pd": settings[kCountlySRSettingMaxPerDay],
+        @"rec_tcf": settings[kCountlySRSettingCrashFatal],
+        @"rec_tcn": settings[kCountlySRSettingCrashNonfatal],
+        @"rec_te": [self namesOfTriggers:settings[kCountlySRSettingEvents]],
+        @"rec_tv": [self namesOfTriggers:settings[kCountlySRSettingViews]],
+    };
+    return at > 0 ? @{@"at": @(at), @"values": values} : @{@"values": values};
 }
 
 /// What is hidden of the texts of the screen shown now.
@@ -1098,7 +1133,7 @@ static NSString* CountlySRToday(void)
 
     [_waiting removeAllObjects];
     [_buffer removeAllObjects];
-    NSDictionary* told = [CountlySessionReplayInternal toldSettings:_settings];
+    NSDictionary* told = [CountlySessionReplayInternal toldSettings:_settings at:CountlyServerConfig.sharedInstance.timestamp];
     _studyRecording[@"settings"] = told;
     for (NSMutableDictionary* recording in _triggeredRecordings)
     {
@@ -1444,7 +1479,7 @@ static NSString* CountlySRToday(void)
         @"kind": kCountlySRKindStudy,
         @"study": study[@"id"],
         @"studyAnswer": study,
-        @"settings": [CountlySessionReplayInternal toldSettings:_settings],
+        @"settings": [CountlySessionReplayInternal toldSettings:_settings at:CountlyServerConfig.sharedInstance.timestamp],
         @"t0": _currentChunk[@"t0"] ?: @(CountlySRNow()),
         @"seq": @0,
     }.mutableCopy;
@@ -1528,7 +1563,7 @@ static NSString* CountlySRToday(void)
         @"rid": recordingID ?: [CountlySessionReplayInternal randomIDWithPrefix:@"r"],
         @"kind": kCountlySRKindTriggered,
         @"trigger": trigger,
-        @"settings": [CountlySessionReplayInternal toldSettings:_settings],
+        @"settings": [CountlySessionReplayInternal toldSettings:_settings at:CountlyServerConfig.sharedInstance.timestamp],
         @"t0": _buffer.firstObject[@"t0"] ?: @(now),
         @"chunks": _buffer.mutableCopy,
     }.mutableCopy;

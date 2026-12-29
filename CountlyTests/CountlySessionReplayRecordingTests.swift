@@ -216,8 +216,13 @@ final class CountlySessionReplayRecordingTests: CountlySessionReplayTestCase {
         let meta = try XCTUnwrap(JSONSerialization.jsonObject(with: metaData) as? [String: Any])
         XCTAssertEqual((meta["trigger"] as? [String: Any])?["key"] as? String, "checkout failed")
         XCTAssertEqual(meta["kind"] as? String, "triggered")
-        let hidden: [String: Any] = ["rec_mask": "inputs", "rec_scr": [Any]()]
-        XCTAssertEqual(meta["settings"] as? NSDictionary, ["values": hidden] as NSDictionary)
+        let told: [String: Any] = [
+            "rec": true, "rec_mask": "inputs", "rec_part": "start", "rec_scr": [Any](), "rec_sr": 100, "rec_w": 40,
+            "rec_a": 0, "rec_md": 300, "rec_mb": 2_000_000, "rec_pd": 10, "rec_tcf": true, "rec_tcn": true,
+            "rec_te": [Any](), "rec_tv": [Any]()
+        ]
+        XCTAssertEqual(meta["settings"] as? NSDictionary, ["at": 1, "values": told] as NSDictionary)
+        XCTAssertTrue(String(decoding: metaData, as: UTF8.self).contains(#""rec_tcn":true"#), "no number")
     }
 
     func test_uploader_stoppedWithRemovalDeletesWaitingChunksAndTakesNoMore() throws {

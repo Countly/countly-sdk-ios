@@ -73,6 +73,12 @@ final class CountlySessionReplayConfigTests: CountlySessionReplayTestCase {
         XCTAssertEqual(config.getWarnings(), [], line: line)
     }
 
+    /// What a recording that is made with settings tells of them.
+    private func told(_ server: [String: Any]?, _ config: CountlySessionReplayConfig, at time: Int64) -> NSDictionary {
+        let settings = CountlySessionReplayInternal.resolvedSettings(server, options: config.getOptions(), now: 0)
+        return NSDictionary(dictionary: CountlySessionReplayInternal.toldSettings(settings, at: time))
+    }
+
     /// Each option holds until the server sets the same, whatever that is.
     func test_eachOption_isInForceUntilTheServerSetsTheSame() {
         assertOption("rec", options { $0.enableRecording() }, true, false, false)
@@ -228,14 +234,90 @@ final class CountlySessionReplayConfigTests: CountlySessionReplayTestCase {
         XCTAssertTrue(config.getWarnings().first?.contains("Screen51") == true)
     }
 
-    /// An app that turns recording on is recorded until the server turns it off, and again when the server says nothing
-    /// of it any more.
+    /// A recording tells every setting in force, wherever it is from, the share in percent, and when the server gave
+    /// its settings.
+    func test_everySettingInForce_isTold() {
+        let byDefault: [String: Any] = [
+            "rec": false, "rec_mask": "sensitive", "rec_part": "start", "rec_scr": [Any](), "rec_sr": 100, "rec_w": 40,
+            "rec_a": 10, "rec_md": 300, "rec_mb": 2_000_000, "rec_pd": 10, "rec_tcf": true, "rec_tcn": true,
+            "rec_te": [Any](), "rec_tv": [Any]()
+        ]
+        XCTAssertEqual(told(nil, CountlySessionReplayConfig(), at: 0), ["values": byDefault] as NSDictionary)
+
+        let config = options {
+            $0.enableRecording()
+            $0.setMaskingLevel(.partial)
+            $0.setShownPart(.end)
+            $0.maskScreen("Account*", level: .strict)
+            $0.blockScreen("Pin")
+            $0.setSampleRate(0.995)
+            $0.setSecondsBeforeTrigger(20)
+            $0.setSecondsAfterTrigger(5)
+            $0.setMaxDuration(60)
+            $0.setMaxBytes(500_000)
+            $0.setMaxPerDay(3)
+            $0.setTriggerCrashes(fatal: true, nonfatal: false)
+            $0.setTriggerEvents(["buy", "pay"])
+            $0.setTriggerViews(["Cart"])
+        }
+        let screens = [["v": "Account*", "m": "text"], ["v": "Pin", "m": "all"]]
+        var values: [String: Any] = [
+            "rec": true, "rec_mask": "partial", "rec_part": "end", "rec_scr": screens, "rec_sr": 99.5, "rec_w": 20,
+            "rec_a": 5, "rec_md": 60, "rec_mb": 500_000, "rec_pd": 3, "rec_tcf": true, "rec_tcn": false,
+            "rec_te": ["buy", "pay"], "rec_tv": ["Cart"]
+        ]
+        XCTAssertEqual(told(nil, config, at: 0), ["values": values] as NSDictionary)
+
+        let withCondition: [String: Any] = ["key": "sell", "sg": ["amount": 1]]
+        let events: [Any] = [withCondition, 7, "sold"]
+        let server: [String: Any] = ["rec_mask": "inputs", "rec_sr": 0.5, "rec_w": 30, "rec_te": events]
+        let ofTheServer: [String: Any] = ["rec_mask": "inputs", "rec_sr": 50, "rec_w": 30, "rec_te": ["sell", "sold"]]
+        values.merge(ofTheServer) { $1 }
+        let time: Int64 = 1_681_808_287_464
+        XCTAssertEqual(told(server, config, at: time), ["at": time, "values": values] as NSDictionary)
+    }
+
+    /// The server takes lists of fifty names of 256 characters, and no settings at all with a longer one.
+    func test_longLists_areToldAsFarAsTheServerTakesThem() throws {
+        let name = String(repeating: "a", count: 255)
+        let names = Array(repeating: name + "\u{1F600} and more", count: 60)
+        let config = options {
+            $0.setTriggerEvents(names)
+            $0.setTriggerViews(names)
+            $0.blockScreen(names[0])
+        }
+        let values = try XCTUnwrap(told(nil, config, at: 0)["values"] as? [String: Any])
+        for key in ["rec_te", "rec_tv"] {
+            XCTAssertEqual(values[key] as? [String], Array(repeating: name, count: 50), key)
+        }
+        XCTAssertEqual((values["rec_scr"] as? [[String: String]])?.first?["v"], name)
+        XCTAssertEqual((inForce(nil, config)["rec_te"] as? [String])?.count, 60, "all of them are in force")
+    }
+
+    /// Half of a character in a name, as an app that cuts its texts leaves it, does not lose the recordings.
+    func test_halfOfACharacterInAName_isToldAsJSON() {
+        let config = options {
+            $0.setTriggerEvents([TestUtils.halfCharacter])
+            $0.blockScreen(TestUtils.halfCharacter)
+        }
+        XCTAssertNoThrow(try JSONSerialization.data(withJSONObject: told(nil, config, at: 0)))
+    }
+
+    /// An app that turns recording on is recorded with its options until the server turns it off, and again when the
+    /// server says nothing of it any more.
     func test_recordingTurnedOnByTheApp_followsTheServer() {
-        CountlySessionReplay.sharedInstance().enable(with: options { $0.enableRecording() })
+        let given = options {
+            $0.enableRecording()
+            $0.setMaskingLevel(.strict)
+        }
+        CountlySessionReplay.sharedInstance().enable(with: given)
         let config = TestUtils.createBaseConfig()
         Countly.sharedInstance().start(with: config)
         XCTAssertNotNil(stream, "before the server answered")
         XCTAssertNotNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
+        let replay = CountlySessionReplayInternal.sharedInstance()
+        let recording = (replay.value(forKey: "triggeredRecordings") as? [NSDictionary])?.first
+        XCTAssertEqual(recording?["settings"] as? NSDictionary, told(nil, given, at: 0))
 
         applyBehaviorSettings(["rec": false], config: config)
         XCTAssertNil(stream)

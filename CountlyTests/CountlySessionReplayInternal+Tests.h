@@ -24,8 +24,8 @@
 // What settings hide of the texts of every screen.
 + (CLYSRHides)hidesEverywhereOf:(NSDictionary *)settings NS_SWIFT_NAME(hidesEverywhere(of:));
 
-// What settings hide, as a recording tells it to the server.
-+ (NSDictionary *)toldSettings:(NSDictionary *)settings;
+// Settings as a recording tells them to the server, and when the server gave them, 0 when it did not.
++ (NSDictionary *)toldSettings:(NSDictionary *)settings at:(long long)at;
 
 @end
 

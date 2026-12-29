@@ -396,5 +396,36 @@ final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
         TestUtils.waitUntil("a change of the settings", timeout: 1) { settings() != ["rec": true] }
         XCTAssertEqual(settings(), ["rec": true])
         XCTAssertEqual(storedSettings()["rec"] as? Bool, true)
+        XCTAssertEqual(CountlyServerConfig.sharedInstance().timestamp(), 1, "nor does it change their time")
+    }
+
+    /**
+     * <pre>
+     * The library can ask when the server gave the settings in use, also when an answer changes nothing else.
+     *
+     * 1- Start without settings, and verify there is no time
+     * 2- Have the server answer the same settings at two times, and verify each time is the one in use
+     * </pre>
+     */
+    func test_serverSettings_comeWithTheirTime() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        MockURLProtocol.replyEmptyToEveryRequest()
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        var config = CountlyConfig()
+        startWithHooks {
+            $0.urlSessionConfiguration.protocolClasses = [MockURLProtocol.self]
+            config = $0
+        }
+        let settings: CountlyServerConfig = CountlyServerConfig.sharedInstance()
+        XCTAssertEqual(settings.timestamp(), 0)
+
+        for time in [1_681_808_287_464, 1_681_808_297_464] as [Int64] {
+            MockURLProtocol.requestHandler = { request in
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)
+                return (Data(#"{"v": 2, "t": \#(time), "c": {"rec": true}}"#.utf8), response, nil)
+            }
+            settings.fetch(config)
+            XCTAssertTrue(TestUtils.waitUntil("the answer is applied") { settings.timestamp() == time })
+        }
     }
 }
