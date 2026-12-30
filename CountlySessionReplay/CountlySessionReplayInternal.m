@@ -1902,10 +1902,11 @@ static NSString* CountlySRToday(void)
 }
 
 /// Keeps a click that only the recorder found with the current chunk, and records it at once while a recording wants it.
+/// One made without the consent for clicks is never recorded, also when a trigger comes after that consent.
 - (void)addClick:(NSDictionary *)segmentation at:(NSTimeInterval)timestamp
 {
     NSMutableArray<NSMutableDictionary *>* clicks = _currentChunk[@"clicks"];
-    if (!clicks || clicks.count >= kCountlySRMostClicksInChunk)
+    if (!clicks || clicks.count >= kCountlySRMostClicksInChunk || !CountlyConsentManager.sharedInstance.consentForClicks)
         return;
 
     NSMutableDictionary* told = segmentation.mutableCopy;

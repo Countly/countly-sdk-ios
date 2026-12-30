@@ -345,6 +345,17 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         }
     }
 
+    /// A tap needs the consent for clicks when it is made: with one given before the trigger only the taps after it are
+    /// recorded.
+    func test_aKeptTap_needsTheConsentForClicksWhenItIsMade() throws {
+        try record(["rec": true, "rec_a": 60], requiresConsent: true)
+        tap(showButton("Before"))
+        Countly.sharedInstance().giveConsent(forFeature: .clicks)
+        tap(showButton("After"))
+        trigger()
+        XCTAssertEqual(["After"], words())
+    }
+
     /// Who wants the tap on a screen that turns out to be hidden.
     private enum Wanted: CaseIterable {
         case byAStudy, byATriggerBeforeTheName, byATriggerAfterTheName
