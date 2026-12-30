@@ -1923,12 +1923,13 @@ static NSString* CountlySRToday(void)
     return [NSString stringWithFormat:@"%lu %@", (unsigned long)CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount, CountlyConnectionManager.sharedInstance.appKey];
 }
 
-/// Records the clicks that are not recorded yet, when chunks can be sent: with the consent, and only for the user who made them.
+/// Records the clicks that are not recorded yet, when chunks can be sent: with the consents of Session Replay and of clicks, and
+/// only for the user who made them.
 - (void)recordClicks:(NSArray<NSMutableDictionary *> *)clicks
 {
     [self sendSoon:@[] with:^(NSArray<NSDictionary *>* chunks)
     {
-        if (!CountlyConsentManager.sharedInstance.consentForSessionReplay)
+        if (!CountlyConsentManager.sharedInstance.consentForSessionReplay || !CountlyConsentManager.sharedInstance.consentForClicks)
             return;
 
         for (NSMutableDictionary* click in clicks)
