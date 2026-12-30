@@ -160,6 +160,12 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
         return;
     }
 
+    if (CountlyAgentSignals.sharedInstance.isIgnored)
+    {
+        CLY_LOG_D(@"%s, runs with agent evidence are ignored, ignoring", __FUNCTION__);
+        return;
+    }
+
     if (deviceIDMergeCount != CountlyCommon.sharedInstance.deviceIDMergeCount)
     {
         CLY_LOG_D(@"%s, the user it was armed for was merged into another since, the server cancelled the run, ignoring", __FUNCTION__);
@@ -241,6 +247,12 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
         return;
     }
 
+    if (CountlyAgentSignals.sharedInstance.isIgnored)
+    {
+        CLY_LOG_D(@"%s, the run is ignored as an agent's since, dropping the report", __FUNCTION__);
+        return;
+    }
+
     if (atomic_load(&suspendCount) != suspendCountAtStart)
     {
         CLY_LOG_D(@"%s, the app went to the background during the battery, its probes stalled, dropping the report and running it again in the foreground", __FUNCTION__);
@@ -261,7 +273,7 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
 }
 
 /// Probes every row sequentially against the configured host. Rows not reached before the battery cap report 'not run'.
-/// Stops early when the app goes to the background or a consent is required that the user has not decided about, the report is dropped then anyway.
+/// Stops early when the app goes to the background, a consent is required that the user has not decided about, or the run is ignored as an agent's, the report is dropped then anyway.
 - (NSArray<NSDictionary *> *)runBattery:(long long)scLatencyMs suspendCountAtStart:(unsigned int)suspendCountAtStart
 {
     NSString *serverURL = CountlyConnectionManager.sharedInstance.host;
@@ -276,7 +288,7 @@ static NSMutableDictionary *CountlyCTResultRow(NSString *feature, BOOL ok, NSInt
     NSMutableArray<NSDictionary *> *results = NSMutableArray.new;
     for (NSDictionary *row in CountlyConnectionTest.rows)
     {
-        if (self.halted || atomic_load(&suspendCount) != suspendCountAtStart || CountlyConsentManager.sharedInstance.isUndecided)
+        if (self.halted || atomic_load(&suspendCount) != suspendCountAtStart || CountlyConsentManager.sharedInstance.isUndecided || CountlyAgentSignals.sharedInstance.isIgnored)
             break;
 
         NSArray<NSString *> *paths = row[kRowPaths];
