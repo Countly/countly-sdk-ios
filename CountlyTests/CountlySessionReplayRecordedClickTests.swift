@@ -235,7 +235,7 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         let button = showButton("Pay now")
         (0..<4).forEach { _ in tap(button) }
         XCTAssertEqual(0, clicks().count, "the taps wait")
-        let told = try XCTUnwrap(clicks("rage_click").first).segmentation
+        let told = try XCTUnwrap(clicks("rage_click").first?.segmentation)
         XCTAssertEqual("Pay now", told["txt"] as? String)
         XCTAssertNil(told["source"])
 
@@ -251,7 +251,7 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         nameHome()
         let button = showButton("Pay now")
         (0..<4).forEach { _ in tap(button) }
-        let told = try XCTUnwrap(clicks("rage_click").first).segmentation
+        let told = try XCTUnwrap(clicks("rage_click").first?.segmentation)
         XCTAssertNil(told["txt"])
         XCTAssertNotNil(told["sel"])
     }
