@@ -216,7 +216,7 @@ static dispatch_once_t onceToken;
 }
 
 /// Records the row of taps as a rage click, with the time, place and element of its first tap, at most 10 in one stay on a view.
-/// Session Replay gets one that the app did not turn on.
+/// One in an app that did not turn them on is left to Session Replay, which asked for its taps.
 - (void)recordRageClick
 {
     if (![self.firstTapStay isEqualToString:self.countedStay])
@@ -237,11 +237,13 @@ static dispatch_once_t onceToken;
 
     NSMutableDictionary* segmentation = self.firstTapSegmentation.mutableCopy;
     segmentation[@"type"] = @"rage_click";
+    if (self.isAskedFor)
+        [CountlySessionReplayHooksCurrent() rageClickReceived:segmentation timestamp:self.firstTapTimestamp isRecordedBySDK:self.isActive];
+    else
+        segmentation[@"txt"] = nil;
+
     if (!self.isActive)
-    {
-        [CountlySessionReplayHooksCurrent() rageClickReceived:segmentation timestamp:self.firstTapTimestamp];
         return;
-    }
 
     [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventAction segmentation:segmentation count:1 sum:0 duration:0 ID:CountlyCommon.sharedInstance.randomEventID timestamp:self.firstTapTimestamp];
 }

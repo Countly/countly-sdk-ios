@@ -134,6 +134,8 @@ static NSString* CountlySRToday(void)
     // what waits a moment before it is sent or recorded, in case it shows a screen that turns out to be hidden: its chunks and how to send them
     NSMutableArray<NSMutableDictionary *> *_waiting;
     long long _lastActivity;
+    // a rage click that began before this is another user's, or can have words that are hidden by now
+    long long _clicksSince;
     long long _lastPointerMove;
     // the one finger that is followed
     __weak UITouch *_trackedTouch;
@@ -863,6 +865,7 @@ static NSString* CountlySRToday(void)
 
     CLY_LOG_D(@"%s the screen is one the project hides, hides: [%ld]", __FUNCTION__, (long)_recorder.hides);
     long long since = now - kCountlySRScreenChangeMs;
+    _clicksSince = now;
     [self hideChunksIn:_buffer since:since];
     for (NSDictionary* recording in [_triggeredRecordings arrayByAddingObjectsFromArray:_waiting])
         [self hideChunksIn:recording[@"chunks"] since:since];
@@ -1115,6 +1118,7 @@ static NSString* CountlySRToday(void)
     _recorder.hides = _hidesAtStart;
     _hidesLessSince = 0;
     _lastActivity = CountlySRNow();
+    _clicksSince = _lastActivity;
     _lastLocation = nil;
     CountlyConnectionManager.sharedInstance.recordingStreamID = _stream;
     [CountlyRageClickTracker.sharedInstance startFollowingTouches];
@@ -1144,6 +1148,7 @@ static NSString* CountlySRToday(void)
         recording[@"settings"] = told;
     }
 
+    _clicksSince = CountlySRNow();
     [self beginChunk];
 }
 
@@ -1892,13 +1897,22 @@ static NSString* CountlySRToday(void)
     }
 
     [self addClick:told at:timestamp];
-    // a rage click the app turned on is recorded at once, when the screen can still turn out to be one the project hides
-    return [_settings[kCountlySRSettingHiddenScreens] count] ? nil : told[@"txt"];
+    return told[@"txt"];
 }
 
-- (void)rageClickReceived:(NSDictionary *)segmentation timestamp:(NSTimeInterval)timestamp
+- (void)rageClickReceived:(NSMutableDictionary *)segmentation timestamp:(NSTimeInterval)timestamp isRecordedBySDK:(BOOL)isRecordedBySDK
 {
-    [self addClick:segmentation at:timestamp];
+    BOOL mayBeTold = timestamp * 1000 >= _clicksSince;
+    if (!isRecordedBySDK)
+    {
+        if (mayBeTold)
+            [self addClick:segmentation at:timestamp];
+        return;
+    }
+
+    // the SDK records it at once, when the screen can still turn out to be one the project hides
+    if (!mayBeTold || [_settings[kCountlySRSettingHiddenScreens] count])
+        segmentation[@"txt"] = nil;
 }
 
 /// Keeps a click that only the recorder found with the current chunk, and records it at once while a recording wants it.

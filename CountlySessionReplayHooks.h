@@ -56,11 +56,13 @@ extern NSString* const kCountlyReservedEventRecordingStart;
 /// @return The words a recording shows on the view, for a rage click that starts with this tap. nil when it shows none
 - (nullable NSString *)tapReceived:(nullable UIView *)element segmentation:(NSDictionary *)segmentation timestamp:(NSTimeInterval)timestamp;
 
-/// Taps that @c tapReceived:segmentation:timestamp: got became a rage click, which the app did not turn on. Called on the main
-/// thread.
-/// @param segmentation The rage click as its event tells it, with the first tap of it
-/// @param timestamp When that tap happened, in seconds since 1970
-- (void)rageClickReceived:(NSDictionary *)segmentation timestamp:(NSTimeInterval)timestamp;
+/// Taps became a rage click, the last of them the one @c tapReceived:segmentation:timestamp: just told of. One the app turned on is
+/// recorded by the SDK after this call, any other is left to the package. Called on the main thread.
+/// @param segmentation The rage click as its event tells it: what its first tap has, and "txt", the words of that tap, which the
+/// package takes out when the SDK may not tell them now
+/// @param timestamp When the first tap happened, in seconds since 1970
+/// @param isRecordedBySDK YES when the SDK records it, with what the segmentation has after this call
+- (void)rageClickReceived:(NSMutableDictionary *)segmentation timestamp:(NSTimeInterval)timestamp isRecordedBySDK:(BOOL)isRecordedBySDK;
 #endif
 
 /// The SDK halts: the package forgets this run, and deletes the chunks waiting to be sent when the storage is cleared.

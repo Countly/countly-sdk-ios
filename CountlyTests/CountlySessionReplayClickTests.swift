@@ -196,8 +196,9 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
      * <pre>
      * An app that turned rage clicks on gets the same ones whatever the library asks, and the library hears of them.
      *
-     * 1- Start with rage clicks and make one while the library does not ask and one while it does
-     * 2- Verify both are recorded once and told, the second one with the words the library shows
+     * 1- Start with rage clicks and make one while the library does not ask, one while it does, one whose words it
+     *    takes out, and one whose last tap it does not ask for
+     * 2- Verify all are recorded once and told, and only the second one has the words the library shows
      * </pre>
      */
     func test_rageClicksOfTheApp_doNotNeedTheLibrary() {
@@ -208,8 +209,15 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
         hooks.asksForTaps = true
         hooks.words = "Pay now"
         rageClicks(1, on: button)
-        XCTAssertEqual([nil, "Pay now"], rageClicks().map { $0.segmentation["txt"] as? String })
-        XCTAssertEqual(2, hooks.clicks.count)
+        hooks.takesWordsOut = true
+        rageClicks(1, on: button)
+        hooks.takesWordsOut = false
+        time += 1
+        taps(3, on: button)
+        hooks.asksForTaps = false
+        tap(button, at: spot)
+        XCTAssertEqual([nil, "Pay now", nil, nil], rageClicks().map { $0.segmentation["txt"] as? String })
+        XCTAssertEqual(4, hooks.clicks.count)
         XCTAssertEqual(0, hooks.rageClicks.count)
     }
 
@@ -258,6 +266,8 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
         let sdk = URL(fileURLWithPath: String(cString: image)).lastPathComponent
         XCTAssertEqual(sdk, try binary(of: #selector(UIApplication.sendEvent(_:))))
 
+        // a click of before the start belongs to no recording
+        time = floor(ProcessInfo.processInfo.systemUptime)
         rageClicks(1, on: button)
         XCTAssertEqual(0, rageClicks().count)
         XCTAssertNotNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))

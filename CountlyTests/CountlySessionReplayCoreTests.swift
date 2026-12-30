@@ -43,6 +43,7 @@ final class RecordingHooks: NSObject, CountlySessionReplayHooks {
     #if os(iOS)
     var asksForTaps = false
     var words: String?
+    var takesWordsOut = false
     private(set) var touches: [UITouch.Phase] = []
     private(set) var taps: [NSDictionary] = []
     private(set) var tapTimes: [TimeInterval] = []
@@ -62,9 +63,14 @@ final class RecordingHooks: NSObject, CountlySessionReplayHooks {
         return words
     }
 
-    func rageClickReceived(_ segmentation: [AnyHashable: Any], timestamp: TimeInterval) {
-        rageClicks.append(NSDictionary(dictionary: segmentation))
-        rageClickTimes.append(timestamp)
+    func rageClickReceived(_ segmentation: NSMutableDictionary, timestamp: TimeInterval, isRecordedBySDK: Bool) {
+        if takesWordsOut {
+            segmentation.removeObject(forKey: "txt")
+        }
+        if !isRecordedBySDK {
+            rageClicks.append(NSDictionary(dictionary: segmentation))
+            rageClickTimes.append(timestamp)
+        }
     }
     #endif
 }

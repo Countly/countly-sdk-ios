@@ -60,16 +60,17 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         return button
     }
 
-    /// Taps the middle of a view, as the SDK gets it from the system.
-    private func tap(_ view: UIView) {
+    /// Taps the middle of a view, now or at a time on the clock of touches, as the SDK gets it from the system.
+    private func tap(_ view: UIView, at time: TimeInterval? = nil) {
         let finger = Finger()
         finger.shownIn = view.window
         finger.place = middle(of: view)
         finger.target = view.window?.hitTest(finger.place, with: nil)
+        finger.time = time ?? finger.time
         let event = FingerEvent(finger)
         CountlyRageClickTracker.sharedInstance()?.follow(event)
         finger.now = .ended
-        finger.time = ProcessInfo.processInfo.systemUptime
+        finger.time = time ?? ProcessInfo.processInfo.systemUptime
         CountlyRageClickTracker.sharedInstance()?.follow(event)
     }
 
@@ -254,6 +255,36 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         let told = try XCTUnwrap(clicks("rage_click").first?.segmentation)
         XCTAssertNil(told["txt"])
         XCTAssertNotNil(told["sel"])
+    }
+
+    /// A rage click that began before its words are hidden, or before another user went on, is not recorded with the
+    /// taps, and one of the app has no words.
+    func test_aRageClickThatBeganBeforeAChange_hasNoWords() throws {
+        let titleIsHidden: [String: Any] = ["rec_st": study, "rec_scr": [["v": "Pin", "m": "strict"]]]
+        let changes: [String: (CountlyConfig) -> Void] = [
+            "settings": { self.applyBehaviorSettings(["rec_st": self.study, "rec_mask": "strict"], config: $0) },
+            "screen": { _ in self.name("Pin") },
+            "user": { _ in Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user") }
+        ]
+        for (what, change) in changes {
+            for isOfTheApp in [false, true] {
+                let config = try record(what == "screen" ? titleIsHidden : ["rec_st": study]) {
+                    $0.enableRageClickTracking = isOfTheApp
+                }
+                nameHome()
+                let button = showButton("Order 12500")
+                let first = ProcessInfo.processInfo.systemUptime
+                tap(button, at: first)
+                wait(0.01)
+                change(config)
+                recorder?.windowsOverride = [window]
+                (1...3).forEach { tap(button, at: first + 0.2 * Double($0)) }
+                wait(what == "screen" ? aMoment : 0)
+                let told = clicks("rage_click").map { $0.segmentation["txt"] as? String }
+                XCTAssertEqual(isOfTheApp ? [nil] : [], told, "\(what), of the app: \(isOfTheApp)")
+                Countly.sharedInstance().halt(true)
+            }
+        }
     }
 
     /// A tap that is in a study and in several triggered recordings is recorded once.
