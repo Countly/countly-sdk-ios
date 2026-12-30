@@ -84,6 +84,11 @@ static dispatch_once_t onceToken;
 
 - (BOOL)addToQueue:(NSString *)queryString
 {
+    return [self addToQueue:queryString evenIfAgentsAreIgnored:NO];
+}
+
+- (BOOL)addToQueue:(NSString *)queryString evenIfAgentsAreIgnored:(BOOL)evenIfAgentsAreIgnored
+{
     // NOTE: reachable from CountlySignalHandler through CountlyConnectionManager sendCrashReport. The warnings here and in
     // removeOldAgeRequestsFromQueue are safe there only because CountlyExceptionHandler stops the health tracker and the log
     // capture first, so CountlyInternalLog queues no work for them while an automatic crash is reported.
@@ -99,9 +104,16 @@ static dispatch_once_t onceToken;
         CLY_LOG_D(@"%s request is not queued, reason: query string is nil or empty", __FUNCTION__);
         return NO;
     }
+
+    if (!evenIfAgentsAreIgnored && CountlyAgentSignals.sharedInstance.isIgnored)
+    {
+        CLY_LOG_D(@"%s request is not queued, reason: runs with agent evidence are ignored, query string length: [%lu]", __FUNCTION__, (unsigned long)queryString.length);
+        return NO;
+    }
     
     queryString = [queryString stringByAppendingFormat:@"&%@=%@",
                    kCountlyAppVersionKey, CountlyDeviceInfo.appVersion];
+    queryString = [CountlyAgentSignals.sharedInstance queryStringByAddingMetric:queryString];
 
     @synchronized (self)
     {

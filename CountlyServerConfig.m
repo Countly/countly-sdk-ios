@@ -39,6 +39,8 @@
 @property (nonatomic) BOOL hasErasedLocation;
 @property (nonatomic) BOOL refreshContentZone;
 @property (nonatomic) BOOL backoffMechanism;
+@property (nonatomic) BOOL agentSignalsEnabled;
+@property (nonatomic) BOOL agentsIgnored;
 
 @property (nonatomic) NSInteger limitKeyLength;
 @property (nonatomic) NSInteger limitValueSize;
@@ -105,6 +107,8 @@ NSString *const kRViewTracking = @"vt";
 NSString *const kRLocationTracking = @"lt";
 NSString *const kRRefreshContentZone = @"rcz";
 NSString *const kRbackoffMechanism = @"bom";
+NSString *const kRAgentSignals = @"ags";
+NSString *const kRIgnoreAgents = @"iga";
 
 NSString *const kRLimitKeyLength = @"lkl";
 NSString *const kRLimitValueSize = @"lvs";
@@ -270,6 +274,8 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     _automaticViewTrackingEnabled = config.enableAutomaticViewTracking;
 #endif
     _automaticCrashReportingEnabled = [config.features containsObject:CLYCrashReporting];
+    _agentSignalsEnabled = !config.disableAgentSignals;
+    _agentsIgnored = config.ignoreAgents;
 
     CLY_LOG_D(@"%s automatic tracking flags seeded from the developer config, automaticSessionTracking: [%@], automaticViewTracking: [%@], automaticCrashReporting: [%@]", __FUNCTION__, _automaticSessionTrackingEnabled ? @"YES" : @"NO", _automaticViewTrackingEnabled ? @"YES" : @"NO", _automaticCrashReportingEnabled ? @"YES" : @"NO");
 
@@ -307,6 +313,8 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     values[kRAutomaticViewTracking] = @(config.enableAutomaticViewTracking);
 #endif
     values[kRAutomaticCrashReporting] = @([config.features containsObject:CLYCrashReporting]);
+    values[kRAgentSignals] = @(!config.disableAgentSignals);
+    values[kRIgnoreAgents] = @(config.ignoreAgents);
     _developerValues = values.copy;
 }
 
@@ -649,6 +657,8 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         kRLocationTracking,
         kRRefreshContentZone,
         kRbackoffMechanism,
+        kRAgentSignals,
+        kRIgnoreAgents,
         kRBOMAcceptedTimeout,
         kRBOMRQPercentage,
         kRBOMRequestAge,
@@ -703,6 +713,8 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     [self setBoolProperty:&_locationTracking fromDictionary:dictionary key:kRLocationTracking logString:logString];
     [self setBoolProperty:&_refreshContentZone fromDictionary:dictionary key:kRRefreshContentZone logString:logString];
     [self setBoolProperty:&_backoffMechanism fromDictionary:dictionary key:kRbackoffMechanism logString:logString];
+    [self setBoolProperty:&_agentSignalsEnabled fromDictionary:dictionary key:kRAgentSignals logString:logString];
+    [self setBoolProperty:&_agentsIgnored fromDictionary:dictionary key:kRIgnoreAgents logString:logString];
     [self setIntegerProperty:&_bomAcceptedTimeoutSeconds fromDictionary:dictionary key:kRBOMAcceptedTimeout logString:logString];
     [self setDoubleProperty:&_bomRQPercentage fromDictionary:dictionary key:kRBOMRQPercentage logString:logString];
     [self setIntegerProperty:&_bomRequestAge fromDictionary:dictionary key:kRBOMRequestAge logString:logString];
@@ -1055,7 +1067,7 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
             startBattery();
     };
     // Set default values
-    NSURLSessionTask *task = [CountlyCommon.sharedInstance immediateDataTaskWithRequest:[self serverConfigRequest] completionHandler:handler];
+    NSURLSessionTask *task = [CountlyCommon.sharedInstance immediateDataTaskWithRequest:[self serverConfigRequest] evenIfAgentsAreIgnored:YES completionHandler:handler];
     // IMMEDIATE REQUEST to find them better in search
     [task resume];
 }
@@ -1125,6 +1137,8 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     if (!dictionary[kRLogging]) _loggingEnabled = NO;
     if (!dictionary[kRRefreshContentZone]) _refreshContentZone = YES;
     if (!dictionary[kRbackoffMechanism]) _backoffMechanism = YES;
+    if (!dictionary[kRAgentSignals]) _agentSignalsEnabled = [self developerValueForKey:kRAgentSignals orCurrent:@YES].boolValue;
+    if (!dictionary[kRIgnoreAgents]) _agentsIgnored = [self developerValueForKey:kRIgnoreAgents orCurrent:@NO].boolValue;
     if (!dictionary[kRBOMAcceptedTimeout]) _bomAcceptedTimeoutSeconds = 10;
     if (!dictionary[kRBOMRQPercentage]) _bomRQPercentage = 0.5;
     if (!dictionary[kRBOMRequestAge]) _bomRequestAge = 24;

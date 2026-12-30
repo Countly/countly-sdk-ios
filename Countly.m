@@ -160,6 +160,10 @@ static dispatch_once_t onceToken;
     CountlyCrashReporter.sharedInstance.maxStackTraceLinesPerThread = config.sdkInternalLimits.getMaxStackTraceLinesPerThread;
     CountlyCrashReporter.sharedInstance.maxStackTraceLineLength = config.sdkInternalLimits.getMaxStackTraceLineLength;
 
+    // before anything is queued, so every request of an automated run carries the evidence or is refused, and after the
+    // limits, as a label given before the start is cut to them
+    [CountlyAgentSignals.sharedInstance startRun];
+
     CountlyConsentManager.sharedInstance.requiresConsent = config.requiresConsent;
     
     if (!config.appKey.length || [config.appKey isEqualToString:@"YOUR_APP_KEY"])
@@ -680,6 +684,12 @@ static dispatch_once_t onceToken;
     CLY_LOG_I(@"%s overriding metrics, keys: [%@], count: [%lu]", __FUNCTION__, metricsOverride.allKeys, (unsigned long)metricsOverride.count);
     CLY_LOG_D(@"%s metrics override detail, metricsOverride: [%@]", __FUNCTION__, metricsOverride);
     [CountlyConnectionManager.sharedInstance recordMetrics:metricsOverride];
+}
+
+- (void)setAgent:(NSString * _Nullable)label
+{
+    CLY_LOG_I(@"%s setting the app's agent label, labelProvided: [%@]", __FUNCTION__, label ? @"YES" : @"NO");
+    [CountlyAgentSignals.currentInstance setAgent:label];
 }
 
 - (void)flushQueues
@@ -1793,6 +1803,7 @@ static dispatch_once_t onceToken;
     [CountlyDeviceInfo.sharedInstance resetInstance];
     [CountlyConnectionManager.sharedInstance resetInstance];
     [CountlyServerConfig.sharedInstance resetInstance];
+    [CountlyAgentSignals.currentInstance resetInstance];
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
     [CountlyContentBuilderInternal.sharedInstance resetInstance];
 #endif

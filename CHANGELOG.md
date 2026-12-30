@@ -2,6 +2,7 @@
 * ! Minor breaking change ! SDK behavior settings can now also lift a consent requirement set with "requiresConsent". Leave the consent setting out of them to keep the app's own requirement.
 * ! Minor breaking change ! User properties set without the required consent for "users" are now discarded instead of kept until the consent is given.
 * ! Minor breaking change ! Views the app started now end when the device ID changes without merge, instead of starting again for the next user. Start the views the next user needs.
+* ! Minor breaking change ! Requests from a run that software drives, such as unit tests that run inside the app, now carry an "_agent" key in their metrics. Requests from other runs are unchanged.
 
 * Added AI observability, reached through "ai", which records the model calls, tool calls and answer ratings of the app for the AI analytics of the server. It needs the "CLYConsentEvents" consent when consent is required.
   * "recordInteraction:" records a model call, and "startInteractionWithModel:provider:" also measures its latency.
@@ -11,6 +12,10 @@
 * Added a new configuration option "enableTempConsentMode" to record in memory until the user gives or removes the consent for all features.
 * Added the "_has_hinge" metric on iOS, which tells whether the device is foldable.
 * Added a new configuration option "enableRageClickTracking" on iOS to record 4 quick taps on one spot of the screen as a rage click. It needs the "CLYConsentClicks" consent when consent is required. Update the Countly server first.
+* Added the "_agent" metric, which tells the server that software or an AI agent drives the app: "ag" when a test framework runs inside the app, "th" when the app was launched with "-CountlyAutomation" or "COUNTLY_AUTOMATION". It needs the metrics consent.
+* Added "disableAgentSignals" to the init config and support for the "ags" SDK behavior setting, which turn the "_agent" metric off.
+* Added "setAgent:" for reporting the app's own verdict that an AI agent drives the run. The label goes out in the "_agent" metric after "d:", and passing nil clears it. Call it before "startWithConfig:" to label the first session too.
+* Added "ignoreAgents" to the init config and support for the "iga" SDK behavior setting. With either on, a run that shows automation evidence or a "setAgent:" label queues only a device ID merge, sends no health check or connection test, and fetches no remote config, content or feedback widgets.
 
 * Mitigated an issue where events sent by content had no duration, so the average visible time of in-app messages and the average completion time of surveys were empty.
 * Mitigated an issue where, with manual sessions or after a device ID change, later sessions had no orientation event.

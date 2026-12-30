@@ -34,6 +34,8 @@ class CountlyCallbackBaseTestCase: XCTestCase {
         config.host = testHost
         config.enableDebug = true
         config.manualSessionHandling = true
+        // the tests run inside xctest, which the SDK reports as automation; the agent signal tests turn it back on
+        config.disableAgentSignals = true
         let sessionConfig = URLSessionConfiguration.default
         sessionConfig.protocolClasses = [MockURLProtocol.self]
         config.urlSessionConfiguration = sessionConfig

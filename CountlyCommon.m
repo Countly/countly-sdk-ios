@@ -1522,6 +1522,23 @@ void CountlyRunOnMainThread(dispatch_block_t block)
 
 - (NSURLSessionDataTask *)immediateDataTaskWithRequest:(NSURLRequest *)request completionHandler:(void (^)(NSData *, NSURLResponse *, NSError *))completionHandler
 {
+    return [self immediateDataTaskWithRequest:request evenIfAgentsAreIgnored:NO completionHandler:completionHandler];
+}
+
+- (NSURLSessionDataTask *)immediateDataTaskWithRequest:(NSURLRequest *)request evenIfAgentsAreIgnored:(BOOL)evenIfAgentsAreIgnored completionHandler:(void (^)(NSData *, NSURLResponse *, NSError *))completionHandler
+{
+    if (!evenIfAgentsAreIgnored && CountlyAgentSignals.sharedInstance.isIgnored)
+    {
+        CLY_LOG_D(@"%s request is not sent, reason: runs with agent evidence are ignored, path: [%@]", __FUNCTION__, request.URL.path);
+        // like the answer of a task, never before this method returns
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^
+        {
+            if (completionHandler)
+                completionHandler(nil, nil, CountlyAgentSignals.ignoredError);
+        });
+        return nil;
+    }
+
     NSURLRequest* sentRequest = request;
     void (^handler)(NSData *, NSURLResponse *, NSError *) = completionHandler;
     NSMutableURLRequest* compressedRequest = CountlyConnectionManager.sharedInstance.requestCompressionEnabled ? request.mutableCopy : nil;

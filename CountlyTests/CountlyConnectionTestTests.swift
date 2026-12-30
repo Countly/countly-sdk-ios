@@ -149,8 +149,9 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         return String(data: data, encoding: .utf8)!
     }
 
-    private func startSDK(customHeaders: [String: String]? = nil) {
+    private func startSDK(customHeaders: [String: String]? = nil, ignoreAgents: Bool = false) {
         let config = createBaseConfig()
+        config.ignoreAgents = ignoreAgents
         config.requiresConsent = false
         config.manualSessionHandling = true
         let sessionConfig = URLSessionConfiguration.ephemeral
@@ -445,6 +446,56 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
 
         XCTAssertTrue(recordedProbes().isEmpty, "no probe traffic for a report that could never be queued")
         XCTAssertFalse(connectionTest.isBatteryRunning)
+        XCTAssertTrue(queuedReports().isEmpty)
+    }
+
+    /**
+     * <pre>
+     * A run that is ignored as an agent's runs no battery, also when the answer that asks for it is the one that
+     * turns ignoring on. The tests run inside xctest, which is such evidence.
+     *
+     * 1- Answer the settings fetch with "iga" and the test armed
+     * 2- Verify no probe runs and no report is queued
+     * 3- Take the evidence away, as in a run a person drives, and verify a complete battery runs
+     * </pre>
+     */
+    func test_agentsIgnored_skipsTheBattery() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        var json = ServerConfigBuilder().buildJson()
+        var settings = try XCTUnwrap(json["c"] as? [String: Any])
+        settings["iga"] = true
+        json["c"] = settings
+        json["ct"] = 1
+        let reply = String(data: try JSONSerialization.data(withJSONObject: json), encoding: .utf8)!
+        installHandler(scResponse: reply)
+        startSDK()
+        TestUtils.sleep(1) {}
+
+        XCTAssertTrue(CountlyAgentSignals.sharedInstance()!.isIgnored(), "the answer turned ignoring on")
+        XCTAssertTrue(recordedProbes().isEmpty, "an ignored run sends no probe")
+        XCTAssertFalse(connectionTest.isBatteryRunning)
+        XCTAssertTrue(queuedReports().isEmpty)
+
+        CountlyAgentSignals.sharedInstance()?.setValue(nil, forKey: "evidence")
+        connectionTest.startBattery(withServerConfigLatency: 5)
+        _ = try XCTUnwrap(waitForReport())
+        XCTAssertEqual(expectedProbePaths.count, recordedProbes().count, "a person's run is tested in full")
+    }
+
+    /// A label that makes the run an ignored one stops the battery in the middle, and nothing is reported.
+    func test_labelSetDuringTheBattery_whileAgentsAreIgnored_stopsIt() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let evidenceTakenAway = DispatchSemaphore(value: 0)
+        installHandler(scResponse: armedResponse(), probeDelay: 0.1, holdSettingsUntil: evidenceTakenAway)
+        startSDK(ignoreAgents: true)
+        CountlyAgentSignals.sharedInstance()?.setValue(nil, forKey: "evidence")
+        evidenceTakenAway.signal()
+        TestUtils.waitUntil("the battery to start probing", timeout: batteryDeadline) { !self.recordedProbes().isEmpty }
+
+        Countly.sharedInstance().setAgent("acme")
+        TestUtils.waitUntil("the battery to stop", timeout: batteryDeadline) { !self.connectionTest.isBatteryRunning }
+
+        XCTAssertLessThan(recordedProbes().count, expectedProbePaths.count, "the battery stops probing")
         XCTAssertTrue(queuedReports().isEmpty)
     }
 

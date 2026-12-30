@@ -33,6 +33,7 @@
 #import "CountlyExperimentalConfig.h"
 #import "CountlyHealthTracker.h"
 #import "CountlyConnectionTest.h"
+#import "CountlyAgentSignals.h"
 #import "CountlyRageClickTracker.h"
 
 //NOTE: Error and Warning call through unconditionally, because CountlyInternalLog also increments the
@@ -77,6 +78,7 @@ NS_ERROR_ENUM(kCountlyErrorDomain)
     CLYErrorRemoteConfigGeneralAPIError = 10011,
     CLYErrorFeedbacksGeneralAPIError = 10012,
     CLYErrorServerConfigGeneralAPIError = 10013,
+    CLYErrorAgentsIgnored = 10014,
 };
 
 extern NSString* const kCountlySDKVersion;
@@ -181,8 +183,11 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 
 - (NSURLSession *)ImmediateURLSession;
 
-/// Creates a task on the immediate session. A header or configuration change can drop the session kept while certificates are pinned at any time, and creating a task on a dropped session raises, so the task is created under the lock that drops it.
-- (NSURLSessionDataTask *)immediateDataTaskWithRequest:(NSURLRequest *)request completionHandler:(void (^)(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error))completionHandler;
+/// Creates a task on the immediate session. A header or configuration change can drop the session kept while certificates are pinned at any time, and creating a task on a dropped session raises, so the task is created under the lock that drops it. In a run that is ignored as an agent's there is no task: this returns nil and the completion handler gets an error.
+- (nullable NSURLSessionDataTask *)immediateDataTaskWithRequest:(NSURLRequest *)request completionHandler:(void (^)(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error))completionHandler;
+
+/// Creates a task like immediateDataTaskWithRequest:completionHandler:, but with evenIfAgentsAreIgnored also in a run that is ignored.
+- (nullable NSURLSessionDataTask *)immediateDataTaskWithRequest:(NSURLRequest *)request evenIfAgentsAreIgnored:(BOOL)evenIfAgentsAreIgnored completionHandler:(void (^)(NSData * _Nullable data, NSURLResponse * _Nullable response, NSError * _Nullable error))completionHandler;
 
 /// Drops the immediate session kept while certificates are pinned, so the next immediate request builds one from the current URL session configuration. Requests in flight finish first.
 - (void)invalidatePinnedImmediateURLSession;

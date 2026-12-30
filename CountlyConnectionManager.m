@@ -14,6 +14,7 @@
     BOOL isCrashing;
     BOOL isSessionStarted;
     BOOL isSessionStartedAutomatically;
+    BOOL isSessionLeftOut;
 }
 @property (nonatomic) NSURLSession* URLSession;
 
@@ -713,6 +714,8 @@ static dispatch_once_t onceToken;
     isSessionStartedAutomatically = CountlyServerConfig.sharedInstance.automaticSessionTrackingEnabled;
     if (isSessionStartedAutomatically)
         [CountlyHealthTracker.sharedInstance recordUsage:@"sessions" method:@"begin:a"];
+    // the server would open a new session from the duration or the end of one whose begin it never got
+    isSessionLeftOut = CountlyAgentSignals.sharedInstance.isIgnored;
     lastSessionStartTime = CountlyCommon.sharedInstance.monotonicTime;
     unsentSessionLength = 0.0;
 
@@ -757,7 +760,8 @@ static dispatch_once_t onceToken;
     NSString* queryString = [[self queryEssentials] stringByAppendingFormat:@"&%@=%d",
                              kCountlyQSKeySessionDuration, (int)[self sessionLengthInSeconds]];
 
-    [CountlyPersistency.sharedInstance addToQueue:queryString];
+    if (!isSessionLeftOut)
+        [CountlyPersistency.sharedInstance addToQueue:queryString];
 
     [self proceedOnQueue];
 }
@@ -784,7 +788,8 @@ static dispatch_once_t onceToken;
                              kCountlyQSKeySessionEnd, @"1",
                              kCountlyQSKeySessionDuration, (int)[self sessionLengthInSeconds]];
 
-    [CountlyPersistency.sharedInstance addToQueue:queryString];
+    if (!isSessionLeftOut)
+        [CountlyPersistency.sharedInstance addToQueue:queryString];
 
     [self proceedOnQueue];
     
@@ -952,8 +957,16 @@ static dispatch_once_t onceToken;
         return;
     }
 
+    if (CountlyAgentSignals.sharedInstance.isIgnored)
+    {
+        CLY_LOG_D(@"%s crash report is dropped, reason: runs with agent evidence are ignored, crash report length: [%lu]", __FUNCTION__, (unsigned long)report.length);
+        return;
+    }
+
     NSString* queryString = [[self queryEssentials] stringByAppendingFormat:@"&%@=%@",
                              kCountlyQSKeyCrash, report];
+    // an immediate report is sent without the queue, which adds the metric to every other request
+    queryString = [CountlyAgentSignals.sharedInstance queryStringByAddingMetric:queryString];
 
     if (!immediately)
     {
@@ -1052,7 +1065,8 @@ static dispatch_once_t onceToken;
     NSString* queryString = [[self queryEssentials] stringByAppendingFormat:@"&%@=%@",
                              kCountlyQSKeyDeviceIDOld, oldDeviceID.cly_URLEscaped];
 
-    [CountlyPersistency.sharedInstance addToQueue:queryString];
+    // the new device ID is stored either way, so without the merge the user would stay two users on the server
+    [CountlyPersistency.sharedInstance addToQueue:queryString evenIfAgentsAreIgnored:YES];
 
     [self proceedOnQueue];
 }
