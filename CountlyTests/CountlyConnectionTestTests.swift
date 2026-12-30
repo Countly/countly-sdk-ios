@@ -6,15 +6,40 @@ import XCTest
 /// probing while networking is off, two batteries at once).
 class CountlyConnectionTestTests: CountlyBaseTestCase {
 
-    private let expectedFeatures = ["core", "core-write", "sc", "rc", "ab", "feedback", "feedback-widget", "feedback-submit", "content", "feedback-page", "feedback-assets", "content-page"]
+    private let expectedFeatures = [
+        "core",
+        "core-write",
+        "sc",
+        "rc",
+        "ab",
+        "feedback",
+        "feedback-widget",
+        "feedback-submit",
+        "content",
+        "feedback-page",
+        "feedback-assets",
+        "content-page"
+    ]
     private let expectedProbePaths = [
         "/o/ping", "/i", "/o/sdk?method=rc", "/o/sdk?method=ab_fetch_variants", "/o/sdk?method=feedback",
-        "/o/surveys/nps/widget", "/o/surveys/survey/widget", "/o/feedback/widget", "/i/feedback/inputs", "/o/sdk/content",
+        "/o/surveys/nps/widget", "/o/surveys/survey/widget", "/o/feedback/widget", "/i/feedback/inputs",
+        "/o/sdk/content",
         "/feedback/nps", "/feedback/survey", "/feedback/rating",
         "/surveys/images/ct-probe.png", "/star-rating/images/ct-probe.png", "/_external/content/"
     ]
 
-    private var probeRequests: [URLRequest] = []
+    /// A probe as the server received it.
+    private struct ReceivedProbe {
+        let request: URLRequest
+        let body: String
+
+        /// The parameters of the query and of the body.
+        var parameters: [String] {
+            ((request.url?.query ?? "") + "&" + body).split(separator: "&").map(String.init)
+        }
+    }
+
+    private var probeRequests: [ReceivedProbe] = []
     private let probeLock = NSLock()
 
     override func setUp() {
@@ -29,7 +54,8 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
     override func tearDown() {
         // requests still in flight after the test must not trip the protocol's missing handler check
         MockURLProtocol.requestHandler = { request in
-            ("{}".data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
+            ("{}".data(using: .utf8),
+             HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
         }
         Countly.sharedInstance().halt(true)
         UserDefaults.standard.removeObject(forKey: "kCountlyServerConfigPersistencyKey")
@@ -38,31 +64,41 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
 
     // MARK: - helpers
 
-    /// Path plus query of a probe, without the marker and cache buster the SDK appends.
-    private func probePath(_ request: URLRequest) -> String {
-        guard let url = request.url, let host = url.host, let hostRange = url.absoluteString.range(of: host) else { return "" }
+    /// Path plus parameters of a probe, without the marker and cache buster the SDK appends.
+    private func probePath(_ probe: ReceivedProbe) -> String {
+        guard let url = probe.request.url, let host = url.host,
+              let hostRange = url.absoluteString.range(of: host) else { return "" }
         // taken from the raw string, URL.path would drop the trailing slash of '/_external/content/'
-        var path = String(url.absoluteString[hostRange.upperBound...])
-        if let queryStart = path.firstIndex(of: "?") {
-            let query = String(path[path.index(after: queryStart)...])
-            path = String(path[..<queryStart])
-            let kept = query.split(separator: "&").filter { !$0.hasPrefix("ct=") && !$0.hasPrefix("_=") }
-            if !kept.isEmpty { path += "?" + kept.joined(separator: "&") }
+        let path = url.absoluteString[hostRange.upperBound...].prefix { $0 != "?" }
+        let kept = probe.parameters.filter { !$0.hasPrefix("ct=") && !$0.hasPrefix("_=") }
+        return kept.isEmpty ? String(path) : path + "?" + kept.joined(separator: "&")
+    }
+
+    /// The body of a request, which a URL protocol gets as a stream that can be read only once.
+    private func body(of request: URLRequest) -> String {
+        var data = request.httpBody ?? Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+                data.append(buffer, count: count)
+            }
         }
-        return path
+        return String(data: data, encoding: .utf8) ?? ""
     }
 
     /// The probes recorded so far. The battery runs on its own queue, so every access is locked.
-    private func recordedProbes() -> [URLRequest] {
+    private func recordedProbes() -> [ReceivedProbe] {
         probeLock.lock()
         defer { probeLock.unlock() }
         return probeRequests
     }
 
-    private func recordProbe(_ request: URLRequest) {
+    private func recordProbe(_ probe: ReceivedProbe) {
         probeLock.lock()
         defer { probeLock.unlock() }
-        probeRequests.append(request)
+        probeRequests.append(probe)
     }
 
     private func resetRecordedProbes() {
@@ -71,31 +107,38 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         probeRequests = []
     }
 
-    private func isProbe(_ request: URLRequest) -> Bool {
-        (request.url?.query ?? "").contains("ct=1") && !(request.url?.query ?? "").contains("app_key=")
+    private func isProbe(_ received: ReceivedProbe) -> Bool {
+        received.parameters.contains("ct=1") && !received.parameters.contains { $0.hasPrefix("app_key=") }
     }
 
     /// Answers the behavior settings fetch with the given response, records probes and answers them
     /// from the status table (400 by default), and fails every queued request so it stays in the queue.
     /// With 'holdSettingsUntil', the settings reply, and so the battery, waits until the test signals it.
-    private func installHandler(scResponse: String, probeStatus: [String: Int] = [:], probeError: [String: Error] = [:], probeDelay: TimeInterval = 0, holdSettingsUntil: DispatchSemaphore? = nil) {
+    private func installHandler(scResponse: String, probeStatus: [String: Int] = [:], probeError: [String: Error] = [:],
+                                probeDelay: TimeInterval = 0, holdSettingsUntil: DispatchSemaphore? = nil) {
         MockURLProtocol.requestHandler = { [self] request in
             let urlString = request.url?.absoluteString ?? ""
             if urlString.contains("method=sc") && urlString.contains("app_key=") {
                 _ = holdSettingsUntil?.wait(timeout: .now() + 5)
-                return (scResponse.data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
+                return (scResponse.data(using: .utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil), nil)
             }
-            if isProbe(request) {
-                recordProbe(request)
+            let received = ReceivedProbe(request: request, body: body(of: request))
+            if isProbe(received) {
+                recordProbe(received)
                 if probeDelay > 0 { Thread.sleep(forTimeInterval: probeDelay) }
-                let path = probePath(request)
+                let path = probePath(received)
                 if let error = probeError[path] {
                     return (nil, nil, error)
                 }
-                let status = probeStatus[path] ?? (path == "/o/ping" || path.hasSuffix(".png") || path.hasPrefix("/_external") ? 200 : 400)
-                return ("{}".data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil), nil)
+                let status = probeStatus[path] ??
+                    (path == "/o/ping" || path.hasSuffix(".png") || path.hasPrefix("/_external") ? 200 : 400)
+                return ("{}".data(using: .utf8),
+                        HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil),
+                        nil)
             }
-            return ("{\"result\":\"fail\"}".data(using: .utf8), HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
+            return ("{\"result\":\"fail\"}".data(using: .utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil), nil)
         }
     }
 
@@ -121,8 +164,8 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
 
     /// The decoded 'ct_results' reports in the request queue, in order.
     private func queuedReports() -> [[String: Any]] {
-        guard let rq = TestUtils.getCurrentRQ() else { return [] }
-        return rq.compactMap { request in
+        guard let requestQueue = TestUtils.getCurrentRQ() else { return [] }
+        return requestQueue.compactMap { request in
             let parsed = TestUtils.parseQueryString(request)
             guard let raw = parsed["ct_results"] else { return nil }
             if let dict = raw as? [String: Any] { return dict }
@@ -171,21 +214,16 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         // one report, every row, in spec order
         XCTAssertEqual(1, queuedReports().count)
         XCTAssertEqual(expectedFeatures, rows(report).compactMap { $0["f"] as? String })
-        XCTAssertEqual(TestUtils.SDK_NAME, (report["sdk"] as? [String: Any])?["name"] as? String)
-        XCTAssertEqual(TestUtils.SDK_VERSION, (report["sdk"] as? [String: Any])?["version"] as? String)
+        XCTAssertEqual(TestUtils.sdkName, (report["sdk"] as? [String: Any])?["name"] as? String)
+        XCTAssertEqual(TestUtils.sdkVersion, (report["sdk"] as? [String: Any])?["version"] as? String)
         XCTAssertGreaterThan((report["ts"] as? NSNumber)?.int64Value ?? 0, 1_600_000_000_000)
 
-        // 16 parameterless requests, marker and cache buster on each, host path joined once
+        // 16 requests without app data, host path joined once
         let probes = recordedProbes()
         XCTAssertEqual(expectedProbePaths, probes.map(probePath))
         for probe in probes {
-            let url = probe.url!.absoluteString
-            XCTAssertEqual("GET", probe.httpMethod)
-            XCTAssertNil(probe.httpBody)
-            XCTAssertFalse(url.contains("app_key="), url)
-            XCTAssertFalse(url.contains("device_id="), url)
-            XCTAssertTrue(url.contains("ct=1"), url)
-            XCTAssertTrue(url.contains("&_="), url)
+            let url = probe.request.url!.absoluteString
+            XCTAssertFalse(probe.parameters.contains { $0.hasPrefix("app_key=") || $0.hasPrefix("device_id=") }, url)
             XCTAssertTrue(url.hasPrefix("https://testing.count.ly/"), url)
             XCTAssertFalse(url.contains("ly//"), url)
         }
@@ -200,9 +238,9 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         XCTAssertEqual(200, row(report, "feedback-assets")?["st"] as? Int)
 
         // the sc row carries the latency of the fetch that delivered the flag
-        let sc = try XCTUnwrap(row(report, "sc"))
-        XCTAssertEqual(200, sc["st"] as? Int)
-        XCTAssertGreaterThanOrEqual((sc["ms"] as? NSNumber)?.int64Value ?? -1, 0)
+        let settingsRow = try XCTUnwrap(row(report, "sc"))
+        XCTAssertEqual(200, settingsRow["st"] as? Int)
+        XCTAssertGreaterThanOrEqual((settingsRow["ms"] as? NSNumber)?.int64Value ?? -1, 0)
 
         // path counts only on the combined rows
         XCTAssertEqual(3, row(report, "feedback-widget")?["n"] as? Int)
@@ -212,20 +250,73 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         XCTAssertNil(row(report, "rc")?["n"])
     }
 
+    /**
+     * <pre>
+     * The probes of the API rows are form-encoded POSTs with nothing in the URL but the path. The probes of pages and
+     * files are sent the way a web view loads them.
+     *
+     * 1- Arm the test and wait for the report
+     * 2- Verify every API probe is a POST that carries only the method its row names and the marker, in the body
+     * 3- Verify every page and file probe is a GET without a body, with the marker and the cache buster in the query
+     * </pre>
+     */
+    func test_apiProbesAreFormEncodedPosts_andPageAndFileProbesAreGets() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        installHandler(scResponse: armedResponse())
+        startSDK()
+        _ = try XCTUnwrap(waitForReport())
+
+        let server = "https://testing.count.ly"
+        let apiProbes = [
+            ("/o/ping", "ct=1"),
+            ("/i", "ct=1"),
+            ("/o/sdk", "method=rc&ct=1"),
+            ("/o/sdk", "method=ab_fetch_variants&ct=1"),
+            ("/o/sdk", "method=feedback&ct=1"),
+            ("/o/surveys/nps/widget", "ct=1"),
+            ("/o/surveys/survey/widget", "ct=1"),
+            ("/o/feedback/widget", "ct=1"),
+            ("/i/feedback/inputs", "ct=1"),
+            ("/o/sdk/content", "ct=1")
+        ]
+        let pageProbes = [
+            "/feedback/nps", "/feedback/survey", "/feedback/rating",
+            "/surveys/images/ct-probe.png", "/star-rating/images/ct-probe.png", "/_external/content/"
+        ]
+        let probes = recordedProbes()
+        XCTAssertEqual(apiProbes.count + pageProbes.count, probes.count)
+
+        for ((path, body), probe) in zip(apiProbes, probes) {
+            XCTAssertEqual("POST", probe.request.httpMethod, path)
+            XCTAssertEqual(server + path, probe.request.url?.absoluteString)
+            XCTAssertEqual(body, probe.body, path)
+            XCTAssertEqual("application/x-www-form-urlencoded",
+                           probe.request.value(forHTTPHeaderField: "Content-Type"), path)
+        }
+        for (path, probe) in zip(pageProbes, probes.dropFirst(apiProbes.count)) {
+            XCTAssertEqual("GET", probe.request.httpMethod, path)
+            XCTAssertEqual("", probe.body, path)
+            let url = probe.request.url?.absoluteString ?? ""
+            XCTAssertTrue(url.hasPrefix(server + path + "?ct=1&_="), url)
+            XCTAssertNotNil(Int64(url.dropFirst((server + path + "?ct=1&_=").count)), url)
+        }
+    }
+
     func test_faultyEndpoints_areGradedPerSpec() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         installHandler(scResponse: armedResponse(),
                        probeStatus: [
-                        "/o/ping": 404,                       // strict row, a 404 is the DB being down
-                        "/o/sdk?method=rc": 403,              // proxy allowlist
-                        "/o/sdk/content": 302,                // captive portal
-                        "/o/surveys/survey/widget": 500,      // second path of a combined row
-                        "/o/feedback/widget": 404,            // widget not found is still the application answering
-                        "/star-rating/images/ct-probe.png": 404,
+                           "/o/ping": 404,                       // strict row, a 404 is the DB being down
+                           "/o/sdk?method=rc": 403,              // proxy allowlist
+                           "/o/sdk/content": 302,                // captive portal
+                           "/o/surveys/survey/widget": 500,      // second path of a combined row
+                           "/o/feedback/widget": 404,            // widget not found is still the application answering
+                           "/star-rating/images/ct-probe.png": 404
                        ],
                        probeError: [
-                        "/o/sdk?method=ab_fetch_variants": NSError(domain: NSURLErrorDomain, code: NSURLErrorTimedOut),
-                        "/i/feedback/inputs": NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost),
+                           "/o/sdk?method=ab_fetch_variants": NSError(domain: NSURLErrorDomain,
+                                                                      code: NSURLErrorTimedOut),
+                           "/i/feedback/inputs": NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost)
                        ])
         startSDK()
 
@@ -242,10 +333,10 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         XCTAssertEqual("redirected", row(report, "content")?["e"] as? String)
         XCTAssertEqual(302, row(report, "content")?["st"] as? Int)
 
-        let ab = try XCTUnwrap(row(report, "ab"))
-        XCTAssertEqual("timeout", ab["e"] as? String)
-        XCTAssertEqual(0, ab["st"] as? Int)
-        XCTAssertEqual(false, ab["ok"] as? Bool)
+        let abRow = try XCTUnwrap(row(report, "ab"))
+        XCTAssertEqual("timeout", abRow["e"] as? String)
+        XCTAssertEqual(0, abRow["st"] as? Int)
+        XCTAssertEqual(false, abRow["ok"] as? Bool)
 
         XCTAssertEqual("transport error", row(report, "feedback-submit")?["e"] as? String)
         XCTAssertEqual(0, row(report, "feedback-submit")?["st"] as? Int)
@@ -337,7 +428,8 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         let probes = recordedProbes()
         XCTAssertFalse(probes.isEmpty)
         for probe in probes {
-            XCTAssertEqual("abc123", probe.allHTTPHeaderFields?["X-Gateway-Token"], "a header checking gateway would report a healthy server as unreachable")
+            XCTAssertEqual("abc123", probe.request.allHTTPHeaderFields?["X-Gateway-Token"],
+                           "a header checking gateway would report a healthy server as unreachable")
         }
     }
 
@@ -445,14 +537,15 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         connectionTest.noteAppResumed()
         let report = try XCTUnwrap(waitForReport())
         XCTAssertEqual(expectedFeatures, rows(report).compactMap { $0["f"] as? String })
-        XCTAssertEqual(expectedProbePaths.count, recordedProbes().count, "the battery runs in full once the app is active")
+        XCTAssertEqual(expectedProbePaths.count, recordedProbes().count,
+                       "the battery runs in full once the app is active")
         XCTAssertEqual(1, queuedReports().count)
     }
 
     /**
      * <pre>
-     * The server arms the test for the user whose settings fetch asked for it, so a device ID change without merge while
-     * that fetch is in flight does not move the report to the new user.
+     * The server arms the test for the user whose settings fetch asked for it, so a device ID change without merge
+     * while that fetch is in flight does not move the report to the new user.
      *
      * 1- Hold the armed settings reply and change the device ID without merge
      * 2- Release the reply and verify the first report carries the device ID the fetch was made for
@@ -500,8 +593,8 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * A merge while the battery runs drops its report: the server rejects it under the merged ID, and under the old ID it
-     * would create the merged away user again.
+     * A merge while the battery runs drops its report: the server rejects it under the merged ID, and under the old ID
+     * it would create the merged away user again.
      *
      * 1- Arm the test with slow probes and change the device ID with merge while it runs
      * 2- Verify the battery finishes and no report is queued under either device ID
@@ -530,29 +623,47 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         XCTAssertEqual("HTTP 403", CountlyConnectionTest.gradeStatus(403, failure: nil, requiresSuccessStatus: false))
         XCTAssertEqual("HTTP 502", CountlyConnectionTest.gradeStatus(502, failure: nil, requiresSuccessStatus: false))
         XCTAssertEqual("redirected", CountlyConnectionTest.gradeStatus(301, failure: nil, requiresSuccessStatus: false))
-        XCTAssertEqual("timeout", CountlyConnectionTest.gradeStatus(0, failure: "timeout", requiresSuccessStatus: false))
-        XCTAssertEqual("transport error", CountlyConnectionTest.gradeStatus(0, failure: nil, requiresSuccessStatus: false))
+        XCTAssertEqual("timeout",
+                       CountlyConnectionTest.gradeStatus(0, failure: "timeout", requiresSuccessStatus: false))
+        XCTAssertEqual("transport error",
+                       CountlyConnectionTest.gradeStatus(0, failure: nil, requiresSuccessStatus: false))
         // strict rows
         XCTAssertNil(CountlyConnectionTest.gradeStatus(204, failure: nil, requiresSuccessStatus: true))
         XCTAssertEqual("HTTP 400", CountlyConnectionTest.gradeStatus(400, failure: nil, requiresSuccessStatus: true))
         XCTAssertEqual("HTTP 404", CountlyConnectionTest.gradeStatus(404, failure: nil, requiresSuccessStatus: true))
     }
 
-    func test_probeURL_resolvesAgainstThePathPrefixAndAppendsTheMarker() {
-        let ping = CountlyConnectionTest.probeURL(forPath: "/o/ping", serverURL: "https://x.com/countly//")
-        XCTAssertTrue(ping.hasPrefix("https://x.com/countly/o/ping?ct=1&_="), ping)
+    func test_probeRequest_resolvesAgainstThePathPrefixAndCarriesTheMarker() {
+        let apiProbes = [
+            ("/o/ping", "https://x.com/countly//", "https://x.com/countly/o/ping", "ct=1"),
+            ("/o/sdk?method=rc", "https://x.com", "https://x.com/o/sdk", "method=rc&ct=1"),
+            ("i", "https://x.com/", "https://x.com/i", "ct=1")
+        ]
+        for (path, server, url, body) in apiProbes {
+            let request = CountlyConnectionTest.probeRequest(forPath: path, serverURL: server, loadedByWebView: false)
+            XCTAssertEqual("POST", request.httpMethod, path)
+            XCTAssertEqual(url, request.url?.absoluteString)
+            XCTAssertEqual(body, request.httpBody.flatMap { String(data: $0, encoding: .utf8) }, path)
+        }
 
-        let rc = CountlyConnectionTest.probeURL(forPath: "/o/sdk?method=rc", serverURL: "https://x.com")
-        XCTAssertTrue(rc.hasPrefix("https://x.com/o/sdk?method=rc&ct=1&_="), rc)
-
-        let noSlash = CountlyConnectionTest.probeURL(forPath: "i", serverURL: "https://x.com/")
-        XCTAssertTrue(noSlash.hasPrefix("https://x.com/i?ct=1&_="), noSlash)
+        let page = CountlyConnectionTest.probeRequest(forPath: "/_external/content/",
+                                                      serverURL: "https://x.com/countly/", loadedByWebView: true)
+        let url = page.url?.absoluteString ?? ""
+        XCTAssertEqual("GET", page.httpMethod)
+        XCTAssertNil(page.httpBody)
+        XCTAssertTrue(url.hasPrefix("https://x.com/countly/_external/content/?ct=1&_="), url)
     }
 
     func test_report_enforcesRowByteAndErrorCaps() throws {
         var rows: [[String: Any]] = []
-        for i in 0..<40 {
-            rows.append(["f": "row\(i)", "ok": false, "st": 403, "ms": 12, "e": String(repeating: "x", count: 300)])
+        for rowNumber in 0..<40 {
+            rows.append([
+                "f": "row\(rowNumber)",
+                "ok": false,
+                "st": 403,
+                "ms": 12,
+                "e": String(repeating: "x", count: 300)
+            ])
         }
         rows[3]["e"] = "opaque"
 
@@ -563,15 +674,34 @@ class CountlyConnectionTestTests: CountlyBaseTestCase {
         XCTAssertLessThanOrEqual(results.count, 32)
         XCTAssertLessThanOrEqual(json.utf8.count, 8 * 1024)
         // 32 rows with 256 char reasons overflow the byte cap, so the reasons went, except the opaque qualifier
-        XCTAssertEqual("opaque", results[3]["e"] as? String, "dropping the qualifier would upgrade a low confidence row")
+        XCTAssertEqual("opaque", results[3]["e"] as? String,
+                       "dropping the qualifier would upgrade a low confidence row")
         for (index, row) in results.enumerated() where index != 3 {
             XCTAssertNil(row["e"], "\(row)")
         }
 
         // under the byte cap a long reason is only truncated
-        let single = connectionTest.buildReport([["f": "core", "ok": false, "st": 500, "ms": 1, "e": String(repeating: "y", count: 300)]])
-        let singleReport = try XCTUnwrap(try JSONSerialization.jsonObject(with: single.data(using: .utf8)!) as? [String: Any])
+        let single = connectionTest.buildReport([[
+            "f": "core",
+            "ok": false,
+            "st": 500,
+            "ms": 1,
+            "e": String(repeating: "y", count: 300)
+        ]])
+        let singleReport = try XCTUnwrap(try JSONSerialization
+            .jsonObject(with: single.data(using: .utf8)!) as? [String: Any])
         let singleRow = try XCTUnwrap((singleReport["results"] as? [[String: Any]])?.first)
         XCTAssertEqual(256, (singleRow["e"] as? String)?.count)
+    }
+
+    /// An emoji across the 256 character limit of a reason is left out, because half of it can not be sent,
+    /// and neither could the rest of the report.
+    func test_report_leavesOutAnEmojiAcrossTheErrorCap() throws {
+        let reason = String(repeating: "y", count: 255)
+
+        let json = connectionTest.buildReport([["f": "core", "ok": false, "st": 500, "ms": 1, "e": reason + "😀"]])
+
+        let report = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        XCTAssertEqual(reason, (report?["results"] as? [[String: Any]])?.first?["e"] as? String)
     }
 }

@@ -10,6 +10,54 @@ import XCTest
 @testable import Countly
 
 final class EventRaceReproTests: CountlyBaseTestCase {
+    /// What another thread does while the start still applies its settings is ignored, like every call before the
+    /// start: at each of these moments some of the queue limits, the consent requirement and the app key of the config
+    /// are missing.
+    func test_callsOfAnotherThread_countOnceTheStartHasAppliedItsSettings() {
+        let moments = [
+            "automatic tracking flags seeded", "initializing, appKey", "device ID will be initialized",
+            "custom URL session configuration is set"
+        ]
+        for (moment, requiresConsent) in moments.flatMap({ [($0, false), ($0, true)] }) {
+            let label = "\(moment), consent required: \(requiresConsent)"
+            cleanupState()
+            let logger = CallWhileStarting(at: moment) {
+                Countly.sharedInstance().recordEvent("early")
+                XCTAssertNil(Countly.sharedInstance().ai().recordInteraction(CountlyAIInteraction()), label)
+            }
+            let config = createBaseConfig()
+            config.manualSessionHandling = true
+            config.requiresConsent = requiresConsent
+            config.urlSessionConfiguration = URLSessionConfiguration.ephemeral
+            config.loggerDelegate = logger
+            Countly.sharedInstance().start(with: config)
+            XCTAssertTrue(logger.isDone, label)
+
+            Countly.sharedInstance().giveConsent(forFeature: .events)
+            Countly.sharedInstance().recordEvent("late")
+
+            XCTAssertEqual(["late"], TestUtils.getCurrentEQ()?.map { $0.key }, label)
+            XCTAssertEqual(0, TestUtils.getCurrentRQ()?.filter { $0.contains("&events=") }.count, label)
+        }
+    }
+
+    /// A start on another thread while the first one still applies its settings is refused.
+    func test_aSecondStart_isRefusedWhileTheFirstOneRuns() {
+        let other = createBaseConfig()
+        other.appKey = "other"
+        let logger = CallWhileStarting(at: "initializing, appKey") {
+            Countly.sharedInstance().start(with: other)
+        }
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        config.loggerDelegate = logger
+        Countly.sharedInstance().start(with: config)
+
+        XCTAssertTrue(logger.isDone)
+        XCTAssertEqual(appKey, CountlyConnectionManager.sharedInstance().appKey)
+        XCTAssertTrue(CountlyCommon.sharedInstance().hasFinishedInit)
+    }
+
     func testPreviousEventIDRace() {
         // CountlyBaseTestCase.setUpWithError purges the state, including the previous-event
         // chain, left behind by whichever class ran before this one. Without that the first
@@ -22,7 +70,7 @@ final class EventRaceReproTests: CountlyBaseTestCase {
         // the tests run inside xctest, which the SDK reports as automation; the agent signal tests turn it back on
         config.disableAgentSignals = true
         config.eventSendThreshold = UInt(10_000)
-        config.experimental().enablePreviousNameRecording = true;
+        config.experimental().enablePreviousNameRecording = true
         // `CountlyConfig.experimental` is a process-wide shared object, so leaving the flag
         // set would turn previous-name recording on for every later test.
         defer { config.experimental().enablePreviousNameRecording = false }
@@ -34,12 +82,12 @@ final class EventRaceReproTests: CountlyBaseTestCase {
         let workers = 8
         let iterations = 1_000
 
-        for w in 0..<workers {
+        for worker in 0..<workers {
             group.enter()
             DispatchQueue.global().async {
-                for i in 0..<iterations {
-                    let seg: [String: Any] = ["step": i, "flag": i % 2 == 0]
-                    Countly.sharedInstance().recordEvent("Login Result #\(w)-\(i)", segmentation: seg)
+                for iteration in 0..<iterations {
+                    let seg: [String: Any] = ["step": iteration, "flag": iteration % 2 == 0]
+                    Countly.sharedInstance().recordEvent("Login Result #\(worker)-\(iteration)", segmentation: seg)
                 }
                 group.leave()
             }
@@ -81,13 +129,11 @@ final class EventRaceReproTests: CountlyBaseTestCase {
 
             return decodedEvents.map { event in
                 let previousName = (event.segmentation?[kCountlyPreviousEventName] as? String) ?? ""
-                return EventPayload(
-                    key: event.key,
-                    id: event.ID,
-                    previousID: event.PEID ?? "",
-                    previousName: previousName,
-                    timestamp: event.timestamp
-                )
+                return EventPayload(key: event.key,
+                                    id: event.ID,
+                                    previousID: event.PEID ?? "",
+                                    previousName: previousName,
+                                    timestamp: event.timestamp)
             }
         }
 
@@ -112,7 +158,9 @@ final class EventRaceReproTests: CountlyBaseTestCase {
         for (index, event) in nonReservedEvents.enumerated() {
             if index == 0 {
                 if !event.previousID.isEmpty || !event.previousName.isEmpty {
-                    mismatchSummaries.append("Index 0 expected empty previous metadata but found id=\(event.previousID), name=\(event.previousName)")
+                    mismatchSummaries
+                        .append("Index 0 expected empty previous metadata but found id=\(event.previousID), " +
+                                "name=\(event.previousName)")
                 }
                 continue
             }
@@ -120,11 +168,15 @@ final class EventRaceReproTests: CountlyBaseTestCase {
             let priorEvent = nonReservedEvents[index - 1]
 
             if event.previousID != priorEvent.id {
-                mismatchSummaries.append("Index \(index) id=\(event.id) expected prior id=\(priorEvent.id) but was \(event.previousID)")
+                mismatchSummaries
+                    .append("Index \(index) id=\(event.id) expected prior id=\(priorEvent.id) but was " +
+                            "\(event.previousID)")
             }
 
             if event.previousName != priorEvent.key {
-                mismatchSummaries.append("Index \(index) id=\(event.id) expected prior name=\(priorEvent.key) but was \(event.previousName)")
+                mismatchSummaries
+                    .append("Index \(index) id=\(event.id) expected prior name=\(priorEvent.key) but was " +
+                            "\(event.previousName)")
             }
         }
 

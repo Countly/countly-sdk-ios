@@ -471,6 +471,7 @@ static dispatch_once_t onceToken;
 }
 
 - (void)stopViewWithIDInternal:(NSString *) viewKey customSegmentation:(NSDictionary *)customSegmentation autoPaused:(BOOL) autoPaused{
+    CLY_HOLD_CONSENT_CHANGES();
     if (!viewKey || !viewKey.length)
     {
         CLY_LOG_W(@"%s view ID is null or empty, stop view by ID will be ignored", __FUNCTION__);
@@ -549,6 +550,7 @@ static dispatch_once_t onceToken;
 
 - (NSString*)startViewInternal:(NSString *)viewName customSegmentation:(NSDictionary *)customSegmentation isAutoStoppedView:(BOOL) isAutoStoppedView
 {
+    CLY_HOLD_CONSENT_CHANGES();
     if (!viewName || !viewName.length)
     {
         CLY_LOG_W(@"%s view name is null or empty, start view will be ignored", __FUNCTION__);
@@ -742,6 +744,7 @@ static dispatch_once_t onceToken;
 
 - (void)startStoppedViewsInternal
 {
+    CLY_HOLD_CONSENT_CHANGES();
     // Create an array to store keys for views that need to be removed
     NSMutableArray<NSString *> *keysToRemove = [NSMutableArray array];
     NSMutableArray<NSString *> *keysToStart = [NSMutableArray array];
@@ -784,6 +787,11 @@ static dispatch_once_t onceToken;
 }
 
 
+/**
+ * Stops every view. A view that already ended when the app went to the background gets no second end, it only does not
+ * start again.
+ * @param segmentation added to the end event of each view, nil for none
+ */
 - (void)stopAllViewsInternal:(NSDictionary *)segmentation
 {
     // TODO: Should apply all the segmenation operations here at one place instead of doing it for individual view
@@ -795,6 +803,14 @@ static dispatch_once_t onceToken;
     CLY_LOG_D(@"%s all views will be stopped, view count: [%lu], segmentation key count: [%lu]", __FUNCTION__, (unsigned long)self.viewDataDictionary.count, (unsigned long)segmentation.count);
     CLY_LOG_D(@"%s stop all views internal segmentation value detail, segmentation: [%@]", __FUNCTION__, segmentation);
     [self.viewDataDictionary enumerateKeysAndObjectsUsingBlock:^(NSString * _Nonnull key, CountlyViewData * _Nonnull viewData, BOOL * _Nonnull stop) {
+        if (viewData.willStartAgain)
+        {
+            CLY_LOG_D(@"%s the view already ended when the app went to the background, it will only not start again, name: [%@], view ID: [%@]", __FUNCTION__, viewData.viewName, key);
+            [self.viewDataDictionary removeObjectForKey:key];
+            [self forgetViewID:key];
+            return;
+        }
+
         [self stopViewWithIDInternal:key customSegmentation:segmentation];
     }];
 }
@@ -1033,6 +1049,19 @@ static dispatch_once_t onceToken;
 {
     CLY_LOG_D(@"%s first view flag reset, the next started view will be marked as the session start view", __FUNCTION__);
     self.isFirstView = YES;
+}
+
+- (void)forgetViews
+{
+    CLY_LOG_D(@"%s every view is forgotten without an end event, view count: [%lu]", __FUNCTION__, (unsigned long)self.viewDataDictionary.count);
+
+    [self.viewDataDictionary removeAllObjects];
+    [self.restartedViewIDs removeAllObjects];
+    self.currentViewID = nil;
+    self.previousViewID = nil;
+    self.currentViewName = nil;
+    self.previousViewName = nil;
+    [self resetFirstView];
 }
 
 

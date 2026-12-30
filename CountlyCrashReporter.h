@@ -9,6 +9,8 @@
 @interface CountlyCrashReporter : NSObject
 @property (nonatomic) NSDictionary<NSString *, NSString *>* crashSegmentation;
 @property (nonatomic) NSUInteger crashLogLimit;
+@property (nonatomic) NSUInteger maxStackTraceLinesPerThread;
+@property (nonatomic) NSUInteger maxStackTraceLineLength;
 @property (nonatomic) NSRegularExpression* crashFilter;
 @property (nonatomic) BOOL shouldUsePLCrashReporter;
 @property (nonatomic) BOOL shouldUseMachSignalHandler;
@@ -20,6 +22,10 @@
 + (instancetype)sharedInstance;
 - (void)startCrashReporting;
 - (void)stopCrashReporting;
+/// Starts crash reporting once the user gave the consent, or none is required any more, with the breadcrumbs that waited in memory.
+- (void)startCrashReportingAfterDecision;
+/// Takes the crash handlers away as stopCrashReporting does, but keeps the breadcrumbs.
+- (void)removeCrashHandlers;
 - (void)recordException:(NSException *)exception isFatal:(BOOL)isFatal stackTrace:(NSArray *)stackTrace segmentation:(NSDictionary *)segmentation;
 - (void)recordError:(NSString *)errorName isFatal:(BOOL)isFatal stackTrace:(NSArray *)stackTrace segmentation:(NSDictionary *)segmentation;
 - (void)log:(NSString *)log;

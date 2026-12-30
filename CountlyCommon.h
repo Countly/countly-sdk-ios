@@ -34,6 +34,7 @@
 #import "CountlyHealthTracker.h"
 #import "CountlyConnectionTest.h"
 #import "CountlyAgentSignals.h"
+#import "CountlyRageClickTracker.h"
 
 //NOTE: Error and Warning call through unconditionally, because CountlyInternalLog also increments the
 //health tracker's error and warning counters, which must keep counting even when logging is disabled.
@@ -67,6 +68,7 @@ NS_ASSUME_NONNULL_BEGIN
 extern NSString* const kCountlyErrorDomain;
 
 extern NSString* const kCountlyReservedEventOrientation;
+extern NSString* const kCountlyReservedEventAction;
 extern NSString* const kCountlyVisibility;
 
 NS_ERROR_ENUM(kCountlyErrorDomain)
@@ -123,6 +125,10 @@ void CountlySDKLogsStopCaptureForCrash(void);
 void CountlySDKLogsResumeCaptureAfterCrash(void);
 void CountlyPrint(NSString *stringToPrint);
 NSString* CountlyJSONFromObject(id object);
+/// The object as JSON can represent it: every half of a cut emoji in its strings and keys is replaced, see cly_withoutHalfCharacters,
+/// and each value JSON has no form for, such as NaN or a date, is left out with a warning. Nil when the object is such a value.
+id _Nullable CountlyJSONRepresentable(id object);
+BOOL CountlyIsSupportedNumber(id value);
 /// Runs the block right away when called on the main thread, so the state it reads is the state at the call, and queues it there otherwise.
 void CountlyRunOnMainThread(dispatch_block_t block);
 
@@ -169,7 +175,8 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 /** Records the current orientation also when it is the last recorded one, as every session begin reports it. */
 - (void)recordOrientationOnSessionBegin;
 
-- (BOOL)hasStarted_;
+/// Counts the SDK as started on the calling thread only, until hasStarted is set, so a call of another thread meets either the settings of the config or an SDK that has not started. Returns NO when the SDK has been started before.
+- (BOOL)beginStart;
 
 - (NSURLSession *)URLSession;
 
@@ -197,6 +204,9 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 
 /// Moves held lines between the buffer and the awaiting list to match the current consent, keeping capture order.
 - (void)redecideSdkLogLinesConsent;
+
+/// Deletes the lines that wait for a consent the user refused, so that a later consent does not release them.
+- (void)dropSdkLogLinesAwaitingConsent;
 
 /// Counts the lines of a queued 'sdk_logs' request the queue had to drop into the next batch's drop count, when it belongs to the running gather.
 - (void)countEvictedSdkLogRequest:(NSString *)queryString;
@@ -251,6 +261,8 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 - (NSString *)cly_truncatedKey:(NSString *)explanation;
 - (NSString *)cly_truncatedValue:(NSString *)explanation;
 - (NSString *)cly_truncatedPictureValue:(NSString *)explanation;
+- (NSString *)cly_cutToLength:(NSUInteger)limit;
+- (NSString *)cly_withoutHalfCharacters;
 @end
 
 @interface NSArray (Countly)
@@ -277,8 +289,13 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation;
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation ID:(NSString *)ID;
 - (void)recordReservedEvent:(NSString *)key segmentation:(NSDictionary *)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration ID:(NSString *)ID timestamp:(NSTimeInterval)timestamp;
+/// Ends the chain of events that name the one before them, so the next event names none.
+- (void)forgetPreviousEvent;
 /// Records an event as the public recordEvent does, without counting it as a recordEvent call of the app for the health check.
 - (void)recordEventInternal:(NSString *)key segmentation:(NSDictionary<NSString *, id> * _Nullable)segmentation count:(NSUInteger)count sum:(double)sum duration:(NSTimeInterval)duration;
+/// Records an event of the AI module, which has checked the consent and the tracking switch and applied its own caps: the custom
+/// event settings, the event filters and the internal limits do not apply, and it does not move the chain of previous event IDs.
+- (void)recordAIEvent:(NSString *)key segmentation:(NSDictionary<NSString *, id> *)segmentation timestampMs:(long long)timestampMs;
 @end
 
 @interface Countly (AutomaticSessionTracking)

@@ -12,6 +12,7 @@
 #import "CountlySDKLimitsConfig.h"
 #import "CountlyExperimentalConfig.h"
 #import "CountlyContentConfig.h"
+#import "CountlyAIConfig.h"
 
 #if (TARGET_OS_IOS || TARGET_OS_VISION || TARGET_OS_TV )
 #import <UIKit/UIKit.h>
@@ -86,6 +87,7 @@ extern CLYConsent const CLYConsentFeedback;
 extern CLYConsent const CLYConsentRemoteConfig;
 extern CLYConsent const CLYConsentContent;
 extern CLYConsent const CLYConsentMetrics;
+extern CLYConsent const CLYConsentClicks;
 
 //NOTE: Push Notification Test Modes
 typedef NSString* CLYPushTestMode NS_EXTENSIBLE_STRING_ENUM;
@@ -103,6 +105,7 @@ extern CLYMetricKey const CLYMetricKeyCarrier;
 extern CLYMetricKey const CLYMetricKeyResolution;
 extern CLYMetricKey const CLYMetricKeyDensity;
 extern CLYMetricKey const CLYMetricKeyLocale;
+extern CLYMetricKey const CLYMetricKeyHasHinge;
 extern CLYMetricKey const CLYMetricKeyHasWatch;
 extern CLYMetricKey const CLYMetricKeyInstalledWatchApp;
 
@@ -250,7 +253,7 @@ typedef enum : NSUInteger
 /**
  * For limiting features based on user consent.
  * @discussion If set, SDK will wait for explicit consent to be given for features to work.
- * @discussion SDK behavior settings can require consent when this is not set, but can never lift a requirement set here.
+ * @discussion SDK behavior settings can change this, also while the SDK runs: they can require consent when this is not set, and lift a requirement set here. This applies whenever they do not say whether consent is required.
  */
 @property (nonatomic) BOOL requiresConsent;
 
@@ -266,6 +269,15 @@ typedef enum : NSUInteger
  * @discussion If set, it will give all feature consents.
  */
 @property (nonatomic) BOOL enableAllConsents;
+
+/**
+ * For recording in memory until the user gives or removes the consent for all features.
+ * @discussion If set, the SDK records as with consent, but keeps everything in memory and sends nothing. @c giveAllConsents stores and sends what was recorded, @c cancelConsentForAllFeatures deletes it.
+ * @discussion Remote config, content, feedback, star rating and push notifications wait for the consent.
+ * @discussion The decision is not stored, so give or remove the consent right after every start, before you change the device ID. After a device ID change without merge, the next user has not decided yet.
+ * @discussion Has an effect only while consent is required. With this option consent is given and removed for all features at once only.
+ */
+@property (nonatomic) BOOL enableTempConsentMode;
 
 #pragma mark -
 
@@ -611,7 +623,7 @@ typedef enum : NSUInteger
 
 /**
  * Set the server configuration to be set while initializing the SDK
- * @discussion They apply only while no behavior settings from the server are stored, so on the first run. The first answer from the server replaces them as a whole, so a setting the server does not send goes back to its value in this configuration. A consent requirement that has to hold in any case belongs in @c requiresConsent, which no behavior setting lifts.
+ * @discussion They apply only while no behavior settings from the server are stored, so on the first run. The first answer from the server replaces them as a whole, so a setting the server does not send goes back to its value in this configuration.
  */
 @property(nonatomic, copy) NSString *sdkBehaviorSettings;
 
@@ -661,11 +673,27 @@ typedef enum : NSUInteger
 
 #if (TARGET_OS_IOS)
 /**
+ * For recording rage clicks: 4 taps on one spot of the screen within a second, a sign that nothing seemed to happen.
+ * @discussion If set, each rage click is recorded with the current view, the place of its first tap and the class and accessibility identifier of the tapped view, never its text, at most 10 times each time the user is on a view.
+ * @discussion To leave out a view that is tapped fast on purpose, such as a quantity button, and the views inside it, put @c cly_frustration_ignore in its accessibility identifier. A @c UIStepper is always left out.
+ * @discussion A SwiftUI screen is mostly one view, so its elements have the same name, and the accessibility identifier of a SwiftUI element does not leave it out.
+ * @discussion Update the Countly server first: a server from 26.01 on that does not show frustration clicks yet lists a view named "[CLY]_action" for them.
+ * @discussion Rage clicks will not be recorded if consent for @c CLYConsentClicks is not given, while @c requiresConsent flag is set on initial configuration.
+ */
+@property (nonatomic) BOOL enableRageClickTracking;
+
+/**
  * Variable to access content configurations.
  * @discussion Content configurations for developer to interact with SDK.
  */
 - (CountlyContentConfig *) content;
 #endif
+
+/**
+ * Variable to access AI observability configurations.
+ * @discussion AI observability configurations for developer to interact with SDK.
+ */
+- (CountlyAIConfig *) ai;
 
 /**
  * This is an experimental feature and it can have breaking changes

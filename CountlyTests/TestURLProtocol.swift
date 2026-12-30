@@ -6,7 +6,6 @@
 //  Copyright © 2025 Countly. All rights reserved.
 //
 
-
 import Foundation
 
 final class TestURLProtocol: URLProtocol {
@@ -32,12 +31,10 @@ final class TestURLProtocol: URLProtocol {
         TestURLProtocol.capturedRequestsLock.unlock()
 
         // Return a dummy 200 OK response
-        let response = HTTPURLResponse(
-            url: request.url!,
-            statusCode: 200,
-            httpVersion: "HTTP/1.1",
-            headerFields: nil
-        )!
+        let response = HTTPURLResponse(url: request.url!,
+                                       statusCode: 200,
+                                       httpVersion: "HTTP/1.1",
+                                       headerFields: nil)!
 
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         // a reply the SDK accepts, so the queue moves on to the requests a test queues after start
@@ -61,7 +58,8 @@ final class TestURLProtocol: URLProtocol {
         lastRequestHeaders
     }
 
-    /// Headers of the first intercepted request whose URL contains the text, or nil. A POST body is a stream here, so only URLs match.
+    /// Headers of the first intercepted request whose URL contains the text, or nil. A POST body is a stream here, so
+    /// only URLs match.
     static func capturedHeaders(forRequestContaining text: String) -> [String: String]? {
         capturedRequestsLock.lock()
         defer { capturedRequestsLock.unlock() }

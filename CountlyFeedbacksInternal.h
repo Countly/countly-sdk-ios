@@ -38,6 +38,13 @@ extern NSString* const kCountlyReservedEventStarRating;
 
 - (void) presentRating:(NSString *)nameIDorTag widgetCallback:(WidgetCallback) wigetCallback;
 
+/**
+ * The widget that a name, ID or tag names among the given widgets: the one with that ID, else the one with that name,
+ * else the first one with that tag. Without a name, ID or tag, the first widget. Nil when nothing matches: a given
+ * value never falls back to another widget.
+ */
++ (CountlyFeedbackWidget *)widgetIn:(NSArray<CountlyFeedbackWidget *> *)widgets matching:(NSString *)nameIDorTag NS_SWIFT_NAME(widget(in:matching:));
+
 @property (nonatomic) NSString* message;
 @property (nonatomic) NSString* dismissButtonTitle;
 @property (nonatomic) NSUInteger sessionCount;

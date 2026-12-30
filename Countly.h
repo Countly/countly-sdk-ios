@@ -14,6 +14,7 @@
 #import "CountlyViewTracking.h"
 #import "CountlyContentBuilder.h"
 #import "CountlyFeedbacks.h"
+#import "CountlyAI.h"
 #import "Resettable.h"
 #if (TARGET_OS_IOS || TARGET_OS_VISION || TARGET_OS_OSX )
 #import <UserNotifications/UserNotifications.h>
@@ -447,6 +448,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /**
  * Disables geo-location based push notifications by clearing all existing location info.
+ * @discussion The location stays disabled when the consent for it is given later.
  * @discussion Once disabled, geo-location based push notifications can be enabled again by calling @c recordLocation: or @c recordCity:andISOCountryCode: or @c recordIP: method.
  */
 - (void)disableLocationInfo;
@@ -642,6 +644,15 @@ NS_ASSUME_NONNULL_BEGIN
 #pragma mark - Remote Config
 
 - (CountlyRemoteConfig *) remoteConfig;
+
+#pragma mark - AI Observability
+
+/**
+ * Interface variable to access AI observability functionalities.
+ * @discussion Records the model calls, tool calls and answer ratings of the app as the events the server's AI analytics shows.
+ * @discussion Calls made through it before the SDK starts are ignored.
+ */
+- (CountlyAI *) ai;
 
 #pragma mark - Performance Monitoring
 

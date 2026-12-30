@@ -18,10 +18,10 @@
     // the keys of the applied settings: a setting they carry wins over the developer's value, also when it is NO or 0,
     // and a key that disappears from them is noticed
     NSSet *_appliedSettingKeys;
-    // the consent requirement whose consent state was last sent, nil until start has handled consent
-    NSNumber *_handledConsentRequirement;
     // the developer's disableBackoffMechanism from start, which no behavior setting turns back on
     BOOL _isBackoffDisabledByDeveloper;
+    // a fetch came while the user was undecided about the consent, and goes out with the decision
+    BOOL _isFetchWaiting;
 }
 @property (nonatomic) BOOL trackingEnabled;
 @property (nonatomic) BOOL networkingEnabled;
@@ -36,6 +36,7 @@
 @property (nonatomic) BOOL enterContentZone;
 @property (nonatomic) BOOL consentRequired;
 @property (nonatomic) BOOL locationTracking;
+@property (nonatomic) BOOL hasErasedLocation;
 @property (nonatomic) BOOL refreshContentZone;
 @property (nonatomic) BOOL backoffMechanism;
 @property (nonatomic) BOOL agentSignalsEnabled;
@@ -244,10 +245,7 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     _writtenValues = nil;
     _appliedSettingKeys = nil;
     _isBackoffDisabledByDeveloper = NO;
-    // an answer still in flight applies to this dropped instance, which must not send consents into the next run
-    @synchronized (self) {
-        _handledConsentRequirement = nil;
-    }
+    _isFetchWaiting = NO;
     if (_requestTimer)
     {
         [_requestTimer invalidate];
@@ -782,12 +780,7 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
               (unsigned long)CountlyCommon.sharedInstance.maxKeyLength, (unsigned long)CountlyCommon.sharedInstance.maxValueLength, (unsigned long)CountlyCommon.sharedInstance.maxValueLengthPicture, (unsigned long)CountlyCommon.sharedInstance.maxSegmentationValues, (unsigned long)config.sdkInternalLimits.getMaxBreadcrumbCount,
               (unsigned long)config.eventSendThreshold, (unsigned long)config.requestDropAgeHours, (unsigned long)config.storedRequestsLimit, config.updateSessionPeriod);
 
-    // The server can require consent but never lift a requirement the developer set, since the consents the app gave and
-    // withdrew are not recorded while consent is not required
-    BOOL developerRequiresConsent = [self developerValueForKey:kRConsentRequired orCurrent:@(config.requiresConsent)].boolValue;
-    BOOL requiresConsent = developerRequiresConsent || ([_appliedSettingKeys containsObject:kRConsentRequired] && _consentRequired);
-    config.requiresConsent = requiresConsent;
-    CountlyConsentManager.sharedInstance.requiresConsent = config.requiresConsent;
+    config.requiresConsent = [_appliedSettingKeys containsObject:kRConsentRequired] ? _consentRequired : [self developerValueForKey:kRConsentRequired orCurrent:@(config.requiresConsent)].boolValue;
     [self applyConsentRequirement];
 
 #if (TARGET_OS_IOS)
@@ -798,6 +791,8 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     [CountlyContentBuilderInternal.sharedInstance updateZoneTimerInterval:zoneTimerInterval ?: kCountlyDefaultZoneTimerInterval];
 #endif
     CountlyCrashReporter.sharedInstance.crashLogLimit = config.sdkInternalLimits.getMaxBreadcrumbCount;
+    CountlyCrashReporter.sharedInstance.maxStackTraceLinesPerThread = config.sdkInternalLimits.getMaxStackTraceLinesPerThread;
+    CountlyCrashReporter.sharedInstance.maxStackTraceLineLength = config.sdkInternalLimits.getMaxStackTraceLineLength;
 
     NSInteger updateInterval = _serverConfigUpdateInterval ?: kCountlyDefaultServerConfigUpdateInterval;
     if (updateInterval != _currentServerConfigUpdateInterval && _requestTimer)
@@ -826,68 +821,33 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     _writtenValues = [self notifiedValuesOf:config];
 }
 
-- (BOOL)takeConsentRequirementForStart:(CountlyConfig *)config
-{
-    @synchronized (self) {
-        _handledConsentRequirement = @(config.requiresConsent);
-        return config.requiresConsent;
-    }
-}
-
 - (void)applyConsentRequirement
 {
-    BOOL wasTurnedOn = NO;
-    BOOL wasLifted = NO;
-    @synchronized (self) {
-        // until start has handled consent, start sends the consent state for whichever requirement it finds
-        if (!_handledConsentRequirement)
+    CountlyRunOnMainThread(^{
+        // start runs on the requirement it found and calls this once init is complete, and a halted instance has nothing left to apply
+        if (self != s_sharedInstance || !CountlyCommon.sharedInstance.hasFinishedInit)
             return;
 
-        BOOL requiresConsent = CountlyConsentManager.sharedInstance.requiresConsent;
-        wasTurnedOn = requiresConsent && !_handledConsentRequirement.boolValue;
-        wasLifted = !requiresConsent && _handledConsentRequirement.boolValue;
-        _handledConsentRequirement = @(requiresConsent);
-    }
-
-    if (wasLifted)
-    {
-        // features that waited for their consent start the way giving that consent starts them: automatic view
-        // tracking through applyAutomaticTrackingState, push notifications here, on the main thread its registration needs
-        CLY_LOG_D(@"%s consent requirement the behavior settings turned on is off again, features waiting for consent will be started", __FUNCTION__);
-        _lastAppliedAutomaticViewTracking = nil;
-#if (TARGET_OS_IOS || TARGET_OS_VISION || TARGET_OS_OSX)
-#ifndef COUNTLY_EXCLUDE_PUSHNOTIFICATIONS
-        CountlyRunOnMainThread(^{
-            [CountlyPushNotifications.sharedInstance startPushNotifications];
-        });
-#endif
-#endif
-    }
-    if (wasTurnedOn)
-    {
-        CLY_LOG_D(@"%s consent requirement was turned on by behavior settings, consents will be resent", __FUNCTION__);
-        [CountlyConsentManager.sharedInstance sendConsents];
-        if (!CountlyConsentManager.sharedInstance.consentForLocation)
-        {
-            [CountlyConnectionManager.sharedInstance sendLocationInfo];
-        }
-
-        // crash handlers installed while no consent was required would otherwise keep capturing, and PLCrashReporter would
-        // send that capture on the next start
-        if (!CountlyConsentManager.sharedInstance.consentForCrashReporting)
-        {
-            [CountlyCrashReporter.sharedInstance stopCrashReporting];
-        }
-    }
+        [CountlyConsentManager.sharedInstance applyConsentRequirement:self->_startConfig.requiresConsent];
+    });
 }
 
+/// Erases the location once when the behavior settings turn location tracking off. What the app chose stays as it is, so it
+/// applies again when the settings allow the location.
 - (void)applyLocationTrackingState
 {
-    if (_locationTracking || CountlyLocationManager.sharedInstance.isLocationInfoDisabled)
+    if (_locationTracking)
+    {
+        self.hasErasedLocation = NO;
+        return;
+    }
+
+    if (self.hasErasedLocation || CountlyLocationManager.sharedInstance.isLocationInfoDisabled)
         return;
 
     CLY_LOG_D(@"%s location tracking is disabled by behavior settings, location info will be cleared", __FUNCTION__);
-    [CountlyLocationManager.sharedInstance disableLocation];
+    self.hasErasedLocation = YES;
+    [CountlyLocationManager.sharedInstance forgetLocation];
     [CountlyConnectionManager.sharedInstance sendLocationInfo];
 }
 
@@ -922,17 +882,23 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         [Countly.sharedInstance applyAutomaticSessionTracking];
     });
 
-    // A runtime 'acr' = false does not uninstall the handler; it no-ops through its own runtime check
-    // instead, so a later 'acr' = true does not have to reinstall it.
-    if (_crashReportingEnabled && _automaticCrashReportingEnabled)
-    {
-        [CountlyCrashReporter.sharedInstance startCrashReporting];
-    }
-    else
-    {
-        CLY_LOG_D(@"%s automatic crash reporting is disabled by behavior settings, the crash handler will not be started, crashReporting: [%@], automaticCrashReporting: [%@]", __FUNCTION__, _crashReportingEnabled ? @"YES" : @"NO", _automaticCrashReportingEnabled ? @"YES" : @"NO");
-        [CountlyCrashReporter.sharedInstance suppressAutomaticCrashCapture];
-    }
+    // on the main thread, where a changed consent requirement is applied first, so handlers it stopped are not installed again
+    CountlyRunOnMainThread(^{
+        if (self != s_sharedInstance)
+            return;
+
+        // A runtime 'acr' = false does not uninstall the handler; it no-ops through its own runtime check
+        // instead, so a later 'acr' = true does not have to reinstall it.
+        if (self->_crashReportingEnabled && self->_automaticCrashReportingEnabled)
+        {
+            [CountlyCrashReporter.sharedInstance startCrashReporting];
+        }
+        else
+        {
+            CLY_LOG_D(@"[CountlyServerConfig] applyAutomaticTrackingState, automatic crash reporting is disabled by behavior settings, the crash handler will not be started, crashReporting: [%@], automaticCrashReporting: [%@]", self->_crashReportingEnabled ? @"YES" : @"NO", self->_automaticCrashReportingEnabled ? @"YES" : @"NO");
+            [CountlyCrashReporter.sharedInstance suppressAutomaticCrashCapture];
+        }
+    });
 }
 
 - (void)fetchServerConfigTimer:(NSTimer *)timer
@@ -965,6 +931,15 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     }
 }
 
+- (void)fetchServerConfigIfWaiting
+{
+    if (!_isFetchWaiting)
+        return;
+
+    _isFetchWaiting = NO;
+    [self fetchServerConfig:_startConfig];
+}
+
 - (void)fetchServerConfig:(CountlyConfig *)config
 {
     CLY_LOG_D(@"%s starting a behavior settings fetch, currentVersion: [%ld], updateIntervalHours: [%ld]", __FUNCTION__, (long)_version, (long)_currentServerConfigUpdateInterval);
@@ -981,6 +956,13 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         CLY_LOG_D(@"%s fetch aborted, sdk is in temporary device ID mode", __FUNCTION__);
         [CountlyCommon.sharedInstance decideLogGatheringOffIfUndecided:@"temporary device ID mode, no server response this run"];
         [self behaviorSettingsSettled:NO];
+        return;
+    }
+
+    if (CountlyConsentManager.sharedInstance.isUndecided)
+    {
+        CLY_LOG_D(@"%s fetch waits until the user decides about the consent", __FUNCTION__);
+        _isFetchWaiting = YES;
         return;
     }
 
@@ -1072,8 +1054,17 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         else
             CLY_LOG_D(@"%s, the device ID changed without merge while the fetch was in flight, its log gathering directive belongs to the previous user and is ignored", __FUNCTION__);
 
-        if (connectionTestArmed)
+        if (!connectionTestArmed)
+            return;
+
+        dispatch_block_t startBattery = ^{
             [CountlyConnectionTest.sharedInstance startBatteryWithServerConfigLatency:fetchLatencyMs deviceID:requestedDeviceID deviceIDType:requestedDeviceIDType deviceIDMergeCount:requestedDeviceIDMergeCount];
+        };
+        // a consent requirement of the same answer can leave the user undecided, and is applied on the main thread first
+        if (CountlyConsentManager.isTempConsentModeEnabled)
+            CountlyRunOnMainThread(startBattery);
+        else
+            startBattery();
     };
     // Set default values
     NSURLSessionTask *task = [CountlyCommon.sharedInstance immediateDataTaskWithRequest:[self serverConfigRequest] completionHandler:handler];

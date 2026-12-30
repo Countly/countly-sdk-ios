@@ -10,3 +10,6 @@
 #import "CountlyWebViewManager+Tests.h"
 #import "PassThroughBackgroundView.h"
 #import "CountlyWebViewController.h"
+#import "CountlyAIInternal.h"
+#import "CountlyAIUtils.h"
+#import "CountlyAICost.h"

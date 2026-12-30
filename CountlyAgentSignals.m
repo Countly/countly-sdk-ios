@@ -26,7 +26,7 @@ static dispatch_once_t onceToken;
 
 + (instancetype)sharedInstance
 {
-    if (!CountlyCommon.sharedInstance.hasStarted_)
+    if (!CountlyCommon.sharedInstance.hasStarted)
         return nil;
 
     dispatch_once(&onceToken, ^{

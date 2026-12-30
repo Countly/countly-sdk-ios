@@ -621,31 +621,41 @@ const CGFloat kCountlyStarRatingButtonSize = 40.0;
         
         CLY_LOG_D(@"%s widget list filtered by type, widgetType: [%@], matchingWidgetCount: [%lu]", __FUNCTION__, widgetType, (unsigned long)filteredWidgets.count);
         
-        CountlyFeedbackWidget *widgetToPresent = nil;
-        
-        if (nameIDorTag && nameIDorTag.length > 0) {
-            for (CountlyFeedbackWidget *feedbackWidget in filteredWidgets) {
-                if ([nameIDorTag isEqualToString:feedbackWidget.name] ||
-                    [nameIDorTag isEqualToString:feedbackWidget.ID] ||
-                    [feedbackWidget.tags containsObject:nameIDorTag]) {
-                    widgetToPresent = feedbackWidget;
-                    CLY_LOG_D(@"%s exact widget match found, nameIDorTag: [%@], widgetID: [%@], widgetType: [%@]", __FUNCTION__, nameIDorTag, feedbackWidget.ID, widgetType);
-                    break;
-                }
-            }
-        }
-        
-        if (!widgetToPresent && filteredWidgets.count > 0) {
-            widgetToPresent = filteredWidgets.firstObject;
-            CLY_LOG_D(@"%s no exact widget match, falling back to the first widget of the type, nameIDorTag: [%@], widgetType: [%@], widgetID: [%@]", __FUNCTION__, nameIDorTag, widgetType, widgetToPresent.ID);
-        }
-        
+        CountlyFeedbackWidget *widgetToPresent = [CountlyFeedbacksInternal widgetIn:filteredWidgets matching:nameIDorTag];
+
         if (widgetToPresent) {
+            CLY_LOG_D(@"%s widget to present resolved, nameIDorTag: [%@], widgetID: [%@], widgetType: [%@]", __FUNCTION__, nameIDorTag, widgetToPresent.ID, widgetType);
             [widgetToPresent presentWithCallback:widgetCallback];
         } else {
-            CLY_LOG_W(@"%s no feedback widget found to present, widgetType: [%@], nameIDorTag: [%@]", __FUNCTION__, widgetType, nameIDorTag);
+            CLY_LOG_W(@"%s no feedback widget matches, nothing is shown, widgetType: [%@], nameIDorTag: [%@]", __FUNCTION__, widgetType, nameIDorTag);
         }
     }];
+}
+
++ (CountlyFeedbackWidget *)widgetIn:(NSArray<CountlyFeedbackWidget *> *)widgets matching:(NSString *)nameIDorTag {
+    if (!nameIDorTag.length) {
+        return widgets.firstObject;
+    }
+
+    for (CountlyFeedbackWidget *widget in widgets) {
+        if ([nameIDorTag isEqualToString:widget.ID]) {
+            return widget;
+        }
+    }
+
+    for (CountlyFeedbackWidget *widget in widgets) {
+        if ([nameIDorTag isEqualToString:widget.name]) {
+            return widget;
+        }
+    }
+
+    for (CountlyFeedbackWidget *widget in widgets) {
+        if ([widget.tags containsObject:nameIDorTag]) {
+            return widget;
+        }
+    }
+
+    return nil;
 }
 
 #endif
