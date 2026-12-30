@@ -1397,7 +1397,6 @@ static dispatch_once_t onceToken;
         kCountlyReservedEventView: @(CountlyConsentManager.sharedInstance.consentForViewTracking),
         kCountlyReservedEventAction: @(CountlyConsentManager.sharedInstance.consentForClicks),
         kCountlyReservedEventRecordingStart: @(CountlyConsentManager.sharedInstance.consentForSessionReplay),
-        kCountlyReservedEventRecordingClick: @(CountlyConsentManager.sharedInstance.consentForSessionReplay),
     };
 
     NSNumber* aReservedEvent = reservedEvents[key];

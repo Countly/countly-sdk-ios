@@ -13,7 +13,7 @@ same without it.
 - The Countly iOS SDK of the same release, which comes in as a dependency.
 - A Countly server with Session Replay.
 - The `CLYConsentSessionReplay` consent, when the app requires consent.
-- The `CLYConsentClicks` consent too, for the rage clicks, which the SDK records while the screen is, also without
+- The `CLYConsentClicks` consent too, for the taps and rage clicks in a recording, which need no
   `enableRageClickTracking`.
 
 ## Installation
@@ -163,9 +163,10 @@ app gives none.
   one-time code is always the same number of `*`.
 - Masking happens on the device. Text hidden by the masking level or by `maskView:` never leaves it.
 - Touches on the keyboard are never recorded.
-- Taps outside of what is hidden are sent while a Behaviour study that collects interactions or a triggered recording
-  records: the place, the name of the tapped view and the words on it as the recording shows them. Taps in a window above
-  the normal level are not sent, and one on a SwiftUI screen has words only on a text given with `countlyText`.
+- Taps and rage clicks outside of what is hidden are sent with a triggered recording, and while a Behaviour study that
+  collects interactions records: the place, the name of the tapped view and the words on it as the recording shows them.
+  Taps in a window above the normal level are not sent, and one on a SwiftUI screen has words only on a text given with
+  `countlyText`.
 - Web views, maps, video and views drawn by other UI toolkits are recorded as boxes.
 
 ## Releases

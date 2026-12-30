@@ -13,7 +13,8 @@ import UIKit
 import XCTest
 @testable import Countly
 
-/// What Session Replay gets of the touches, the taps and the rage clicks, and that rage clicks stay the SDK's own.
+/// What Session Replay gets of the touches, the taps and the rage clicks, and that the rage clicks an app turned on
+/// stay the SDK's own.
 final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
 
     private let hooks = RecordingHooks()
@@ -30,30 +31,36 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
 
     /**
      * <pre>
-     * The library gets every touch, and in an app that did not turn rage clicks on they are recorded only while the
-     * library asks for them.
+     * The library gets every touch, and in an app that did not turn rage clicks on it gets those it asks for. The SDK
+     * records none of them.
      *
-     * 1- Start without rage clicks, tap 4 times, and verify the library got the touches and nothing is recorded
-     * 2- Have the library ask for rage clicks, tap 4 times, and verify a rage click that the library hears of
-     * 3- Have it ask no longer, tap 4 times, and verify there is no second one
+     * 1- Start without rage clicks, tap 4 times, and verify the library got the touches and no rage click
+     * 2- Have the library ask for the taps, tap 4 times, and verify it got a rage click with the words of the first tap
+     * 3- Have it ask no longer, tap 4 times, and verify there is no second one, and that nothing is recorded
      * </pre>
      */
-    func test_rageClicks_areRecordedWhileTheLibraryAsks() throws {
+    func test_rageClicksTheAppDidNotTurnOn_goToTheLibrary() {
         start { $0.enableRageClickTracking = false }
         rageClicks(1, on: button)
         XCTAssertEqual([.began, .ended, .began, .ended, .began, .ended, .began, .ended], hooks.touches)
-        XCTAssertEqual(0, rageClicks().count)
+        XCTAssertEqual(0, hooks.rageClicks.count)
 
         hooks.asksForTaps = true
-        rageClicks(1, on: button)
-        XCTAssertEqual(1, rageClicks().count)
-        let click = NSDictionary(dictionary: try XCTUnwrap(rageClicks().first?.segmentation))
-        XCTAssertEqual("rage_click", click["type"] as? String)
-        XCTAssertEqual([click], hooks.clicks)
+        time += 1
+        hooks.words = "Pay now"
+        tap(button, at: spot)
+        hooks.words = "Please wait"
+        taps(3, on: button)
+        XCTAssertEqual(1, hooks.rageClicks.count)
+        XCTAssertEqual("rage_click", hooks.rageClicks.first?["type"] as? String)
+        XCTAssertEqual("Pay now", hooks.rageClicks.first?["txt"] as? String)
+        XCTAssertEqual(hooks.tapTimes.first, hooks.rageClickTimes.first)
 
         hooks.asksForTaps = false
         rageClicks(1, on: button)
-        XCTAssertEqual(1, rageClicks().count)
+        XCTAssertEqual(1, hooks.rageClicks.count)
+        XCTAssertEqual(0, rageClicks().count)
+        XCTAssertEqual([], hooks.clicks)
     }
 
     /**
@@ -79,7 +86,7 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
         ]
         XCTAssertEqual(Array(repeating: told, count: 4), hooks.taps)
         XCTAssertEqual([button, button, button, button], hooks.tappedViews)
-        let click = NSMutableDictionary(dictionary: try XCTUnwrap(rageClicks().first?.segmentation))
+        let click = NSMutableDictionary(dictionary: try XCTUnwrap(hooks.rageClicks.first))
         click.removeObject(forKey: "type")
         XCTAssertEqual(told, click)
 
@@ -190,7 +197,7 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
      * An app that turned rage clicks on gets the same ones whatever the library asks, and the library hears of them.
      *
      * 1- Start with rage clicks and make one while the library does not ask and one while it does
-     * 2- Verify both are recorded once and told
+     * 2- Verify both are recorded once and told, the second one with the words the library shows
      * </pre>
      */
     func test_rageClicksOfTheApp_doNotNeedTheLibrary() {
@@ -199,9 +206,11 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
         XCTAssertEqual(1, rageClicks().count)
 
         hooks.asksForTaps = true
+        hooks.words = "Pay now"
         rageClicks(1, on: button)
-        XCTAssertEqual(2, rageClicks().count)
+        XCTAssertEqual([nil, "Pay now"], rageClicks().map { $0.segmentation["txt"] as? String })
         XCTAssertEqual(2, hooks.clicks.count)
+        XCTAssertEqual(0, hooks.rageClicks.count)
     }
 
     /**
@@ -209,8 +218,8 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
      * The "session-replay" consent does not stand in for the "clicks" consent, which only rage clicks need.
      *
      * 1- Start with the consent of Session Replay only and have the library ask for taps
-     * 2- Make a rage click, and verify nothing is recorded and the library got its taps
-     * 3- Give the "clicks" consent, make one, and verify it is recorded
+     * 2- Make a rage click, and verify the library got its taps only
+     * 3- Give the "clicks" consent, make one, and verify the library got it
      * </pre>
      */
     func test_rageClicks_needTheClicksConsent() {
@@ -221,25 +230,25 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
             $0.consents = [.sessionReplay]
         }
         rageClicks(1, on: button)
-        XCTAssertEqual(0, rageClicks().count)
+        XCTAssertEqual(0, hooks.rageClicks.count)
         XCTAssertEqual(4, hooks.taps.count)
 
         Countly.sharedInstance().giveConsent(forFeature: .clicks)
         rageClicks(1, on: button)
-        XCTAssertEqual(1, rageClicks().count)
+        XCTAssertEqual(1, hooks.rageClicks.count)
     }
 
     /**
      * <pre>
-     * A rage click while the library records the screen is an event of the SDK, in a request that names what is
-     * recorded.
+     * A rage click the library got is recorded with a recording, in a request that names what is recorded.
      *
      * 1- Start without rage clicks and with the library, which the server lets record
      * 2- Verify the touches of the app go through the SDK
-     * 3- Make a rage click, and verify the request with it names the stream
+     * 3- Make a rage click, and verify nothing is recorded until there is a recording
+     * 4- Make a recording, and verify the request with the rage click names the stream
      * </pre>
      */
-    func test_rageClickWhileRecording_isAnEventOfTheSDK() throws {
+    func test_aRageClickOfARecording_namesWhatIsRecorded() throws {
         CountlySessionReplay.sharedInstance().enable(with: nil)
         start {
             $0.enableRageClickTracking = false
@@ -250,7 +259,9 @@ final class CountlySessionReplayClickTests: CountlyRageClickTestCase {
         XCTAssertEqual(sdk, try binary(of: #selector(UIApplication.sendEvent(_:))))
 
         rageClicks(1, on: button)
-        XCTAssertEqual(1, rageClicks().count)
+        XCTAssertEqual(0, rageClicks().count)
+        XCTAssertNotNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
+        XCTAssertEqual(["session-replay"], rageClicks().map { $0.segmentation["source"] as? String })
         CountlyConnectionManager.sharedInstance().sendEventsWithSaveIfNeeded()
         let request = try XCTUnwrap(TestUtils.getCurrentRQ()?.first { $0.contains("rage_click") })
         let stream = try XCTUnwrap(CountlyConnectionManager.sharedInstance().recordingStreamID)

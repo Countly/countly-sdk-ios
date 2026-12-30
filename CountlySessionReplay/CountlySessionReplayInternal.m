@@ -56,6 +56,9 @@ static const NSUInteger kCountlySRMaxTriggerKeyLength = 256;
 // and the longest list of names in its settings, with names up to the same length
 static const NSUInteger kCountlySRMostToldNames = 50;
 static const NSUInteger kCountlySRMostClicksInChunk = 50;
+/// Marks a click that only the recorder found, by @c kCountlySRClickSourceKey. The server keeps it out of the heatmaps.
+static NSString* const kCountlySRClickSource = @"session-replay";
+static NSString* const kCountlySRClickSourceKey = @"source";
 
 typedef NS_ENUM(NSInteger, CLYSRPointerKind)
 {
@@ -1719,7 +1722,9 @@ static NSString* CountlySRToday(void)
 
 - (void)eventRecorded:(NSString *)key segmentation:(NSDictionary *)segmentation
 {
-    if (!_isEnabledByDeveloper || [key isEqualToString:kCountlyReservedEventRecordingStart] || [key isEqualToString:kCountlyReservedEventRecordingClick])
+    // what the recorder records itself starts no recording
+    BOOL isOwnClick = [key isEqualToString:kCountlyReservedEventAction] && [segmentation[kCountlySRClickSourceKey] isEqual:kCountlySRClickSource];
+    if (!_isEnabledByDeveloper || isOwnClick || [key isEqualToString:kCountlyReservedEventRecordingStart])
         return;
 
     dispatch_async(dispatch_get_main_queue(), ^
@@ -1871,13 +1876,10 @@ static NSString* CountlySRToday(void)
     return [collectsInteractions isKindOfClass:NSNumber.class] && [collectsInteractions boolValue];
 }
 
-- (void)tapReceived:(UIView *)element segmentation:(NSDictionary *)segmentation timestamp:(NSTimeInterval)timestamp
+- (NSString *)tapReceived:(UIView *)element segmentation:(NSDictionary *)segmentation timestamp:(NSTimeInterval)timestamp
 {
-    NSMutableArray<NSMutableDictionary *>* clicks = _currentChunk[@"clicks"];
-    if (!clicks || clicks.count >= kCountlySRMostClicksInChunk)
-        return;
-
     NSMutableDictionary* told = segmentation.mutableCopy;
+    told[@"type"] = @"click";
     @try
     {
         // while the screen can not be read, the scene read last can show what is hidden since then
@@ -1889,6 +1891,25 @@ static NSString* CountlySRToday(void)
         CLY_LOG_W(@"%s the words on a tapped view could not be read, exception: [%@]", __FUNCTION__, exception.name);
     }
 
+    [self addClick:told at:timestamp];
+    // a rage click the app turned on is recorded at once, when the screen can still turn out to be one the project hides
+    return [_settings[kCountlySRSettingHiddenScreens] count] ? nil : told[@"txt"];
+}
+
+- (void)rageClickReceived:(NSDictionary *)segmentation timestamp:(NSTimeInterval)timestamp
+{
+    [self addClick:segmentation at:timestamp];
+}
+
+/// Keeps a click that only the recorder found with the current chunk, and records it at once while a recording wants it.
+- (void)addClick:(NSDictionary *)segmentation at:(NSTimeInterval)timestamp
+{
+    NSMutableArray<NSMutableDictionary *>* clicks = _currentChunk[@"clicks"];
+    if (!clicks || clicks.count >= kCountlySRMostClicksInChunk)
+        return;
+
+    NSMutableDictionary* told = segmentation.mutableCopy;
+    told[kCountlySRClickSourceKey] = kCountlySRClickSource;
     NSMutableDictionary* click = @{@"segmentation": told, @"ts": @(timestamp), @"owner": [self ownerOfClicks]}.mutableCopy;
     [clicks addObject:click];
     if (_triggeredRecordings.count || [self isStudyCollectingInteractions])
@@ -1915,7 +1936,7 @@ static NSString* CountlySRToday(void)
                 continue;
 
             click[@"isDone"] = @YES;
-            [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventRecordingClick segmentation:click[@"segmentation"] count:1 sum:0 duration:0 ID:CountlyCommon.sharedInstance.randomEventID timestamp:[click[@"ts"] doubleValue]];
+            [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventAction segmentation:click[@"segmentation"] count:1 sum:0 duration:0 ID:CountlyCommon.sharedInstance.randomEventID timestamp:[click[@"ts"] doubleValue]];
         }
     }];
 }

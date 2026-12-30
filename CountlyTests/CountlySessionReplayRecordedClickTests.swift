@@ -12,7 +12,7 @@ import XCTest
 @testable import Countly
 
 #if os(iOS)
-/// Which taps become events of a recording, when, and for whom.
+/// Which taps and rage clicks are recorded because the screen is, when, and for whom.
 final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase {
 
     private var replay: CountlySessionReplayInternal { CountlySessionReplayInternal.sharedInstance() }
@@ -32,9 +32,10 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
 
     /// Starts with the given behavior settings, and has the recorder read the window of the test.
     @discardableResult
-    private func record(_ settings: [String: Any], requiresConsent: Bool = false) throws -> CountlyConfig {
+    private func record(_ settings: [String: Any], requiresConsent: Bool = false,
+                        configure: (CountlyConfig) -> Void = { _ in }) throws -> CountlyConfig {
         window.isHidden = false
-        let config = start(with: settings, requiresConsent: requiresConsent)
+        let config = start(with: settings, requiresConsent: requiresConsent, configure: configure)
         let recorder = try XCTUnwrap(self.recorder)
         recorder.windowsOverride = [window]
         return config
@@ -96,9 +97,11 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
     }
 
-    /// The taps in the event queue, oldest first.
-    private func clicks() -> [CountlyEvent] {
-        (TestUtils.getCurrentEQ() ?? []).filter { $0.key == "[CLY]_recording_click" }
+    /// The click events of a type in the event queue, oldest first: the taps, or the rage clicks.
+    private func clicks(_ type: String = "click") -> [CountlyEvent] {
+        (TestUtils.getCurrentEQ() ?? []).filter {
+            $0.key == "[CLY]_action" && $0.segmentation["type"] as? String == type
+        }
     }
 
     /// The words of the taps in the event queue.
@@ -108,7 +111,7 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
 
     /// The requests with a tap.
     private func requestsWithClicks() -> [String] {
-        (TestUtils.getCurrentRQ() ?? []).filter { $0.contains("recording_click") }
+        (TestUtils.getCurrentRQ() ?? []).filter { ($0.removingPercentEncoding ?? "").contains(#""click""#) }
     }
 
     /// While a study collects interactions each tap is recorded at once, with what a click event says, the words and
@@ -122,7 +125,8 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
 
         let click = try XCTUnwrap(clicks().first)
         let told: NSDictionary = [
-            "x": 140, "y": 322, "width": 390, "height": 844, "view": "Checkout", "sel": "UIButton#pay", "txt": "Pay now"
+            "type": "click", "x": 140, "y": 322, "width": 390, "height": 844, "view": "Checkout",
+            "sel": "UIButton#pay", "txt": "Pay now", "source": "session-replay"
         ]
         XCTAssertEqual(told, NSDictionary(dictionary: click.segmentation))
         XCTAssertEqual(1, click.count)
@@ -199,6 +203,59 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         XCTAssertEqual(["First", "Second", "Second"], words())
     }
 
+    /// Four fast taps are a rage click too. In an app that did not turn those on it goes the way of the taps, with what
+    /// its first tap says: at once in a study, and for a trigger only with the recording.
+    func test_aRageClick_isRecordedWithTheTaps() throws {
+        for isStudy in [true, false] {
+            try record(isStudy ? ["rec_st": study] : ["rec": true, "rec_a": 60])
+            let button = showButton("Pay now")
+            (0..<4).forEach { _ in tap(button) }
+            if !isStudy {
+                XCTAssertEqual(0, clicks().count + clicks("rage_click").count, "nothing is recorded yet")
+                trigger()
+                trigger()
+            }
+            XCTAssertEqual(4, clicks().count)
+            XCTAssertEqual(1, clicks("rage_click").count, "a study: \(isStudy)")
+
+            let first = try XCTUnwrap(clicks().first)
+            let rageClick = try XCTUnwrap(clicks("rage_click").first)
+            let told = NSMutableDictionary(dictionary: first.segmentation)
+            told["type"] = "rage_click"
+            XCTAssertEqual("Pay now", told["txt"] as? String)
+            XCTAssertEqual(told, NSDictionary(dictionary: rageClick.segmentation))
+            XCTAssertEqual(first.timestamp, rageClick.timestamp)
+            Countly.sharedInstance().halt(true)
+        }
+    }
+
+    /// An app that turned rage clicks on gets them at once, with the words the recording shows, and none twice.
+    func test_aRageClickOfTheApp_isRecordedAtOnce() throws {
+        try record(["rec": true, "rec_a": 60]) { $0.enableRageClickTracking = true }
+        let button = showButton("Pay now")
+        (0..<4).forEach { _ in tap(button) }
+        XCTAssertEqual(0, clicks().count, "the taps wait")
+        let told = try XCTUnwrap(clicks("rage_click").first).segmentation
+        XCTAssertEqual("Pay now", told["txt"] as? String)
+        XCTAssertNil(told["source"])
+
+        trigger()
+        XCTAssertEqual(4, clicks().count)
+        XCTAssertEqual(1, clicks("rage_click").count)
+    }
+
+    /// While the project hides screens, a rage click of the app has no words: it does not wait until it is sure that
+    /// the screen is not one of them.
+    func test_aRageClickOfTheApp_hasNoWordsWhereScreensAreHidden() throws {
+        try record(["rec": true, "rec_scr": pinIsHidden]) { $0.enableRageClickTracking = true }
+        nameHome()
+        let button = showButton("Pay now")
+        (0..<4).forEach { _ in tap(button) }
+        let told = try XCTUnwrap(clicks("rage_click").first).segmentation
+        XCTAssertNil(told["txt"])
+        XCTAssertNotNil(told["sel"])
+    }
+
     /// A tap that is in a study and in several triggered recordings is recorded once.
     func test_aTapInSeveralRecordings_isRecordedOnce() throws {
         try record(["rec": true, "rec_a": 60, "rec_st": study])
@@ -272,16 +329,18 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         }
     }
 
-    /// Taps need the "session-replay" consent and no other one, also when they are recorded a moment later.
-    func test_aTap_needsTheConsentOfSessionReplay() throws {
-        for isRemoved in [false, true] {
-            try record(["rec_st": study, "rec_scr": pinIsHidden], requiresConsent: true)
+    /// Taps need the "session-replay" consent and the one for clicks, also when they are recorded a moment later.
+    func test_aTap_needsTheConsentsOfSessionReplayAndClicks() throws {
+        for removed in [nil, CLYConsent.sessionReplay, CLYConsent.clicks] {
+            try record(["rec_st": study, "rec_scr": pinIsHidden], requiresConsent: true) {
+                $0.consents = [.sessionReplay, .clicks]
+            }
             tap(showButton("Pay now"))
-            if isRemoved {
-                Countly.sharedInstance().cancelConsent(forFeature: CLYConsent.sessionReplay)
+            if let removed = removed {
+                Countly.sharedInstance().cancelConsent(forFeature: removed)
             }
             wait(aMoment)
-            XCTAssertEqual(isRemoved ? 0 : 1, clicks().count)
+            XCTAssertEqual(removed == nil ? 1 : 0, clicks().count, removed?.rawValue ?? "none is removed")
             Countly.sharedInstance().halt(true)
         }
     }

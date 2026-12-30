@@ -128,7 +128,9 @@ class CountlyRageClickTestCase: CountlyBaseTestCase {
     }
 
     func rageClicks() -> [CountlyEvent] {
-        TestUtils.getCurrentEQ()?.filter { $0.key == "[CLY]_action" } ?? []
+        TestUtils.getCurrentEQ()?.filter {
+            $0.key == "[CLY]_action" && $0.segmentation["type"] as? String == "rage_click"
+        } ?? []
     }
 
     func nameOfRageClick(on view: UIView) -> String? {

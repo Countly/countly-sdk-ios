@@ -163,13 +163,18 @@ static dispatch_once_t onceToken;
 
 /**
  * Tells Session Replay of the tap of the followed touch when it asked for it, and looks for a rage click when the tap counts for one.
+ * What a rage click with this tap records gets the words Session Replay shows on the element.
  * @param time The time the touch ended, on the clock of touch events
  */
 - (void)endTapAt:(NSTimeInterval)time
 {
     NSTimeInterval timestamp = NSDate.date.timeIntervalSince1970 - (NSProcessInfo.processInfo.systemUptime - time);
     if (self.isAskedFor)
-        [CountlySessionReplayHooksCurrent() tapReceived:self.touchDownElement segmentation:self.touchDownSegmentation timestamp:timestamp];
+    {
+        NSMutableDictionary* segmentation = self.touchDownSegmentation.mutableCopy;
+        segmentation[@"txt"] = [CountlySessionReplayHooksCurrent() tapReceived:self.touchDownElement segmentation:self.touchDownSegmentation timestamp:timestamp];
+        self.touchDownSegmentation = segmentation;
+    }
 
     if (self.isForRageClicks)
         [self addTapEndedAt:time timestamp:timestamp];
@@ -211,6 +216,7 @@ static dispatch_once_t onceToken;
 }
 
 /// Records the row of taps as a rage click, with the time, place and element of its first tap, at most 10 in one stay on a view.
+/// Session Replay gets one that the app did not turn on.
 - (void)recordRageClick
 {
     if (![self.firstTapStay isEqualToString:self.countedStay])
@@ -231,6 +237,12 @@ static dispatch_once_t onceToken;
 
     NSMutableDictionary* segmentation = self.firstTapSegmentation.mutableCopy;
     segmentation[@"type"] = @"rage_click";
+    if (!self.isActive)
+    {
+        [CountlySessionReplayHooksCurrent() rageClickReceived:segmentation timestamp:self.firstTapTimestamp];
+        return;
+    }
+
     [Countly.sharedInstance recordReservedEvent:kCountlyReservedEventAction segmentation:segmentation count:1 sum:0 duration:0 ID:CountlyCommon.sharedInstance.randomEventID timestamp:self.firstTapTimestamp];
 }
 

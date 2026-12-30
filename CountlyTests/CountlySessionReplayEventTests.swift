@@ -37,15 +37,20 @@ final class CountlySessionReplayEventTests: CountlySessionReplayTestCase {
     }
 
     func test_aRecordedTap_staysOutOfTheAppsEventChainAndIsNoTrigger() throws {
-        startRecording(["rec_te": ["[CLY]_recording_click"]])
+        startRecording(["rec_te": ["[CLY]_action"]])
         Countly.sharedInstance().recordEvent("first")
-        Countly.sharedInstance().recordReservedEvent("[CLY]_recording_click", segmentation: [:])
+        let recorded = ["type": "click", "source": "session-replay"]
+        Countly.sharedInstance().recordReservedEvent("[CLY]_action", segmentation: recorded)
         Countly.sharedInstance().recordEvent("second")
         TestUtils.drainMainQueue()
 
-        XCTAssertEqual(events("[CLY]_recording_click").count, 1)
+        XCTAssertEqual(events("[CLY]_action").count, 1)
         XCTAssertEqual(try XCTUnwrap(events("second").first).peid, try XCTUnwrap(events("first").first).id)
         XCTAssertEqual(openRecordings(), 0)
+
+        Countly.sharedInstance().recordReservedEvent("[CLY]_action", segmentation: ["type": "rage_click"])
+        TestUtils.drainMainQueue()
+        XCTAssertEqual(openRecordings(), 1, "one of the app is a trigger")
     }
 
     func test_recordingStart_needsTheSessionReplayConsentAlone() {

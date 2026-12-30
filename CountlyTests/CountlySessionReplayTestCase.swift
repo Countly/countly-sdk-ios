@@ -72,12 +72,14 @@ class CountlySessionReplayTestCase: CountlyBaseTestCase {
     /// Starts the SDK with session replay on, its consent given and no behavior settings but the given ones. No text is
     /// hidden unless they say so.
     @discardableResult
-    func start(with behaviorSettings: [String: Any], requiresConsent: Bool = false) -> CountlyConfig {
+    func start(with behaviorSettings: [String: Any], requiresConsent: Bool = false,
+               configure: (CountlyConfig) -> Void = { _ in }) -> CountlyConfig {
         let config = TestUtils.createBaseConfig()
         config.requiresConsent = requiresConsent
         config.consents = [CLYConsent.sessionReplay]
         let showsTexts: [String: Any] = ["rec_mask": "inputs"]
         config.sdkBehaviorSettings = serverAnswer(showsTexts.merging(behaviorSettings) { _, given in given })
+        configure(config)
         CountlySessionReplay.sharedInstance().enable(with: nil)
         Countly.sharedInstance().start(with: config)
         return config
