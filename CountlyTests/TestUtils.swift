@@ -83,7 +83,7 @@ class TestUtils {
         CountlyServerConfig.sharedInstance().fetch(config)
 
         let expected = settings.buildJson()["c"] as? NSDictionary
-        waitUntil("the behavior settings to be stored") {
+        waitUntil("the behavior settings to be stored", timeout: backgroundTimeout) {
             CountlyPersistency.sharedInstance().retrieveServerConfig()?["c"] as? NSDictionary == expected
         }
         drainMainQueue()
@@ -102,6 +102,10 @@ class TestUtils {
     /// CI runners, which are slower and resolve DNS differently, from tripping over a value
     /// tuned on a developer machine.
     static let asyncTimeout: TimeInterval = 20.0
+
+    /// Ceiling for waits on work the SDK does on a background queue or in the user defaults. On a busy CI runner that work
+    /// stands still for up to half a minute.
+    static let backgroundTimeout: TimeInterval = 60.0
 
     /// Polls `condition` until it holds or `timeout` elapses, pumping the run loop meanwhile,
     /// and reports whether it held. Returns as soon as it holds, so a satisfied wait costs no
