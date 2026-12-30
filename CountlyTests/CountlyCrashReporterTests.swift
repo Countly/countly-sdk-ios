@@ -56,7 +56,7 @@ class CountlyCrashReporterTests: CountlyBaseTestCase {
 
         for expected in ["a\u{FFFD}b\n", "a\u{FFFD}b\na\u{FFFD}b\n"] {
             persistency.writeCustomCrashLog(toFile: TestUtils.halfCharacter)
-            TestUtils.waitUntil("the breadcrumb to be written") {
+            TestUtils.waitUntil("the breadcrumb to be written", timeout: TestUtils.backgroundTimeout) {
                 persistency.customCrashLogsFromFile()?.count == expected.count
             }
             XCTAssertEqual(expected, persistency.customCrashLogsFromFile())
