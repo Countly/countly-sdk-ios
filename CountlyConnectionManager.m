@@ -14,6 +14,7 @@
     BOOL isCrashing;
     BOOL isSessionStarted;
     BOOL isSessionStartedAutomatically;
+    BOOL isSessionLeftOut;
 }
 @property (nonatomic) NSURLSession* URLSession;
 
@@ -713,6 +714,8 @@ static dispatch_once_t onceToken;
     isSessionStartedAutomatically = CountlyServerConfig.sharedInstance.automaticSessionTrackingEnabled;
     if (isSessionStartedAutomatically)
         [CountlyHealthTracker.sharedInstance recordUsage:@"sessions" method:@"begin:a"];
+    // the server would open a new session from the duration or the end of one whose begin it never got
+    isSessionLeftOut = CountlyAgentSignals.sharedInstance.isIgnored;
     lastSessionStartTime = CountlyCommon.sharedInstance.monotonicTime;
     unsentSessionLength = 0.0;
 
@@ -757,7 +760,8 @@ static dispatch_once_t onceToken;
     NSString* queryString = [[self queryEssentials] stringByAppendingFormat:@"&%@=%d",
                              kCountlyQSKeySessionDuration, (int)[self sessionLengthInSeconds]];
 
-    [CountlyPersistency.sharedInstance addToQueue:queryString];
+    if (!isSessionLeftOut)
+        [CountlyPersistency.sharedInstance addToQueue:queryString];
 
     [self proceedOnQueue];
 }
@@ -784,7 +788,8 @@ static dispatch_once_t onceToken;
                              kCountlyQSKeySessionEnd, @"1",
                              kCountlyQSKeySessionDuration, (int)[self sessionLengthInSeconds]];
 
-    [CountlyPersistency.sharedInstance addToQueue:queryString];
+    if (!isSessionLeftOut)
+        [CountlyPersistency.sharedInstance addToQueue:queryString];
 
     [self proceedOnQueue];
     

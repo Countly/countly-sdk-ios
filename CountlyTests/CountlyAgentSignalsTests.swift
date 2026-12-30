@@ -213,6 +213,24 @@ final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
         XCTAssertEqual([], queue())
     }
 
+    /// Nothing of a session that began while agents were ignored is sent once the label is cleared, as the server would
+    /// count its duration or its end as a new session. The next session is sent again.
+    func test_ignoreAgents_sessionBegunWhileIgnored_sendsNoUpdateOrEnd() {
+        startAsAPerson { $0.ignoreAgents = true }
+        Countly.sharedInstance().setAgent("acme")
+        Countly.sharedInstance().beginSession()
+        Countly.sharedInstance().setAgent(nil)
+        Countly.sharedInstance().updateSession()
+        Countly.sharedInstance().endSession()
+        XCTAssertNil(queuedRequest(with: "session_duration"))
+        XCTAssertNil(queuedRequest(with: "end_session"))
+
+        Countly.sharedInstance().beginSession()
+        Countly.sharedInstance().endSession()
+        XCTAssertNotNil(queuedRequest(with: "begin_session"))
+        XCTAssertNotNil(queuedRequest(with: "end_session"))
+    }
+
     /// Starts the SDK and takes away the evidence of the test run, as in a run a person drives.
     private func startAsAPerson(_ adjust: (CountlyConfig) -> Void = { _ in }) {
         start(adjust)
