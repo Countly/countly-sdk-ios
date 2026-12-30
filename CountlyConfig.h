@@ -666,7 +666,7 @@ typedef enum : NSUInteger
 
 /**
  * For sending nothing from a run that shows automation or AI agent evidence, or that @c setAgent: labelled.
- * @discussion While it is set and the run shows evidence, the SDK queues no new requests and sends no health check. Requests already queued are still sent. Remote config, feedback widgets and content keep working.
+ * @discussion While it is set and the run shows evidence, the SDK queues no new requests and sends no health check. A device ID merge still goes out, without the @c _agent metric, as the device ID changes either way. Requests already queued are still sent. Remote config, feedback widgets and content keep working.
  * @discussion The "iga" key of the SDK behavior settings overrides this option.
  */
 @property (nonatomic) BOOL ignoreAgents;

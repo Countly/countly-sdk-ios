@@ -42,10 +42,10 @@ extern NSString* const kCountlyAgentEnvironmentVariable;
 - (void)setAgent:(nullable NSString *)label;
 
 /// The value of the "_agent" metric at this moment, nil when there is nothing to send: no evidence and no label, the
-/// "ags" behavior setting or the developer's config turned it off, or the metrics consent is not given.
+/// "ags" behavior setting or the developer's config turned it off, the metrics consent is not given, or the run is ignored.
 - (nullable NSString *)metricValue;
 
-/// Whether this run's requests are refused: agents are ignored (the "iga" behavior setting or the developer's config)
+/// Whether this run's requests are refused, all but a device ID merge: agents are ignored (the "iga" behavior setting or the developer's config)
 /// and the run shows evidence or carries a label.
 - (BOOL)isIgnored;
 

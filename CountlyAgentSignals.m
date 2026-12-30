@@ -175,6 +175,10 @@ static dispatch_once_t onceToken;
     if (!CountlyServerConfig.sharedInstance.agentSignalsEnabled || !CountlyConsentManager.sharedInstance.consentForMetrics)
         return nil;
 
+    // the merge that still goes out would have the server label the user, who is a person in every other run
+    if (self.isIgnored)
+        return nil;
+
     if (!label)
         return evidence;
 

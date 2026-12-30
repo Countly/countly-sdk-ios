@@ -99,6 +99,21 @@ final class CountlyAgentSettingsTests: CountlyAgentSignalsTestCase {
         XCTAssertEqual(queued, queue().count, "a labelled run is ignored from then on")
     }
 
+    /// With ignoreAgents a device ID merge still goes out, as the device ID changes either way, but without the metric.
+    func test_ignoreAgents_sendsADeviceIDMergeWithoutTheMetric() {
+        start {
+            $0.ignoreAgents = true
+            $0.deviceID = "visitor"
+        }
+        Countly.sharedInstance().changeDeviceID(withMerge: "member")
+
+        let merge = queuedRequest(with: "old_device_id")
+        XCTAssertEqual("visitor", merge?["old_device_id"] as? String)
+        XCTAssertEqual("member", merge?["device_id"] as? String)
+        XCTAssertNil(merge?["metrics"], "the server must not label the user")
+        XCTAssertEqual(1, queue().count, "nothing else is queued")
+    }
+
     /// "iga" from the server applies to what is recorded from then on: requests queued before it stay.
     func test_ignoreAgentsSettingAtRuntime_keepsWhatIsQueued() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()

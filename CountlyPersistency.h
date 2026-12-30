@@ -17,8 +17,10 @@
 /// Removes the values the SDK keeps in the standard user defaults, also those older SDK versions kept, since every one of them carries the "kCountly" prefix. The app's own values stay, and so does the PLCrashReporter suppression marker, so a crash between halt and the next start is still discarded.
 + (void)removeStoredUserDefaults;
 
-/// Appends a request to the queue. Returns NO when it was refused: tracking is disabled by server config, or the request is empty.
+/// Appends a request to the queue. Returns NO when it was refused: tracking is disabled by server config, the request is empty, or agents are ignored and this run shows one.
 - (BOOL)addToQueue:(NSString *)queryString;
+/// Appends a request to the queue like addToQueue:, but with evenIfAgentsAreIgnored also in a run that is ignored.
+- (BOOL)addToQueue:(NSString *)queryString evenIfAgentsAreIgnored:(BOOL)evenIfAgentsAreIgnored;
 - (void)removeFromQueue:(NSString *)queryString;
 - (NSString *)firstItemInQueue;
 /// Whether a gathered log upload waits in the request queue.

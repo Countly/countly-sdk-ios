@@ -1065,7 +1065,8 @@ static dispatch_once_t onceToken;
     NSString* queryString = [[self queryEssentials] stringByAppendingFormat:@"&%@=%@",
                              kCountlyQSKeyDeviceIDOld, oldDeviceID.cly_URLEscaped];
 
-    [CountlyPersistency.sharedInstance addToQueue:queryString];
+    // the new device ID is stored either way, so without the merge the user would stay two users on the server
+    [CountlyPersistency.sharedInstance addToQueue:queryString evenIfAgentsAreIgnored:YES];
 
     [self proceedOnQueue];
 }
