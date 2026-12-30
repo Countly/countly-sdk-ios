@@ -169,6 +169,27 @@ final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
         XCTAssertEqual(["_app_version"], sentMetrics.map { Array($0.keys) })
     }
 
+    /// A label given before the start goes out with the first session, which begins during the start.
+    func test_setAgent_beforeTheStart_labelsTheFirstSession() {
+        Countly.sharedInstance().setAgent("acme, bot")
+        start { $0.manualSessionHandling = false }
+
+        XCTAssertEqual("ag,d:acme bot", metrics(of: queuedRequest(with: "begin_session"))?["_agent"] as? String)
+    }
+
+    /// A label given before the start is cut to the limit of the configuration, and halt forgets it as any other.
+    func test_setAgent_beforeTheStart_isCutToTheConfiguredLimitAndForgottenByHalt() {
+        Countly.sharedInstance().setAgent(String(repeating: "x", count: 300))
+        start { $0.sdkInternalLimits().setMaxValueSize(280) }
+        XCTAssertEqual("ag,d:" + String(repeating: "x", count: 280), metrics(of: queueEvent("cut"))?["_agent"] as? String)
+
+        Countly.sharedInstance().halt(true)
+        Countly.sharedInstance().setAgent("forgotten")
+        Countly.sharedInstance().halt(true)
+        start()
+        XCTAssertEqual("ag", metrics(of: queueEvent("after_halt"))?["_agent"] as? String)
+    }
+
     /// Halt forgets the label; the evidence is read again at the next start.
     func test_halt_forgetsTheLabel() {
         start()

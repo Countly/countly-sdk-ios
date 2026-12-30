@@ -151,8 +151,6 @@ static dispatch_once_t onceToken;
         [CountlyServerConfig.sharedInstance disableSDKBehaviourSettings];
     }
     [CountlyServerConfig.sharedInstance retrieveServerConfigFromStorage:config];
-    // before anything is queued, so every request of an automated run carries the evidence or is refused
-    [CountlyAgentSignals.sharedInstance readEvidence];
 
     CountlyCommon.sharedInstance.maxKeyLength = config.sdkInternalLimits.getMaxKeyLength;
     CountlyCommon.sharedInstance.maxValueLength = config.sdkInternalLimits.getMaxValueSize;
@@ -161,6 +159,10 @@ static dispatch_once_t onceToken;
     CountlyCrashReporter.sharedInstance.crashLogLimit = config.sdkInternalLimits.getMaxBreadcrumbCount;
     CountlyCrashReporter.sharedInstance.maxStackTraceLinesPerThread = config.sdkInternalLimits.getMaxStackTraceLinesPerThread;
     CountlyCrashReporter.sharedInstance.maxStackTraceLineLength = config.sdkInternalLimits.getMaxStackTraceLineLength;
+
+    // before anything is queued, so every request of an automated run carries the evidence or is refused, and after the
+    // limits, as a label given before the start is cut to them
+    [CountlyAgentSignals.sharedInstance startRun];
 
     CountlyConsentManager.sharedInstance.requiresConsent = config.requiresConsent;
     
@@ -687,13 +689,7 @@ static dispatch_once_t onceToken;
 - (void)setAgent:(NSString * _Nullable)label
 {
     CLY_LOG_I(@"%s setting the app's agent label, labelProvided: [%@]", __FUNCTION__, label ? @"YES" : @"NO");
-    if (!CountlyCommon.sharedInstance.hasStarted)
-    {
-        CLY_LOG_W(@"%s omitting the call, the SDK has not been started yet", __FUNCTION__);
-        return;
-    }
-
-    [CountlyAgentSignals.sharedInstance setAgent:label];
+    [CountlyAgentSignals.currentInstance setAgent:label];
 }
 
 - (void)flushQueues
@@ -1807,7 +1803,7 @@ static dispatch_once_t onceToken;
     [CountlyDeviceInfo.sharedInstance resetInstance];
     [CountlyConnectionManager.sharedInstance resetInstance];
     [CountlyServerConfig.sharedInstance resetInstance];
-    [CountlyAgentSignals.sharedInstance resetInstance];
+    [CountlyAgentSignals.currentInstance resetInstance];
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
     [CountlyContentBuilderInternal.sharedInstance resetInstance];
 #endif

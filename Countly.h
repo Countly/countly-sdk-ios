@@ -111,8 +111,9 @@ NS_ASSUME_NONNULL_BEGIN
 /**
  * Reports the app's own verdict that an AI agent drives this run, such as the label its backend gives an agent it authenticated.
  * @discussion The label goes out after @c d: in the @c _agent metric of the requests queued from then on, so the server counts the traffic as an AI agent's. It lasts until it is cleared or the SDK is halted.
+ * @discussion Call it before @c startWithConfig: to label the first session too, as an automatic session begins during the start.
  * @discussion Commas and control characters in the label become spaces, and a label longer than the value size limit is cut. An empty label is ignored with a warning.
- * @discussion The @c _agent metric needs the metrics consent, and @c disableAgentSignals or the "ags" SDK behavior setting turns it off. With @c ignoreAgents, nothing more is queued in this run.
+ * @discussion The @c _agent metric needs the metrics consent, and @c disableAgentSignals or the "ags" SDK behavior setting turns it off. With @c ignoreAgents, the run is ignored from then on.
  * @param label The agent or its operator, such as @c "acme-concierge"; @c nil clears it
  */
 - (void)setAgent:(NSString * _Nullable)label;

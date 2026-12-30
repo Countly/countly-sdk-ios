@@ -23,11 +23,15 @@ extern NSString* const kCountlyAgentEnvironmentVariable;
 /// The shared instance, nil until the SDK is started.
 + (nullable instancetype)sharedInstance;
 
+/// The shared instance whether or not the SDK is started, for a label the app gives before the start.
++ (instancetype)currentInstance;
+
 /// Forgets the evidence and the label, for halt.
 - (void)resetInstance;
 
-/// Reads the evidence of this run from the process, once at start, before anything is queued.
-- (void)readEvidence;
+/// Reads the evidence of this run from the process and cuts a label given before the start to the size limit, once at
+/// start, before anything is queued.
+- (void)startRun;
 
 /// The evidence tokens the given facts about the process show, in the order they are sent.
 /// @param arguments The launch arguments, the executable path first, as @c NSProcessInfo gives them

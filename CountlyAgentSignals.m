@@ -17,6 +17,8 @@ NSString* const kCountlyAgentEnvironmentVariable = @"COUNTLY_AUTOMATION";
 // atomic: written at start and by setAgent:, read while any thread queues a request, the crash path included
 @property (atomic, copy, nullable) NSString *evidence;
 @property (atomic, copy, nullable) NSString *label;
+/// Whether the SDK started this run. Before that only a label can be given, which waits for the start.
+@property (atomic) BOOL isRunStarted;
 @end
 
 @implementation CountlyAgentSignals
@@ -29,6 +31,11 @@ static dispatch_once_t onceToken;
     if (!CountlyCommon.sharedInstance.hasStarted)
         return nil;
 
+    return self.currentInstance;
+}
+
++ (instancetype)currentInstance
+{
     dispatch_once(&onceToken, ^{
         s_sharedInstance = self.new;
     });
@@ -44,8 +51,11 @@ static dispatch_once_t onceToken;
     s_sharedInstance = nil;
 }
 
-- (void)readEvidence
+- (void)startRun
 {
+    self.isRunStarted = YES;
+    self.label = [self.label cly_truncatedValue:@"Agent label"];
+
     NSProcessInfo *process = NSProcessInfo.processInfo;
     NSArray<NSString *> *tokens = [CountlyAgentSignals evidenceForArguments:process.arguments environment:process.environment testFrameworkLoaded:NSClassFromString(@"XCTestCase") != nil];
     self.evidence = tokens.count ? [tokens componentsJoinedByString:@","] : nil;
@@ -53,13 +63,14 @@ static dispatch_once_t onceToken;
     if (self.evidence)
     {
         CLY_LOG_D(@"%s the run shows automation evidence, tokens: [%@]", __FUNCTION__, self.evidence);
-        if (CountlyServerConfig.sharedInstance.agentsIgnored)
-            CLY_LOG_I(@"%s runs with agent evidence are ignored, nothing will be queued in this run", __FUNCTION__);
     }
     else
     {
         CLY_LOG_V(@"%s the run shows no automation evidence", __FUNCTION__);
     }
+
+    if (self.isIgnored)
+        CLY_LOG_I(@"%s runs with agent evidence are ignored, nothing will be queued in this run", __FUNCTION__);
 }
 
 + (NSArray<NSString *> *)evidenceForArguments:(NSArray<NSString *> *)arguments environment:(NSDictionary<NSString *, NSString *> *)environment testFrameworkLoaded:(BOOL)testFrameworkLoaded
@@ -129,9 +140,12 @@ static dispatch_once_t onceToken;
     if (label == self.label || [label isEqualToString:self.label])
         return;
 
-    [CountlyUserDetails.sharedInstance save];
-    // a save without the user details consent discards the changes and leaves the events
-    [CountlyConnectionManager.sharedInstance sendEvents];
+    if (self.isRunStarted)
+    {
+        [CountlyUserDetails.sharedInstance save];
+        // a save without the user details consent discards the changes and leaves the events
+        [CountlyConnectionManager.sharedInstance sendEvents];
+    }
     self.label = label;
 }
 
@@ -157,11 +171,12 @@ static dispatch_once_t onceToken;
         return;
     }
 
-    [self changeLabel:[cleaned cly_truncatedValue:@"Agent label"]];
+    // before the start the limit of the configuration is not known yet, so startRun cuts the label
+    [self changeLabel:self.isRunStarted ? [cleaned cly_truncatedValue:@"Agent label"] : cleaned];
     CLY_LOG_I(@"%s the app labels this run as an AI agent's, labelLength: [%lu]", __FUNCTION__, (unsigned long)self.label.length);
     CLY_LOG_D(@"%s agent label detail, label: [%@]", __FUNCTION__, self.label);
 
-    if (self.isIgnored)
+    if (self.isRunStarted && self.isIgnored)
         CLY_LOG_I(@"%s runs with agent evidence are ignored, nothing more will be queued in this run", __FUNCTION__);
 }
 
