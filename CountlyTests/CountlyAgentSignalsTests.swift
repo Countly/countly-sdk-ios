@@ -234,6 +234,6 @@ final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
     /// Starts the SDK and takes away the evidence of the test run, as in a run a person drives.
     private func startAsAPerson(_ adjust: (CountlyConfig) -> Void = { _ in }) {
         start(adjust)
-        CountlyAgentSignals.sharedInstance().setValue(nil, forKey: "evidence")
+        forgetEvidence()
     }
 }

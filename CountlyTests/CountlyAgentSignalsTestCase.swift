@@ -62,6 +62,11 @@ class CountlyAgentSignalsTestCase: CountlyBaseTestCase {
         Countly.sharedInstance().start(with: config)
     }
 
+    /// Takes away the evidence the start found, as in a run a person drives: xctest is always in this process.
+    func forgetEvidence() {
+        CountlyAgentSignals.sharedInstance()?.setValue(nil, forKey: "evidence")
+    }
+
     /// Answers every request with a failure, so the queue keeps them, and records them.
     func replyWithFailure() {
         MockURLProtocol.requestHandler = { [weak self] request in

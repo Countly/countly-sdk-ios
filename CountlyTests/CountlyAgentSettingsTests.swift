@@ -84,8 +84,7 @@ final class CountlyAgentSettingsTests: CountlyAgentSignalsTestCase {
     /// With ignoreAgents a person's run, which shows no evidence, is sent as before, until the app labels it.
     func test_ignoreAgents_sendsARunWithoutEvidence() {
         start { $0.ignoreAgents = true }
-        // xctest is always in this process, so the run of a person is made by forgetting what start found
-        CountlyAgentSignals.sharedInstance()?.setValue(nil, forKey: "evidence")
+        forgetEvidence()
         Countly.sharedInstance().beginSession()
         let event = queueEvent("person")
 
