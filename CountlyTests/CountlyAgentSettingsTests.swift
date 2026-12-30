@@ -126,9 +126,11 @@ final class CountlyAgentSettingsTests: CountlyAgentSignalsTestCase {
 
         forgetEvidence()
         _ = fetchEverything()
-        var expected: Set = ["sc", "rc", "ab_fetch_variants", "ab_fetch_experiments", "ab_enroll_variant"]
+        let everywhere: Set = ["sc", "rc", "ab_fetch_variants", "ab_fetch_experiments", "ab_enroll_variant"]
         #if os(iOS)
-            expected.formUnion(["feedback", "queue", "/o/feedback/widget"])
+            let expected = everywhere.union(["feedback", "queue", "/o/feedback/widget"])
+        #else
+            let expected = everywhere
         #endif
         TestUtils.waitUntil("a person's run fetches all of them", timeout: 5) { self.fetched() == expected }
     }
