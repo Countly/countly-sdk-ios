@@ -1067,7 +1067,7 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
             startBattery();
     };
     // Set default values
-    NSURLSessionTask *task = [CountlyCommon.sharedInstance immediateDataTaskWithRequest:[self serverConfigRequest] completionHandler:handler];
+    NSURLSessionTask *task = [CountlyCommon.sharedInstance immediateDataTaskWithRequest:[self serverConfigRequest] evenIfAgentsAreIgnored:YES completionHandler:handler];
     // IMMEDIATE REQUEST to find them better in search
     [task resume];
 }

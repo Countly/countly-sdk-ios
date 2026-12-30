@@ -636,6 +636,16 @@ static dispatch_once_t onceToken;
         return;
     }
 
+    if (CountlyAgentSignals.sharedInstance.isIgnored)
+    {
+        // answered here, because every answer to the request below clears the cached values first
+        CLY_LOG_D(@"%s variant enrollment request is aborted, reason: [runs with agent evidence are ignored], key: [%@]", __FUNCTION__, key);
+        [self deliverOnMainUnlessHalted:^{
+            completionHandler(CLYResponseError, CountlyAgentSignals.ignoredError);
+        }];
+        return;
+    }
+
     NSURLRequest* request = [self enrollInVarianRequestForKey:key variantName:variantName];
     NSURLSessionTask* task = [CountlyCommon.sharedInstance immediateDataTaskWithRequest:request completionHandler:^(NSData* data, NSURLResponse* response, NSError* error)
     {

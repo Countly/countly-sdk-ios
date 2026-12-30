@@ -15,7 +15,7 @@
 * Added the "_agent" metric, which tells the server that software or an AI agent drives the app: "ag" when a test framework runs inside the app, "th" when the app was launched with "-CountlyAutomation" or "COUNTLY_AUTOMATION". It needs the metrics consent.
 * Added "disableAgentSignals" to the init config and support for the "ags" SDK behavior setting, which turn the "_agent" metric off.
 * Added "setAgent:" for reporting the app's own verdict that an AI agent drives the run. The label goes out in the "_agent" metric after "d:", and passing nil clears it. Call it before "startWithConfig:" to label the first session too.
-* Added "ignoreAgents" to the init config and support for the "iga" SDK behavior setting. With either on, a run that shows automation evidence or a "setAgent:" label queues no new requests other than a device ID merge, and sends no health check.
+* Added "ignoreAgents" to the init config and support for the "iga" SDK behavior setting. With either on, a run that shows automation evidence or a "setAgent:" label queues no new requests other than a device ID merge, sends no health check, and fetches no remote config, content or feedback widgets.
 
 * Mitigated an issue where events sent by content had no duration, so the average visible time of in-app messages and the average completion time of surveys were empty.
 * Mitigated an issue where, with manual sessions or after a device ID change, later sessions had no orientation event.

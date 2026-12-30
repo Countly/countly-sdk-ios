@@ -114,6 +114,41 @@ final class CountlyAgentSettingsTests: CountlyAgentSignalsTestCase {
         XCTAssertEqual(1, queue().count, "nothing else is queued")
     }
 
+    /// With ignoreAgents a run with evidence fetches the behavior settings only: nothing asks for remote config, A/B
+    /// tests, feedback widgets or content, and the app's completion handlers get an error. A person's run asks for all.
+    func test_ignoreAgents_stopsTheFetchesOfARunWithEvidence() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        start { $0.ignoreAgents = true }
+        TestUtils.waitUntil("the behavior settings are fetched", timeout: 5) { self.fetched() == ["sc"] }
+
+        XCTAssertEqual([CountlyAgentSignals.ignoredError().localizedDescription], Set(fetchEverything()))
+        XCTAssertEqual(["sc"], fetched(), "nothing else reached the network")
+
+        forgetEvidence()
+        _ = fetchEverything()
+        var expected: Set = ["sc", "rc", "ab_fetch_variants", "ab_fetch_experiments", "ab_enroll_variant"]
+        #if os(iOS)
+            expected.formUnion(["feedback", "queue", "/o/feedback/widget"])
+        #endif
+        TestUtils.waitUntil("a person's run fetches all of them", timeout: 5) { self.fetched() == expected }
+    }
+
+    /// An enrollment that is not sent leaves the remote config values the app already has.
+    func test_ignoreAgents_refusedEnrollment_keepsTheRemoteConfigValues() {
+        start { $0.ignoreAgents = true }
+        let value: CountlyRCData = CountlyRCData(value: "kept", isCurrentUsersData: true)
+        let values = NSMutableDictionary(dictionary: ["key": value])
+        CountlyRemoteConfigInternal.sharedInstance().setValue(values, forKey: "cachedRemoteConfig")
+        let answered = expectation(description: "the enrollment is refused")
+        Countly.sharedInstance().remoteConfig().testingEnroll(intoVariant: "key", variantName: "variant") { _, error in
+            XCTAssertEqual(CountlyAgentSignals.ignoredError().localizedDescription, error?.localizedDescription)
+            answered.fulfill()
+        }
+        wait(for: [answered], timeout: 5)
+
+        XCTAssertEqual("kept", Countly.sharedInstance().remoteConfig().getValue("key").value as? String)
+    }
+
     /// "iga" from the server applies to what is recorded from then on: requests queued before it stay.
     func test_ignoreAgentsSettingAtRuntime_keepsWhatIsQueued() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
@@ -151,5 +186,36 @@ final class CountlyAgentSettingsTests: CountlyAgentSignalsTestCase {
         XCTAssertEqual(100, stored?["lkl"] as? Int, "the settings were applied")
         XCTAssertNil(stored?["agb"])
         XCTAssertEqual("ag", metrics(of: queueEvent("behavior"))?["_agent"] as? String)
+    }
+
+    /// What was fetched: the "method" of every request that reached the mock, or its path when it has none.
+    private func fetched() -> Set<String> {
+        return Set(zip(sentRequests, sentParameters).map { request, parameters in
+            TestUtils.parseQueryString(parameters)["method"] as? String ?? request.url?.path ?? ""
+        })
+    }
+
+    /// Asks for everything an app can fetch, and returns what each completion handler was told.
+    private func fetchEverything() -> [String] {
+        let answered = expectation(description: "every completion handler is called")
+        var answers: [String] = []
+        let keep: (Error?) -> Void = { error in
+            answers.append(error?.localizedDescription ?? "no error")
+            answered.fulfill()
+        }
+        answered.expectedFulfillmentCount = 4
+        let remoteConfig = Countly.sharedInstance().remoteConfig()
+        remoteConfig.downloadKeys { _, error, _, _ in keep(error) }
+        remoteConfig.testingDownloadVariantInformation { _, error in keep(error) }
+        remoteConfig.testingDownloadExperimentInformation { _, error in keep(error) }
+        remoteConfig.testingEnroll(intoVariant: "key", variantName: "variant") { _, error in keep(error) }
+        #if os(iOS)
+            answered.expectedFulfillmentCount = 6
+            Countly.sharedInstance().feedback().getAvailableFeedbackWidgets { _, error in keep(error) }
+            Countly.sharedInstance().presentRatingWidget(withID: "widget") { error in keep(error) }
+            CountlyContentBuilderInternal.sharedInstance().perform(NSSelectorFromString("fetchContents"))
+        #endif
+        wait(for: [answered], timeout: 10)
+        return answers
     }
 }

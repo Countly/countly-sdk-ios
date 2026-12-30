@@ -49,9 +49,12 @@ extern NSString* const kCountlyAgentEnvironmentVariable;
 /// "ags" behavior setting or the developer's config turned it off, the metrics consent is not given, or the run is ignored.
 - (nullable NSString *)metricValue;
 
-/// Whether this run's requests are refused, all but a device ID merge: agents are ignored (the "iga" behavior setting or the developer's config)
+/// Whether this run's requests are refused, all but a device ID merge and the behavior settings fetch: agents are ignored (the "iga" behavior setting or the developer's config)
 /// and the run shows evidence or carries a label.
 - (BOOL)isIgnored;
+
+/// What the app's completion handlers get for a fetch that is not sent because this run is ignored.
++ (NSError *)ignoredError;
 
 /// The query string with a metrics parameter that holds only the "_agent" metric, for a request that has no metrics of
 /// its own. A request that already carries metrics, or a run with nothing to send, gets the query string back unchanged.

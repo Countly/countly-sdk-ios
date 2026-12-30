@@ -102,7 +102,7 @@ extension CountlyRequestCompressionTests {
         let answered = expectation(description: "answer to \(marker)")
         CountlyCommon.sharedInstance().immediateDataTask(with: request) { _, _, _ in
             answered.fulfill()
-        }.resume()
+        }?.resume()
         wait(for: [answered], timeout: 15)
     }
 }

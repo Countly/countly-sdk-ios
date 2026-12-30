@@ -207,6 +207,11 @@ static dispatch_once_t onceToken;
     return (self.evidence || self.label) && CountlyServerConfig.sharedInstance.agentsIgnored;
 }
 
++ (NSError *)ignoredError
+{
+    return [NSError errorWithDomain:kCountlyErrorDomain code:CLYErrorAgentsIgnored userInfo:@{NSLocalizedDescriptionKey: @"Requests are not sent while agents are ignored"}];
+}
+
 - (NSString *)queryStringByAddingMetric:(NSString *)queryString
 {
     NSString *value = self.metricValue;
