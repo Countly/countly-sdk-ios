@@ -16,6 +16,7 @@
   * "CountlySessionReplayConfig" sets in the app what is recorded and when. An SDK behavior setting of the server is used in place of its option.
   * Recording needs the "CLYConsentSessionReplay" consent when consent is required.
   * The taps and rage clicks in a recording are sent with it as click events, also without "enableRageClickTracking", with the words the recording shows on what was tapped. They need the "CLYConsentClicks" consent when consent is required.
+  * While the screen is recorded, the rage clicks of "enableRageClickTracking" have these words as well.
   * Texts are recorded, but an email, a card number, an IBAN or a phone number only as what it is, such as "[email]".
   * "setMaskingLevel:" hides every text, records only the start or the end of each, or hides only what a user types.
   * "maskView:" and "blockView:" hide the text of a view, or a whole view, in recordings.

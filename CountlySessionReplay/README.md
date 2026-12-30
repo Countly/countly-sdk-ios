@@ -167,6 +167,8 @@ app gives none.
   collects interactions records: the place, the name of the tapped view and the words on it as the recording shows them.
   Taps in a window above the normal level are not sent, and one on a SwiftUI screen has words only on a text given with
   `countlyText`.
+- With `enableRageClickTracking`, rage clicks are sent also without a recording. They have these words while the screen is
+  recorded, unless screens are masked or blocked by their name.
 - Web views, maps, video and views drawn by other UI toolkits are recorded as boxes.
 
 ## Releases

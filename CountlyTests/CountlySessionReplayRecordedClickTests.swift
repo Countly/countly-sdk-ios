@@ -74,6 +74,12 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         CountlyRageClickTracker.sharedInstance()?.follow(event)
     }
 
+    /// The SDK finds a rage click that the app did not turn on, now, and whose first tap was at the given time.
+    private func findRageClick(_ words: String, since firstTap: TimeInterval) {
+        let told = NSMutableDictionary(dictionary: ["type": "rage_click", "txt": words])
+        replay.rageClickReceived(told, timestamp: firstTap, isRecordedBySDK: false)
+    }
+
     /// Makes a recording, as the app or a trigger does.
     private func trigger() {
         XCTAssertNotNil(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
@@ -392,8 +398,9 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
         case byAStudy, byATriggerBeforeTheName, byATriggerAfterTheName
     }
 
-    /// While the project hides screens a tap waits as chunks do. One on a screen that turns out to be hidden goes with
-    /// what the recording showed of it, and the others are recorded with their own time.
+    /// While the project hides screens a tap or a rage click waits as chunks do. One on a screen that turns out to be
+    /// hidden goes with what the recording showed of it, also when only the last tap of a rage click was there. The others
+    /// are recorded with their own time.
     func test_aTapOnAScreenThatTurnsOutToBeHidden_isNotRecorded() throws {
         for wanted in Wanted.allCases {
             let wants: [String: Any] = wanted == .byAStudy ? ["rec_st": study] : ["rec": true, "rec_a": 60]
@@ -401,11 +408,13 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
             nameHome()
             tap(showButton("Open"))
             let tapped = Date().timeIntervalSince1970
-            XCTAssertEqual([], words(), "it waits")
+            findRageClick("Open fast", since: tapped)
+            XCTAssertEqual(0, clicks().count + clicks("rage_click").count, "they wait")
             wait(aMoment)
 
             // drawn and tapped before the app names it
             tap(showButton("Digit 5"))
+            findRageClick("Open and digit 5", since: tapped)
             if wanted == .byATriggerBeforeTheName {
                 trigger()
             }
@@ -416,6 +425,8 @@ final class CountlySessionReplayRecordedClickTests: CountlySessionReplayTestCase
             }
             wait(aMoment)
             XCTAssertEqual(["Open"], words(), "\(wanted)")
+            let rageClicks = clicks("rage_click").map { $0.segmentation["txt"] as? String }
+            XCTAssertEqual(["Open fast"], rageClicks, "\(wanted)")
             XCTAssertLessThanOrEqual(clicks().first?.timestamp ?? .infinity, tapped)
             Countly.sharedInstance().halt(true)
         }

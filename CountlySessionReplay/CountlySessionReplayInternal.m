@@ -911,12 +911,12 @@ static NSString* CountlySRToday(void)
     }
 }
 
-/// Drops the clicks made since a time, also the ones that wait to be recorded.
+/// Drops the clicks kept since a time, also the ones that wait to be recorded.
 - (void)dropClicks:(NSArray<NSMutableDictionary *> *)clicks since:(long long)since
 {
     for (NSMutableDictionary* click in clicks)
     {
-        if ([click[@"ts"] doubleValue] * 1000 > since)
+        if ([click[@"keptAt"] longLongValue] > since)
             click[@"isDone"] = @YES;
     }
 }
@@ -1925,7 +1925,8 @@ static NSString* CountlySRToday(void)
 
     NSMutableDictionary* told = segmentation.mutableCopy;
     told[kCountlySRClickSourceKey] = kCountlySRClickSource;
-    NSMutableDictionary* click = @{@"segmentation": told, @"ts": @(timestamp), @"owner": [self ownerOfClicks]}.mutableCopy;
+    // a rage click is kept at its last tap, and has the time of its first one
+    NSMutableDictionary* click = @{@"segmentation": told, @"ts": @(timestamp), @"keptAt": @(CountlySRNow()), @"owner": [self ownerOfClicks]}.mutableCopy;
     [clicks addObject:click];
     if (_triggeredRecordings.count || [self isStudyCollectingInteractions])
         [self recordClicks:@[click]];

@@ -660,7 +660,8 @@ typedef enum : NSUInteger
 #if (TARGET_OS_IOS)
 /**
  * For recording rage clicks: 4 taps on one spot of the screen within a second, a sign that nothing seemed to happen.
- * @discussion If set, each rage click is recorded with the current view, the place of its first tap and the class and accessibility identifier of the tapped view, never its text, at most 10 times each time the user is on a view.
+ * @discussion If set, each rage click is recorded with the current view, the place of its first tap and the class and accessibility identifier of the tapped view, at most 10 times each time the user is on a view.
+ * @discussion The text of the view is left out, but while Session Replay records the screen it is told as the recording shows it.
  * @discussion To leave out a view that is tapped fast on purpose, such as a quantity button, and the views inside it, put @c cly_frustration_ignore in its accessibility identifier. A @c UIStepper is always left out.
  * @discussion A SwiftUI screen is mostly one view, so its elements have the same name, and the accessibility identifier of a SwiftUI element does not leave it out.
  * @discussion Update the Countly server first: a server from 26.01 on that does not show frustration clicks yet lists a view named "[CLY]_action" for them.
