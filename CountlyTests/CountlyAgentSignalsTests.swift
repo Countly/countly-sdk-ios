@@ -117,6 +117,28 @@ final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
         XCTAssertEqual("ag", metrics(of: queueEvent("cleared"))?["_agent"] as? String)
     }
 
+    /// Each ignored label is counted as w700 for the health check; a valid label and clearing it are not.
+    func test_setAgent_ignoredLabel_isCountedAsW700() {
+        start()
+        let before = ignoredValueCount()
+        Countly.sharedInstance().setAgent("acme")
+        Countly.sharedInstance().setAgent(nil)
+        XCTAssertEqual(before, ignoredValueCount(), "a valid label and nil are used")
+
+        Countly.sharedInstance().setAgent("")
+        XCTAssertEqual(before + 1, ignoredValueCount(), "an empty label")
+        Countly.sharedInstance().setAgent(", \n")
+        XCTAssertEqual(before + 2, ignoredValueCount(), "a label of separators only")
+        Countly.sharedInstance().perform(NSSelectorFromString("setAgent:"), with: NSNumber(value: 5))
+        XCTAssertEqual(before + 3, ignoredValueCount(), "a label that is no string")
+    }
+
+    /// How often the health check counted an ignored value (w700) so far.
+    private func ignoredValueCount() -> Int {
+        let codes = CountlyHealthTracker.sharedInstance().healthCheckSnapshot()["lc"] as? [String: Any]
+        return (codes?["w700"] as? NSNumber)?.intValue ?? 0
+    }
+
     /// The label cleaning on its own, as the server reads the label to the end of the value.
     func test_cleanedLabel_keepsNoSeparator() {
         XCTAssertEqual("a b c", CountlyAgentSignals.cleanedLabel("a,b,,c"))

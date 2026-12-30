@@ -161,6 +161,7 @@ static dispatch_once_t onceToken;
     if (![label isKindOfClass:NSString.class])
     {
         CLY_LOG_W(@"%s the label must be a string, the call is ignored, receivedType: [%@]", __FUNCTION__, [label class]);
+        [CountlyHealthTracker.sharedInstance recordLogCode:@"w700"];
         return;
     }
 
@@ -168,6 +169,7 @@ static dispatch_once_t onceToken;
     if (!cleaned.length)
     {
         CLY_LOG_W(@"%s the label is empty once commas and control characters are left out, the call is ignored, labelLength: [%lu]", __FUNCTION__, (unsigned long)label.length);
+        [CountlyHealthTracker.sharedInstance recordLogCode:@"w700"];
         return;
     }
 
