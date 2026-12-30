@@ -54,8 +54,8 @@ final class CountlyAgentSettingsTests: CountlyAgentSignalsTestCase {
         start { $0.ignoreAgents = true }
         Countly.sharedInstance().beginSession()
         Countly.sharedInstance().recordEvent("ignored")
-        Countly.sharedInstance().record(NSException(name: NSExceptionName("AgentCrash"), reason: "handled", userInfo: nil),
-                                        isFatal: false, stackTrace: nil, segmentation: nil)
+        let handled = NSException(name: NSExceptionName("AgentCrash"), reason: "handled", userInfo: nil)
+        Countly.sharedInstance().record(handled, isFatal: false, stackTrace: nil, segmentation: nil)
         Countly.user().name = "Agent" as CountlyUserDetailsNullableString
         Countly.user().save()
         Countly.sharedInstance().recordMetrics(nil)

@@ -12,6 +12,14 @@ import XCTest
 
 /// The "_agent" metric: the evidence a run shows, the app's own label, and the requests that carry them.
 final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
+    /// What a process looks like at the start, and the tokens it must show.
+    private struct EvidenceCase {
+        let arguments: [String]
+        var environment: [String: String] = [:]
+        var testFrameworkLoaded = false
+        let expected: [String]
+    }
+
     private let executable = "/path/to/app"
 
     /// XCTest runs inside this process, so every request of the run says "ag": the session start inside its metrics,
@@ -20,8 +28,8 @@ final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
         start()
         Countly.sharedInstance().beginSession()
         let event = queueEvent("agent_event")
-        Countly.sharedInstance().record(NSException(name: NSExceptionName("AgentCrash"), reason: "handled", userInfo: nil),
-                                        isFatal: false, stackTrace: nil, segmentation: nil)
+        let handled = NSException(name: NSExceptionName("AgentCrash"), reason: "handled", userInfo: nil)
+        Countly.sharedInstance().record(handled, isFatal: false, stackTrace: nil, segmentation: nil)
 
         let session = metrics(of: queuedRequest(with: "begin_session"))
         XCTAssertEqual("ag", session?["_agent"] as? String, "the session start carries the evidence")
@@ -45,31 +53,33 @@ final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
     /// The launch argument and the environment variable declare an automated run; "NO", "0", "false" and an empty
     /// value do not, and neither does a run without them.
     func test_evidenceForArguments_findsOnlyTheDeclarationsAndTheTestFramework() {
-        let cases: [(arguments: [String], environment: [String: String], loaded: Bool, expected: [String])] = [
-            ([executable], [:], false, []),
-            ([executable], [:], true, ["ag"]),
-            ([executable, "-CountlyAutomation"], [:], false, ["th"]),
-            ([executable, "-CountlyAutomation", "YES"], [:], false, ["th"]),
-            ([executable, "-CountlyAutomation", "1"], [:], false, ["th"]),
-            ([executable, "-CountlyAutomation", "-Other"], [:], false, ["th"]),
-            ([executable, "-CountlyAutomation", "NO"], [:], false, []),
-            ([executable, "-CountlyAutomation", "0"], [:], false, []),
-            ([executable, "-CountlyAutomation", "False"], [:], false, []),
-            ([executable, "-CountlyAutomationOff"], [:], false, []),
-            (["-CountlyAutomation"], [:], false, []),
-            ([executable], ["COUNTLY_AUTOMATION": "1"], false, ["th"]),
-            ([executable], ["COUNTLY_AUTOMATION": "yes"], false, ["th"]),
-            ([executable], ["COUNTLY_AUTOMATION": "0"], false, []),
-            ([executable], ["COUNTLY_AUTOMATION": "NO"], false, []),
-            ([executable], ["COUNTLY_AUTOMATION": "false"], false, []),
-            ([executable], ["COUNTLY_AUTOMATION": ""], false, []),
-            ([executable], ["OTHER_AUTOMATION": "1"], false, []),
-            ([executable, "-CountlyAutomation", "YES"], ["COUNTLY_AUTOMATION": "1"], true, ["ag", "th"]),
+        let cases = [
+            EvidenceCase(arguments: [executable], expected: []),
+            EvidenceCase(arguments: [executable], testFrameworkLoaded: true, expected: ["ag"]),
+            EvidenceCase(arguments: [executable, "-CountlyAutomation"], expected: ["th"]),
+            EvidenceCase(arguments: [executable, "-CountlyAutomation", "YES"], expected: ["th"]),
+            EvidenceCase(arguments: [executable, "-CountlyAutomation", "1"], expected: ["th"]),
+            EvidenceCase(arguments: [executable, "-CountlyAutomation", "-Other"], expected: ["th"]),
+            EvidenceCase(arguments: [executable, "-CountlyAutomation", "NO"], expected: []),
+            EvidenceCase(arguments: [executable, "-CountlyAutomation", "0"], expected: []),
+            EvidenceCase(arguments: [executable, "-CountlyAutomation", "False"], expected: []),
+            EvidenceCase(arguments: [executable, "-CountlyAutomationOff"], expected: []),
+            EvidenceCase(arguments: ["-CountlyAutomation"], expected: []),
+            EvidenceCase(arguments: [executable], environment: ["COUNTLY_AUTOMATION": "1"], expected: ["th"]),
+            EvidenceCase(arguments: [executable], environment: ["COUNTLY_AUTOMATION": "yes"], expected: ["th"]),
+            EvidenceCase(arguments: [executable], environment: ["COUNTLY_AUTOMATION": "0"], expected: []),
+            EvidenceCase(arguments: [executable], environment: ["COUNTLY_AUTOMATION": "NO"], expected: []),
+            EvidenceCase(arguments: [executable], environment: ["COUNTLY_AUTOMATION": "false"], expected: []),
+            EvidenceCase(arguments: [executable], environment: ["COUNTLY_AUTOMATION": ""], expected: []),
+            EvidenceCase(arguments: [executable], environment: ["OTHER_AUTOMATION": "1"], expected: []),
+            EvidenceCase(arguments: [executable, "-CountlyAutomation", "YES"],
+                         environment: ["COUNTLY_AUTOMATION": "1"], testFrameworkLoaded: true, expected: ["ag", "th"])
         ]
         for testCase in cases {
-            let found = CountlyAgentSignals.evidence(forArguments: testCase.arguments, environment: testCase.environment,
-                                                     testFrameworkLoaded: testCase.loaded)
-            XCTAssertEqual(testCase.expected, found, "arguments: \(testCase.arguments), environment: \(testCase.environment)")
+            let found = CountlyAgentSignals.evidence(forArguments: testCase.arguments,
+                                                     environment: testCase.environment,
+                                                     testFrameworkLoaded: testCase.testFrameworkLoaded)
+            XCTAssertEqual(testCase.expected, found, "\(testCase)")
         }
     }
 
@@ -161,9 +171,10 @@ final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
     func test_healthCheck_carriesNoAgentMetric() throws {
         try TestPlatform.skipUnlessHTTPInterceptable()
         start()
-        TestUtils.waitUntil("the health check is sent") { self.sentRequests.contains { $0.url?.query?.contains("hc=") == true } }
+        let isHealthCheck: (URLRequest) -> Bool = { $0.url?.query?.contains("hc=") == true }
+        TestUtils.waitUntil("the health check is sent") { self.sentRequests.contains(where: isHealthCheck) }
 
-        let healthCheck = sentRequests.first { $0.url?.query?.contains("hc=") == true }
+        let healthCheck = sentRequests.first(where: isHealthCheck)
         let sentMetrics = TestUtils.parseQueryString(healthCheck?.url?.query ?? "")["metrics"] as? [String: Any]
         XCTAssertNotNil(healthCheck)
         XCTAssertEqual(["_app_version"], sentMetrics.map { Array($0.keys) })
@@ -181,7 +192,8 @@ final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
     func test_setAgent_beforeTheStart_isCutToTheConfiguredLimitAndForgottenByHalt() {
         Countly.sharedInstance().setAgent(String(repeating: "x", count: 300))
         start { $0.sdkInternalLimits().setMaxValueSize(280) }
-        XCTAssertEqual("ag,d:" + String(repeating: "x", count: 280), metrics(of: queueEvent("cut"))?["_agent"] as? String)
+        let cut = "ag,d:" + String(repeating: "x", count: 280)
+        XCTAssertEqual(cut, metrics(of: queueEvent("cut"))?["_agent"] as? String)
 
         Countly.sharedInstance().halt(true)
         Countly.sharedInstance().setAgent("forgotten")
@@ -199,6 +211,7 @@ final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
         start()
         XCTAssertEqual("ag", metrics(of: queueEvent("after_halt"))?["_agent"] as? String)
     }
+
     /// Events and user properties go out by the label they were recorded under, not by the one set after them.
     func test_setAgent_sendsWhatWasRecordedBeforeUnderTheOldLabel() {
         startAsAPerson()
