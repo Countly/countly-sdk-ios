@@ -118,11 +118,28 @@ static dispatch_once_t onceToken;
     return [[words componentsJoinedByString:@" "] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
 }
 
+/**
+ * Changes the label after queueing what was recorded so far, so it goes out or is dropped by the label it was recorded
+ * under. The same label again changes nothing.
+ *
+ * @param label The cleaned label, or @c nil for none
+ */
+- (void)changeLabel:(NSString *)label
+{
+    if (label == self.label || [label isEqualToString:self.label])
+        return;
+
+    [CountlyUserDetails.sharedInstance save];
+    // a save without the user details consent discards the changes and leaves the events
+    [CountlyConnectionManager.sharedInstance sendEvents];
+    self.label = label;
+}
+
 - (void)setAgent:(NSString *)label
 {
     if (!label)
     {
-        self.label = nil;
+        [self changeLabel:nil];
         CLY_LOG_I(@"%s the app's agent label is cleared", __FUNCTION__);
         return;
     }
@@ -140,7 +157,7 @@ static dispatch_once_t onceToken;
         return;
     }
 
-    self.label = [cleaned cly_truncatedValue:@"Agent label"];
+    [self changeLabel:[cleaned cly_truncatedValue:@"Agent label"]];
     CLY_LOG_I(@"%s the app labels this run as an AI agent's, labelLength: [%lu]", __FUNCTION__, (unsigned long)self.label.length);
     CLY_LOG_D(@"%s agent label detail, label: [%@]", __FUNCTION__, self.label);
 

@@ -178,4 +178,44 @@ final class CountlyAgentSignalsTests: CountlyAgentSignalsTestCase {
         start()
         XCTAssertEqual("ag", metrics(of: queueEvent("after_halt"))?["_agent"] as? String)
     }
+    /// Events and user properties go out by the label they were recorded under, not by the one set after them.
+    func test_setAgent_sendsWhatWasRecordedBeforeUnderTheOldLabel() {
+        startAsAPerson()
+        Countly.sharedInstance().recordEvent("by_person")
+        Countly.sharedInstance().userProfile().setProperty("plan", value: "person")
+        Countly.sharedInstance().setAgent("acme")
+        XCTAssertNotNil(queuedRequest(with: "events"))
+        XCTAssertNotNil(queuedRequest(with: "user_details"))
+        XCTAssertFalse(queueCarriesAgentMetric(), "a person recorded them")
+
+        CountlyPersistency.sharedInstance().flushQueue()
+        Countly.sharedInstance().recordEvent("by_agent")
+        Countly.sharedInstance().userProfile().setProperty("plan", value: "agent")
+        Countly.sharedInstance().setAgent(nil)
+        XCTAssertEqual("d:acme", metrics(of: queuedRequest(with: "events"))?["_agent"] as? String)
+        XCTAssertEqual("d:acme", metrics(of: queuedRequest(with: "user_details"))?["_agent"] as? String)
+    }
+
+    /// With agents ignored, what a person recorded before the label is sent and what the agent recorded is not.
+    func test_ignoreAgents_keepsThePersonsDataAndDropsTheAgents() {
+        startAsAPerson { $0.ignoreAgents = true }
+        Countly.sharedInstance().recordEvent("by_person")
+        Countly.sharedInstance().userProfile().setProperty("plan", value: "person")
+        Countly.sharedInstance().setAgent("acme")
+        XCTAssertNotNil(queuedRequest(with: "events"))
+        XCTAssertNotNil(queuedRequest(with: "user_details"))
+
+        CountlyPersistency.sharedInstance().flushQueue()
+        Countly.sharedInstance().recordEvent("by_agent")
+        Countly.sharedInstance().userProfile().setProperty("plan", value: "agent")
+        Countly.sharedInstance().setAgent(nil)
+        CountlyConnectionManager.sharedInstance().sendEventsWithSaveIfNeeded()
+        XCTAssertEqual([], queue())
+    }
+
+    /// Starts the SDK and takes away the evidence of the test run, as in a run a person drives.
+    private func startAsAPerson(_ adjust: (CountlyConfig) -> Void = { _ in }) {
+        start(adjust)
+        CountlyAgentSignals.sharedInstance().setValue(nil, forKey: "evidence")
+    }
 }
