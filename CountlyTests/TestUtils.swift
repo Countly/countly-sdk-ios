@@ -103,8 +103,8 @@ class TestUtils {
     /// tuned on a developer machine.
     static let asyncTimeout: TimeInterval = 20.0
 
-    /// Ceiling for waits on work the SDK does on a background queue or in the user defaults. On a busy CI runner that work
-    /// stands still for up to half a minute.
+    /// Ceiling for waits on work the SDK does on a background queue or in the user defaults. On a busy CI runner that
+    /// work stands still for up to half a minute.
     static let backgroundTimeout: TimeInterval = 60.0
 
     /// Polls `condition` until it holds or `timeout` elapses, pumping the run loop meanwhile,
