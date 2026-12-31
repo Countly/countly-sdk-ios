@@ -1246,8 +1246,8 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
 
     /**
      * <pre>
-     * A local picture is uploaded whether it is given as a path or as a file address, also with a space or a percent sign
-     * in it, through "picturePath" and through the deprecated property.
+     * A local picture is uploaded whether it is given as a path or as a file address, also with a space or a percent
+     * sign in it, through "picturePath" and through the deprecated property.
      *
      * 1- Write a picture with spaces and percent signs in its path
      * 2- Set it in each of the ways and save
