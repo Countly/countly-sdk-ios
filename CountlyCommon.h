@@ -262,6 +262,7 @@ void CountlyRunOnMainThread(dispatch_block_t block);
 - (NSString *)cly_truncatedPictureValue:(NSString *)explanation;
 - (NSString *)cly_cutToLength:(NSUInteger)limit;
 - (NSString *)cly_withoutHalfCharacters;
+- (NSURL *)cly_localFileURL;
 @end
 
 @interface NSArray (Countly)

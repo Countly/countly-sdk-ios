@@ -741,7 +741,8 @@ static const double kCountlyUDMaxCombinedNumber = 999999999999999;
         } else {
             NSString *path = [value description];
             // drop the path with a warning if the file isn't readable.
-            if (path.length > 0 && ![[NSFileManager defaultManager] isReadableFileAtPath:path]) {
+            NSURL *fileURL = path.cly_localFileURL;
+            if (path.length > 0 && !(fileURL.isFileURL && [[NSFileManager defaultManager] isReadableFileAtPath:fileURL.path])) {
                 CLY_LOG_W(@"%s provided picture path file can not be opened, pathLength: [%lu], value will be dropped", __FUNCTION__, (unsigned long)path.length);
                 [CountlyHealthTracker.sharedInstance recordLogCode:@"w700"];
                 CLY_LOG_D(@"%s unreadable picture path value detail, path: [%@]", __FUNCTION__, path);
