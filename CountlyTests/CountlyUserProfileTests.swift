@@ -1138,6 +1138,176 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
                      with: legacyRequest)
         XCTAssertNil(upload, "a queued request with a null path builds no picture upload")
     }
+
+    // MARK: - Uploading a local picture
+
+    /// A request the mock server got, with its body.
+    private struct PictureRequest {
+        let request: URLRequest
+        let body: Data
+
+        /// The body as text, one character for each byte.
+        var form: String { String(data: body, encoding: .isoLatin1) ?? "" }
+        var isUpload: Bool { form.contains("name=\"pictureFile\"") }
+        var query: String { request.url?.query ?? "" }
+
+        /// The bytes of the uploaded picture.
+        var picture: Data? {
+            guard let part = body.range(of: Data("name=\"pictureFile\"".utf8)),
+                let start = body.range(of: Data("\r\n\r\n".utf8), in: part.upperBound..<body.endIndex),
+                let end = body.range(of: Data("\r\n--".utf8), in: start.upperBound..<body.endIndex)
+            else { return nil }
+            return body.subdata(in: start.upperBound..<end.lowerBound)
+        }
+    }
+
+    /// Writes a file into a new folder whose name has a space, and removes the folder after the test.
+    private func pictureFile(_ name: String, _ content: Data) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pictures of \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent(name)
+        try content.write(to: file)
+        return file
+    }
+
+    /// A picture of 4 by 4 pixels.
+    private func image() -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4), format: format).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        }
+    }
+
+    /**
+     * Starts the SDK, saves user details while the server holds its answer to the request before them, and returns the
+     * requests that arrive up to the event recorded last.
+     *
+     * - Parameter setPicture: sets the picture
+     * - Parameter beforeSending: runs after the save and before the picture request is built
+     */
+    private func requestsAfterSaving(_ setPicture: () -> Void, beforeSending: () throws -> Void = {}) throws
+        -> [PictureRequest] {
+        let lock = NSLock()
+        var requests: [PictureRequest] = []
+        let release = DispatchSemaphore(value: 0)
+        let firstArrived = expectation(description: "the request before the picture arrived")
+        let lastArrived = expectation(description: "the event after the picture arrived")
+        MockURLProtocol.requestHandler = { request in
+            var body = request.httpBody ?? Data()
+            if let stream = request.httpBodyStream {
+                stream.open()
+                var buffer = [UInt8](repeating: 0, count: 4096)
+                while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+                    body.append(buffer, count: count)
+                }
+                stream.close()
+            }
+            let received = PictureRequest(request: request, body: body)
+            if received.query.contains("before_picture") {
+                firstArrived.fulfill()
+                _ = release.wait(timeout: .now() + 10)
+            }
+            lock.lock()
+            if received.isUpload || received.query.contains("user_details=") { requests.append(received) }
+            lock.unlock()
+            if received.query.contains("after_picture") { lastArrived.fulfill() }
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)
+            return (Data(#"{"result":"Success"}"#.utf8), response, nil)
+        }
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+
+        let config = createBaseConfig()
+        config.manualSessionHandling = true
+        config.disableSDKBehaviorSettingsUpdates = true
+        config.eventSendThreshold = 1
+        config.secretSalt = "salt"
+        let sessionConfig = URLSessionConfiguration.default
+        sessionConfig.protocolClasses = [MockURLProtocol.self]
+        config.urlSessionConfiguration = sessionConfig
+        Countly.sharedInstance().start(with: config)
+
+        Countly.sharedInstance().recordEvent("before_picture")
+        wait(for: [firstArrived], timeout: 10)
+        setPicture()
+        Countly.user().save()
+        try beforeSending()
+        Countly.sharedInstance().recordEvent("after_picture")
+        release.signal()
+        wait(for: [lastArrived], timeout: 10)
+
+        Countly.sharedInstance().halt(true)
+        lock.lock()
+        defer { lock.unlock() }
+        return requests
+    }
+
+    /**
+     * <pre>
+     * A local picture is uploaded whether it is given as a path or as a file address, also with a space or a percent sign
+     * in it, through "picturePath" and through the deprecated property.
+     *
+     * 1- Write a picture with spaces and percent signs in its path
+     * 2- Set it in each of the ways and save
+     * 3- Verify one upload arrives with the picture and its content type
+     * </pre>
+     */
+    func test_localPicture_pathOrFileAddress_isUploaded() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let file = try pictureFile("me 100% %20.png", try XCTUnwrap(image().pngData()))
+        let addressWithSpaces = "file://" + file.path.replacingOccurrences(of: "%", with: "%25")
+        let ways: [(name: String, set: () -> Void)] = [
+            ("path", { Countly.user().setProperty("picturePath", value: file.path) }),
+            ("file address", { Countly.user().setProperty("picturePath", value: file.absoluteString) }),
+            ("file address with spaces", { Countly.user().setProperty("picturePath", value: addressWithSpaces) }),
+            ("setProperties", { Countly.user().setProperties(["picturePath": file.path]) }),
+            ("property, path", { Countly.user().pictureLocalPath = file.path as CountlyUserDetailsNullableString }),
+            ("property, file address",
+             { Countly.user().pictureLocalPath = file.absoluteString as CountlyUserDetailsNullableString })
+        ]
+
+        for way in ways {
+            let requests = try requestsAfterSaving(way.set)
+
+            XCTAssertEqual(requests.count, 1, way.name)
+            let upload = try XCTUnwrap(requests.first, way.name)
+            XCTAssertTrue(upload.isUpload, "\(way.name): \(upload.query)")
+            XCTAssertEqual(upload.request.httpMethod, "POST", way.name)
+            XCTAssertTrue(upload.form.contains("Content-Type: image/png\r\n"), way.name)
+            let picture = try XCTUnwrap(upload.picture.flatMap(UIImage.init(data:)), way.name)
+            XCTAssertEqual(picture.size, CGSize(width: 4, height: 4), way.name)
+        }
+    }
+
+    /**
+     * <pre>
+     * A picture whose file name does not tell its type is uploaded with the type its content tells.
+     *
+     * 1- Write a PNG, a JPEG and a GIF without a known file extension
+     * 2- Set each as the picture and save
+     * 3- Verify each upload has the right content type
+     * </pre>
+     */
+    func test_localPicture_withoutKnownExtension_isUploadedByItsContent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let gif = Data("GIF89a the rest".utf8)
+        let jpeg = try XCTUnwrap(image().jpegData(compressionQuality: 1))
+        let files = [
+            (try pictureFile("avatar", try XCTUnwrap(image().pngData())), "image/png", nil),
+            (try pictureFile("avatar.tmp", jpeg), "image/jpeg", jpeg),
+            (try pictureFile("avatar.data", gif), "image/gif", gif)
+        ]
+
+        for (file, type, content) in files {
+            let requests = try requestsAfterSaving({ Countly.user().setProperty("picturePath", value: file.path) })
+
+            let upload = try XCTUnwrap(requests.first, type)
+            XCTAssertTrue(upload.form.contains("Content-Type: \(type)\r\n"), type)
+            if let content = content { XCTAssertEqual(upload.picture, content, type) }
+        }
+    }
     #endif
 
     // MARK: - Combining changes for the same key before a save

@@ -1287,17 +1287,29 @@ static dispatch_once_t onceToken;
     return nil;
 }
 
+/// The place in the list of supported picture types ("gif", "png", "jpg", "jpeg") a file has by how it starts, or NSNotFound
+/// when it is none of them or can not be read.
+- (NSInteger)pictureTypeIndexOfFileAtURL:(NSURL *)fileURL
+{
+    NSFileHandle* file = [NSFileHandle fileHandleForReadingFromURL:fileURL error:nil];
+    NSData* start = [file readDataUpToLength:4 error:nil];
+    NSArray<NSData *>* signatures = @[[NSData dataWithBytes:"GIF8" length:4], [NSData dataWithBytes:"\x89PNG" length:4], [NSData dataWithBytes:"\xFF\xD8\xFF" length:3]];
+    return [signatures indexOfObjectPassingTest:^BOOL(NSData* signature, NSUInteger idx, BOOL* stop)
+    {
+        return start.length >= signature.length && [[start subdataWithRange:NSMakeRange(0, signature.length)] isEqualToData:signature];
+    }];
+}
+
 - (NSMutableData *)pictureUploadDataForQueryString:(NSString *)queryString
 {
 #if (TARGET_OS_IOS || TARGET_OS_VISION)
     NSString* localPicturePath = nil;
 
     NSString* userDetails = [queryString cly_valueForQueryStringKey:kCountlyQSKeyUserDetails];
-    NSString* unescapedUserDetails = [userDetails stringByRemovingPercentEncoding];
-    if (!unescapedUserDetails)
+    if (!userDetails)
         return nil;
 
-    NSDictionary* pathDictionary = [NSJSONSerialization JSONObjectWithData:[unescapedUserDetails cly_dataUTF8] options:0 error:nil];
+    NSDictionary* pathDictionary = [NSJSONSerialization JSONObjectWithData:[userDetails cly_dataUTF8] options:0 error:nil];
     if (![pathDictionary isKindOfClass:NSDictionary.class])
         return nil;
 
@@ -1306,20 +1318,23 @@ static dispatch_once_t onceToken;
     if (![localPicturePath isKindOfClass:NSString.class] || !localPicturePath.length)
         return nil;
 
-    CLY_LOG_D(@"%s local picture path is extracted from the query string, path length: [%lu], file extension: [%@]", __FUNCTION__, (unsigned long)localPicturePath.length, localPicturePath.pathExtension.lowercaseString);
-
+    NSURL* pictureURL = localPicturePath.cly_localFileURL;
     NSArray* allowedFileTypes = @[@"gif", @"png", @"jpg", @"jpeg"];
-    NSString* fileExt = localPicturePath.pathExtension.lowercaseString;
+    NSString* fileExt = pictureURL.pathExtension.lowercaseString;
+    CLY_LOG_D(@"%s local picture path is extracted from the query string, path length: [%lu], file extension: [%@]", __FUNCTION__, (unsigned long)localPicturePath.length, fileExt);
+
     NSInteger fileExtIndex = [allowedFileTypes indexOfObject:fileExt];
+    if (fileExtIndex == NSNotFound)
+        fileExtIndex = [self pictureTypeIndexOfFileAtURL:pictureURL];
 
     if (fileExtIndex == NSNotFound)
     {
-        CLY_LOG_W(@"%s picture upload is skipped, reason: unsupported file extension, extension: [%@]", __FUNCTION__, fileExt);
+        CLY_LOG_W(@"%s picture upload is skipped, reason: the file is not a PNG, GIF or JPEG picture, extension: [%@]", __FUNCTION__, fileExt);
         [CountlyHealthTracker.sharedInstance recordLogCode:@"w700"];
         return nil;
     }
 
-    NSData* imageData = [NSData dataWithContentsOfURL:[NSURL URLWithString:localPicturePath]];
+    NSData* imageData = [NSData dataWithContentsOfURL:pictureURL];
 
     if (!imageData)
     {
@@ -1339,7 +1354,7 @@ static dispatch_once_t onceToken;
         fileExtIndex = 3;
 
     NSString* boundaryStart = [NSString stringWithFormat:@"--%@\r\n", kCountlyUploadBoundary];
-    NSString* contentDisposition = [NSString stringWithFormat:@"Content-Disposition: form-data; name=\"pictureFile\"; filename=\"%@\"\r\n", localPicturePath.lastPathComponent];
+    NSString* contentDisposition = [NSString stringWithFormat:@"Content-Disposition: form-data; name=\"pictureFile\"; filename=\"%@\"\r\n", pictureURL.absoluteString.lastPathComponent];
     NSString* contentType = [NSString stringWithFormat:@"Content-Type: image/%@\r\n\r\n", allowedFileTypes[fileExtIndex]];
 
     NSMutableData* uploadData = NSMutableData.new;

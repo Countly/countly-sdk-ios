@@ -1921,6 +1921,21 @@ NSString* CountlyJSONFromObject(id object)
     return nil;
 }
 
+/// The address of the local file the string names, as a path or as a file address, each also with characters a URL can not
+/// have, such as a space. An address of another kind is kept as it is.
+- (NSURL *)cly_localFileURL
+{
+    // not left to NSURL, which reads an address with such characters in another way on each system version
+    if ([self hasPrefix:@"file:///"])
+    {
+        NSString* path = [self substringFromIndex:@"file://".length];
+        return [NSURL fileURLWithPath:path.stringByRemovingPercentEncoding ?: path];
+    }
+
+    NSURL* URL = [NSURL URLWithString:self];
+    return URL.scheme.length ? URL : [NSURL fileURLWithPath:self];
+}
+
 - (NSString *)cly_truncatedKey:(NSString *)explanation
 {
     NSUInteger limit = CountlyCommon.sharedInstance.maxKeyLength;
