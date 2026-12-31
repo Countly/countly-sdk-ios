@@ -81,6 +81,37 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         })
     }
 
+    /// A merge is over once its first device ID is in use again, also after the offline mode: what is recorded then is
+    /// sent under it, and what was recorded before the merge still under the second one.
+    func test_merge_isOverOnceItsDeviceIDIsInUseAgain() throws {
+        for isOfflineBetween in [false, true] {
+            startRecording(["networking": false])
+            let replay = CountlySessionReplayInternal.sharedInstance()
+            let uploader = try XCTUnwrap(replay.value(forKey: "uploader") as? CountlySessionReplayUploader)
+            let waiting = try uploaderDirectory()
+            let guest = try XCTUnwrap(Countly.sharedInstance().deviceID())
+            Countly.sharedInstance().changeDeviceID(withMerge: "jane")
+            addChunk(uploader, sequence: 0, deviceID: guest, deviceIDType: 1)
+
+            if isOfflineBetween {
+                Countly.sharedInstance().enableTemporaryDeviceIDMode()
+            }
+            Countly.sharedInstance().changeDeviceIDWithoutMerge(guest)
+            let recording = try XCTUnwrap(CountlySessionReplay.sharedInstance().sendRecording(withReason: "test"))
+            CountlySessionReplay.sharedInstance().stop()
+            let usersOf = { (rid: String) -> Set<String> in
+                Set(self.waitingJobs(waiting).filter { $0["rid"] as? String == rid }
+                    .compactMap { $0["device_id"] as? String })
+            }
+            XCTAssertTrue(TestUtils.waitUntil("the recordings are kept") {
+                !usersOf(recording).isEmpty && !usersOf("r1").isEmpty
+            })
+            XCTAssertEqual(usersOf(recording), [guest], "offline between: \(isOfflineBetween)")
+            XCTAssertEqual(usersOf("r1"), ["jane"], "offline between: \(isOfflineBetween)")
+            Countly.sharedInstance().halt(true)
+        }
+    }
+
     /// What the SDK records is kept with the device ID of its user and the type of that, also when a user the app names
     /// goes on before it is sent.
     func test_theDeviceIDAndItsType_areThoseOfTheUserWhoWasRecorded() throws {
@@ -188,6 +219,27 @@ final class CountlySessionReplayUploaderQueueTests: CountlySessionReplayTestCase
         uploader.keepChunksHidingEnough { privacy in (privacy["hides"] as? Int ?? 0) >= 1 }
         XCTAssertTrue(TestUtils.waitUntil("what hides less is gone") { chunkFiles(directory).count == 2 })
         XCTAssertEqual(Set(waitingJobs(directory).compactMap { $0["rid"] as? String }), ["strict", "other"])
+    }
+
+    /// A chunk that hides less than the settings ask for by now is not kept for another try when it was being sent.
+    func test_whatHidesLess_isDroppedWhileItIsBeingSent() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let isBeingSent = DispatchSemaphore(value: 0)
+        let isDropped = DispatchSemaphore(value: 0)
+        startAnsweringChunks { _ in
+            isBeingSent.signal()
+            _ = isDropped.wait(timeout: .now() + 15)
+            return (500, "")
+        }
+        let uploader = CountlySessionReplayUploader(directory: directory)
+        defer { uploader.stopRemovingChunks(true) }
+        let appKey = try XCTUnwrap(CountlyConnectionManager.sharedInstance().appKey)
+        addChunk(uploader, recordingID: "open", appKey: appKey, hides: 0)
+        XCTAssertEqual(isBeingSent.wait(timeout: .now() + 20), .success)
+
+        uploader.keepChunksHidingEnough { _ in false }
+        XCTAssertTrue(TestUtils.waitUntil("it is gone") { chunkFiles(directory).isEmpty })
+        isDropped.signal()
     }
 
     /// The chunks that wait on disk, by their places in the recording.

@@ -85,14 +85,16 @@ final class CountlySessionReplayClickWordsTests: CountlySessionReplayTestCase {
     }
 
     /// A tap on a background has the words of the text under the finger, which takes no touches itself, and none beside
-    /// it. What scrolls and the view of a view controller are backgrounds, also when they take taps to close the
-    /// keyboard.
+    /// it. What scrolls, the view of a view controller and what takes up half of the window are backgrounds, also when
+    /// they take taps to close the keyboard.
     func test_aBackground_hasOnlyTheWordsUnderTheFinger() throws {
         let page = UIViewController()
-        let backgrounds: [UIView] = [UIView(), UIScrollView(), page.view]
+        let half = UIView()
+        let backgrounds: [UIView] = [UIView(), UIScrollView(), page.view, half]
         for background in backgrounds {
             let details = label("Details")
             _ = holder(background, of: [label("Order shipped"), details])
+            half.frame = CGRect(x: 0, y: 100, width: 390, height: 422)
             if background !== backgrounds[0] {
                 background.addGestureRecognizer(UITapGestureRecognizer())
             }

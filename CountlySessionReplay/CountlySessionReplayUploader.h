@@ -40,13 +40,18 @@ typedef NS_ENUM(NSInteger, CLYSROutcome)
 /// app than the one the SDK sends to waits for that one.
 - (void)addChunk:(NSData *)chunk deviceID:(nullable NSString *)deviceID deviceIDType:(NSUInteger)deviceIDType recordingID:(NSString *)recordingID stream:(NSString *)stream sequence:(NSInteger)sequence isFinal:(BOOL)isFinal chunkStart:(long long)chunkStart chunkEnd:(long long)chunkEnd meta:(NSDictionary *)meta owner:(nullable NSDictionary *)owner;
 
-/// Drops the waiting chunks of this app with a "privacy" the block says NO to, except the one being sent.
+/// Drops the waiting chunks of this app with a "privacy" the block says NO to. One that is being sent can still arrive, but is
+/// not sent again.
 - (void)keepChunksHidingEnough:(BOOL (^)(NSDictionary *privacy))hidesEnough;
 
 /// The server merges a user into another one: the chunks waiting under the first device ID are sent under the second,
 /// also chunks recorded before the merge that are queued after it.
 /// @param newDeviceIDType the type value of the second device ID
 - (void)mergeDeviceID:(NSString *)oldDeviceID into:(NSString *)newDeviceID type:(NSUInteger)newDeviceIDType;
+
+/// A device ID is the one in use from now on. When it was merged into another one before, that is over: only the chunks queued
+/// until now are sent under the other one.
+- (void)useDeviceID:(NSString *)deviceID;
 
 /// Stops sending and takes no more chunks. One that is being sent still arrives. With @c removeChunks the waiting chunks are
 /// deleted, also from disk; without it they stay on disk for the uploader of the next start.

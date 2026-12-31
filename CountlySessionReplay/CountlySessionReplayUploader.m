@@ -45,7 +45,6 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     BOOL _isSending;
     BOOL _isStopped;
     NSUInteger _generation;
-    NSDictionary *_sendingJob;
     // until when each recording that is put off waits, by its ID
     NSMutableDictionary<NSString *, NSDate *> *_putOffUntil;
     // how long each of them waited the last time, until a chunk of it arrives
@@ -163,6 +162,11 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     });
 }
 
+- (void)useDeviceID:(NSString *)deviceID
+{
+    dispatch_async(_queue, ^{ [self->_mergedInto removeObjectForKey:deviceID]; });
+}
+
 - (void)keepChunksHidingEnough:(BOOL (^)(NSDictionary *privacy))hidesEnough
 {
     dispatch_async(_queue, ^
@@ -171,7 +175,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
         {
             NSDictionary* job = self->_jobs[index];
             NSDictionary* privacy = [self ownerOfJob:job][@"privacy"];
-            if (job == self->_sendingJob || ![privacy isKindOfClass:NSDictionary.class] || ![self isJobOfThisApp:job] || hidesEnough(privacy))
+            if (![privacy isKindOfClass:NSDictionary.class] || ![self isJobOfThisApp:job] || hidesEnough(privacy))
                 continue;
 
             CLY_LOG_D(@"%s more is hidden than when a recording chunk was made, it is dropped, sequence: [%@]", __FUNCTION__, job[kCountlySRJobSequence]);
@@ -205,7 +209,6 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
 
         self->_generation++;
         self->_isSending = NO;
-        self->_sendingJob = nil;
         [self->_jobs removeAllObjects];
     });
 }
@@ -215,7 +218,6 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
 {
     _generation++;
     _isSending = NO;
-    _sendingJob = nil;
     [_mergedInto removeAllObjects];
     [_putOffUntil removeAllObjects];
     while (_jobs.count)
@@ -452,9 +454,7 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
     }
 
     _isSending = YES;
-    if ([self sendChunk:chunk ofJob:job])
-        _sendingJob = job;
-    else
+    if (![self sendChunk:chunk ofJob:job])
         [self retryAfter:kCountlySRRetryNotReady];
 }
 
@@ -506,7 +506,6 @@ static const NSTimeInterval kCountlySRMaxAge = 7 * 24 * 3600;
         return;
     }
 
-    _sendingJob = nil;
     if (outcome != CLYSROutcomeNoAnswer)
     {
         _noAnswerTime = 0;

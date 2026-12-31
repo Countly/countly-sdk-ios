@@ -385,6 +385,86 @@ final class CountlySessionReplayCoreTests: CountlyBaseTestCase {
         }
     }
 
+    /// The names of the recording settings in use, and of those the next start uses.
+    private func settingsInUseAndStored() -> [[String]] {
+        let inUse = CountlyServerConfig.sharedInstance().sessionReplaySettings() as? [String: Any] ?? [:]
+        return [inUse.keys.sorted(), storedSettings().keys.sorted()]
+    }
+
+    /**
+     * <pre>
+     * The server chooses a study for one user: the next one has none, also at the next start. A merge keeps the user,
+     * and so the study.
+     *
+     * 1- Start with settings that have a study, and change the device ID with and without merge
+     * 2- Verify the settings in use and the stored ones
+     * </pre>
+     */
+    func test_theStudyOfAUser_isNotTheOneOfTheNext() {
+        for isMerge in [true, false] {
+            startWithHooks {
+                $0.sdkBehaviorSettings =
+                    #"{"v":1,"t":1,"c":{"rec":true,"rec_st":{"id":"study","until":4102444800000}}}"#
+            }
+            XCTAssertEqual([["rec", "rec_st"], ["rec", "rec_st"]], settingsInUseAndStored())
+            if isMerge {
+                Countly.sharedInstance().changeDeviceID(withMerge: "same_user")
+            } else {
+                Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+            }
+            let names = isMerge ? ["rec", "rec_st"] : ["rec"]
+            XCTAssertEqual([names, names], settingsInUseAndStored(), "a merge: \(isMerge)")
+            Countly.sharedInstance().halt(true)
+        }
+    }
+
+    /**
+     * <pre>
+     * An answer to the user before brings the next one no study, and they ask for their own.
+     *
+     * 1- Have the server answer the first settings request, with a study, only after the device ID was changed
+     * 2- Verify the settings are asked for again, and those in use and the stored ones have no study
+     * </pre>
+     */
+    func test_anAnswerToTheUserBefore_bringsNoStudy() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let isAsked = DispatchSemaphore(value: 0)
+        let isAnotherUser = DispatchSemaphore(value: 0)
+        let lock = NSLock()
+        var requests = 0
+        let countRequest = { (added: Int) -> Int in
+            lock.lock()
+            defer { lock.unlock() }
+            requests += added
+            return requests
+        }
+        MockURLProtocol.requestHandler = { request in
+            let isFetch = request.url?.absoluteString.contains("method=sc") == true
+            let isFirst = isFetch && countRequest(1) == 1
+            if isFirst {
+                isAsked.signal()
+                _ = isAnotherUser.wait(timeout: .now() + 15)
+            }
+            let settings = isFirst ? #""rec":true,"rec_st":{"id":"study","until":4102444800000}"# : #""rec":true"#
+            let url = request.url ?? URL(fileURLWithPath: "/")
+            let response = HTTPURLResponse(url: url, statusCode: isFetch ? 200 : 400, httpVersion: nil,
+                                           headerFields: nil)
+            return (Data((isFetch ? #"{"v":2,"t":2,"c":{"# + settings + "}}" : "{}").utf8), response, nil)
+        }
+        defer { MockURLProtocol.replyEmptyToEveryRequest() }
+        startWithHooks {
+            $0.disableHealthCheck = true
+            $0.urlSessionConfiguration.protocolClasses = [MockURLProtocol.self]
+        }
+        XCTAssertEqual(.success, isAsked.wait(timeout: .now() + TestUtils.asyncTimeout))
+
+        Countly.sharedInstance().changeDeviceIDWithoutMerge("next_user")
+        isAnotherUser.signal()
+        XCTAssertTrue(TestUtils.waitUntil("the next user asks") { countRequest(0) == 2 })
+        XCTAssertTrue(TestUtils.waitUntil("the settings are stored") { storedSettings()["rec"] != nil })
+        XCTAssertEqual([["rec"], ["rec"]], settingsInUseAndStored())
+    }
+
     /**
      * <pre>
      * An answer without settings, such as the one of a proxy, changes nothing: a recording goes on.

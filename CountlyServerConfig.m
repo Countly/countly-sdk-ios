@@ -1014,8 +1014,32 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
     NSMutableDictionary* settings = self.sessionReplaySettings.mutableCopy;
     [settings removeObjectForKey:kRSessionReplayStudy];
     self.sessionReplaySettings = settings;
+    // the next start uses the stored settings until the server answers
+    NSMutableDictionary* stored = [CountlyPersistency.sharedInstance retrieveServerConfig];
+    [self removeSessionReplayStudyFrom:stored];
+    [CountlyPersistency.sharedInstance storeServerConfig:stored];
+    [self fetchServerConfigForSessionReplay];
+}
+
+/// Fetches the behavior settings in an app that turned Session Replay on, for a study of the user who is there now.
+- (void)fetchServerConfigForSessionReplay
+{
     if (CountlySessionReplayHooksCurrent() && _startConfig && !CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary)
         [self fetchServerConfig:_startConfig];
+}
+
+/// Leaves the study of Session Replay out of behavior settings: the server chose it for the user who asked for them.
+/// @return YES when there was one
+- (BOOL)removeSessionReplayStudyFrom:(NSMutableDictionary *)behaviorSettings
+{
+    NSDictionary* settings = [behaviorSettings[kRConfig] isKindOfClass:NSDictionary.class] ? behaviorSettings[kRConfig] : nil;
+    if (!settings[kRSessionReplayStudy])
+        return NO;
+
+    NSMutableDictionary* others = settings.mutableCopy;
+    [others removeObjectForKey:kRSessionReplayStudy];
+    behaviorSettings[kRConfig] = others;
+    return YES;
 }
 
 - (void)fetchServerConfigIfTimeIsUp
@@ -1133,11 +1157,14 @@ static const NSUInteger kCountlyDefaultZoneTimerInterval = 30;
         }
         else if (serverConfigResponse[kRConfig] != nil)
         {
+            BOOL hadStudyOfUserBefore = requestedDeviceIDChangeCount != CountlyCommon.sharedInstance.deviceIDChangeWithoutMergeCount && [self removeSessionReplayStudyFrom:serverConfigResponse];
             NSMutableDictionary *persistentBehaviorSettings = [CountlyPersistency.sharedInstance retrieveServerConfig];
             [self replaceBehaviorSettings:persistentBehaviorSettings withConfig:serverConfigResponse];
             [self populateServerConfig:persistentBehaviorSettings withConfig:config];
             [CountlyPersistency.sharedInstance storeServerConfig:persistentBehaviorSettings];
             CLY_LOG_D(@"[CountlyServerConfig] fetchServerConfig response, fetched behavior settings replaced the stored ones and were persisted, storedKeyCount: [%lu]", (unsigned long)persistentBehaviorSettings.count);
+            if (hadStudyOfUserBefore)
+                [self fetchServerConfigForSessionReplay];
         }
         else
         {

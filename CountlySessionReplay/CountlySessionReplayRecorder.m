@@ -3973,9 +3973,14 @@ static CGFloat CountlySRBlurStrength(CGFloat blur, CGSize size)
 }
 
 /// Whether a tap on a view is one on all that is in it, as on a button, a row or a card. It is not on a background, also when
-/// that takes taps to close the keyboard: a window, the view of a view controller, or one that scrolls.
+/// that takes taps to close the keyboard: a window, the view of a view controller, one that scrolls, or one that takes up half of
+/// its window.
 + (BOOL)isTappedAsOne:(UIView *)view
 {
+    CGSize size = view.bounds.size, windowSize = view.window.bounds.size;
+    if (view.window && 2 * size.width * size.height >= windowSize.width * windowSize.height)
+        return NO;
+
     if ([view isKindOfClass:UIWindow.class] || [view isKindOfClass:UIScrollView.class] || [view.nextResponder isKindOfClass:UIViewController.class])
         return NO;
 

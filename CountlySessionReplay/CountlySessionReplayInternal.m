@@ -616,6 +616,7 @@ static NSString* CountlySRToday(void)
 
 - (void)deviceIDChangedWithoutMerge:(BOOL)withoutMerge
 {
+    NSString* deviceID = CountlyDeviceInfo.sharedInstance.isDeviceIDTemporary ? nil : CountlyDeviceInfo.sharedInstance.deviceID;
     CountlyRunOnMainThread(^
     {
         if (withoutMerge)
@@ -625,6 +626,13 @@ static NSString* CountlySRToday(void)
             [self stopCapture];
             self->_studyEndedIdle = NO;
             self->_stream = [CountlySessionReplayInternal randomIDWithPrefix:@"s"];
+        }
+
+        if (deviceID)
+        {
+            // through the pack queue, as a merge, so that what was recorded before goes first
+            CountlySessionReplayUploader* uploader = self->_uploader;
+            dispatch_async(self->_packQueue, ^{ [uploader useDeviceID:deviceID]; });
         }
 
         [self applyCaptureState];
