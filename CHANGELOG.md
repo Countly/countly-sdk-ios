@@ -38,6 +38,7 @@
 * Mitigated an issue where an exception or error recorded without a stack trace could be missing on the server.
 * Mitigated an issue where a crash name changed by a crash filter was reported as a changed description, and the other way around.
 * Mitigated an issue where a local picture set with the "picturePath" user property was never uploaded.
+* Mitigated an issue where the path of a local picture was sent to the server when the picture could not be uploaded.
 * Mitigated an issue where a "maxValueSizePicture" of 0 removed the picture URL of user profiles.
 * Mitigated an issue where a crash could be sent with an unknown or wrong architecture.
 * Mitigated an issue where an event, a crash report or user properties were lost when a length limit cut a text in the middle of an emoji.

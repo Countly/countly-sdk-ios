@@ -386,6 +386,7 @@ static dispatch_once_t onceToken;
 
     if (!pictureUploadData)
     {
+        queryString = [self queryStringWithoutLocalPicturePath:queryString];
         queryString = [self appendChecksum:queryString];
     }
 
@@ -1287,6 +1288,31 @@ static dispatch_once_t onceToken;
     return nil;
 }
 
+/// The query string without the local picture path in its user details, which means nothing to the server when the picture
+/// itself is not uploaded.
+- (NSString *)queryStringWithoutLocalPicturePath:(NSString *)queryString
+{
+    if (![queryString containsString:kCountlyLocalPicturePath])
+        return queryString;
+
+    NSString* userDetails = [queryString cly_valueForQueryStringKey:kCountlyQSKeyUserDetails];
+    id parsed = userDetails ? [NSJSONSerialization JSONObjectWithData:[userDetails cly_dataUTF8] options:0 error:nil] : nil;
+    if (![parsed isKindOfClass:NSDictionary.class] || !parsed[kCountlyLocalPicturePath])
+        return queryString;
+
+    NSMutableDictionary* remaining = [parsed mutableCopy];
+    [remaining removeObjectForKey:kCountlyLocalPicturePath];
+
+    NSString* prefix = [kCountlyQSKeyUserDetails stringByAppendingString:@"="];
+    NSMutableArray<NSString *>* parameters = [queryString componentsSeparatedByString:@"&"].mutableCopy;
+    for (NSUInteger i = 0; i < parameters.count; i++)
+    {
+        if ([parameters[i] hasPrefix:prefix])
+            parameters[i] = [prefix stringByAppendingString:[remaining cly_JSONify]];
+    }
+    return [parameters componentsJoinedByString:@"&"];
+}
+
 /// The place in the list of supported picture types ("gif", "png", "jpg", "jpeg") a file has by how it starts, or NSNotFound
 /// when it is none of them or can not be read.
 - (NSInteger)pictureTypeIndexOfFileAtURL:(NSURL *)fileURL
@@ -1348,6 +1374,13 @@ static dispatch_once_t onceToken;
     //NOTE: Overcome failing PNG file upload if data is directly read from disk
     if (fileExtIndex == 1)
         imageData = UIImagePNGRepresentation([UIImage imageWithData:imageData]);
+
+    if (!imageData)
+    {
+        CLY_LOG_W(@"%s picture upload is skipped, reason: the PNG picture can not be decoded", __FUNCTION__);
+        [CountlyHealthTracker.sharedInstance recordLogCode:@"w700"];
+        return nil;
+    }
 
     //NOTE: Remap content type from jpg to jpeg
     if (fileExtIndex == 2)

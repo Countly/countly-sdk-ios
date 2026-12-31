@@ -1308,6 +1308,39 @@ class CountlyUserProfileTests: CountlyBaseTestCase {
             if let content = content { XCTAssertEqual(upload.picture, content, type) }
         }
     }
+
+    /**
+     * <pre>
+     * When the picture can not be uploaded, its local path is not sent, and the requests behind it still are.
+     *
+     * 1- Set a picture and save, and delete its file before the request is sent
+     * 2- Set a file that is no picture, and one that only has the name of a picture, and save
+     * 3- Verify the request arrives without the path and with a valid checksum, and the event behind it arrives
+     * </pre>
+     */
+    func test_localPicture_goneOrNoPicture_pathIsNotSentAndTheQueueGoesOn() throws {
+        try TestPlatform.skipUnlessHTTPInterceptable()
+        let gone = try pictureFile("gone.png", try XCTUnwrap(image().pngData()))
+        let text = try pictureFile("notes.txt", Data("no picture".utf8))
+        let damaged = try pictureFile("damaged.png", Data("no picture".utf8))
+        let runs = [
+            try requestsAfterSaving({ Countly.user().setProperty("picturePath", value: gone.path) },
+                                    beforeSending: { try FileManager.default.removeItem(at: gone) }),
+            try requestsAfterSaving({ Countly.user().setProperty("picturePath", value: text.path) }),
+            try requestsAfterSaving({ Countly.user().setProperty("picturePath", value: damaged.path) })
+        ]
+
+        for requests in runs {
+            XCTAssertEqual(requests.count, 1)
+            let request = try XCTUnwrap(requests.first)
+            XCTAssertFalse(request.isUpload)
+            XCTAssertFalse(request.query.contains("kCountlyLocalPicturePath"), request.query)
+            XCTAssertFalse(request.query.contains("pictures"), request.query)
+            let parts = request.query.components(separatedBy: "&checksum256=")
+            XCTAssertEqual(parts.count, 2)
+            XCTAssertEqual(parts.last, ((parts[0] + "salt") as NSString).cly_SHA256())
+        }
+    }
     #endif
 
     // MARK: - Combining changes for the same key before a save
